@@ -9,6 +9,39 @@
 > 🇪🇸 **Fork comunitario de Tube360**, no es la versión oficial. Todo el crédito del proyecto original es de su autor. Los informes de errores están desactivados y no se envía nada.
 
 
+<!-- fork-gallery -->
+## ✨ What's new in this fork
+
+<table>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/comments.gif" width="100%" alt="💬 Animated comments"><br><b>💬 Animated comments</b><br><sub>Side panel with the video still visible, replies with A, Top/Newest with LB/RB, automatic paging.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/bar.gif" width="100%" alt="🎛️ Android player bar"><br><b>🎛️ Android player bar</b><br><sub>Buttons open into a pill with their name, wavy progress, particles on press. Six bar styles.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/sleep.gif" width="100%" alt="🌙 Sleep timer"><br><b>🌙 Sleep timer</b><br><sub>Dial that fills up, live countdown and a warning before the console turns off.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/upnext.gif" width="100%" alt="⏭️ Up next"><br><b>⏭️ Up next</b><br><sub>Countdown ring, three more suggestions, pause and pick another one.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/quality.gif" width="100%" alt="📺 Quality"><br><b>📺 Quality</b><br><sub>Sharpness bars, pixelated preview and estimated Xbox load and data per hour.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/speed.gif" width="100%" alt="⏩ Speed"><br><b>⏩ Speed</b><br><sub>Slider with eight speeds, how long the video lasts and how much time you save.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/settings.gif" width="100%" alt="⚙️ TV output and 1080p warning"><br><b>⚙️ TV output and 1080p warning</b><br><sub>Live preview of 480p/720p/1080p, pixels and GPU load; 1080p warns it is heavy and recommends 720p.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/home.gif" width="100%" alt="🌈 RGB selector"><br><b>🌈 RGB selector</b><br><sub>Animated rainbow border that slides between cards and chips (or Classic white).</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/search.png" width="100%" alt="📱 Search from your phone"><br><b>📱 Search from your phone</b><br><sub>Scan the QR code and type or dictate searches on your phone over your Wi-Fi.</sub></td><td></td></tr>
+</table>
+
+🔊 **Navigation sounds** (Classic or Bubble) · ⬇️ **Downloads** to watch offline · ⚡ **Disk cache and prefetch** for faster thumbnails · ⏭️ **SponsorBlock categories** you choose · 📊 **Performance monitor** · 🚀 **Lighter 1080p** (much less GPU work in the player and comments)
+
+<details>
+<summary>🇪🇸 <b>Novedades de este fork (español)</b></summary>
+
+<table>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/comments.gif" width="100%" alt="💬 Comentarios animados"><br><b>💬 Comentarios animados</b><br><sub>Panel lateral con el video visible, respuestas con A, Más relevantes/Más recientes con LB/RB y carga automática.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/bar.gif" width="100%" alt="🎛️ Barra estilo Android"><br><b>🎛️ Barra estilo Android</b><br><sub>Los botones se abren en una píldora con su nombre, progreso ondulado y partículas al pulsar. Seis estilos.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/sleep.gif" width="100%" alt="🌙 Temporizador de apagado"><br><b>🌙 Temporizador de apagado</b><br><sub>Dial que se llena, cuenta regresiva en vivo y aviso antes de apagar la consola.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/upnext.gif" width="100%" alt="⏭️ A continuación"><br><b>⏭️ A continuación</b><br><sub>Anillo de cuenta regresiva, tres sugerencias más, pausa y elige otra.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/quality.gif" width="100%" alt="📺 Calidad"><br><b>📺 Calidad</b><br><sub>Barras de nitidez, vista previa pixelada, carga estimada en la Xbox y datos por hora.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/speed.gif" width="100%" alt="⏩ Velocidad"><br><b>⏩ Velocidad</b><br><sub>Deslizador con ocho velocidades, cuánto dura el video y cuánto tiempo ahorras.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/settings.gif" width="100%" alt="⚙️ Salida de TV y aviso de 1080p"><br><b>⚙️ Salida de TV y aviso de 1080p</b><br><sub>Vista previa de 480p/720p/1080p, píxeles y carga de la GPU; 1080p avisa que consume mucho y recomienda 720p.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/home.gif" width="100%" alt="🌈 Selector RGB"><br><b>🌈 Selector RGB</b><br><sub>Borde arcoíris animado que se desliza entre tarjetas y categorías (o Clásico blanco).</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/search.png" width="100%" alt="📱 Busca desde el móvil"><br><b>📱 Busca desde el móvil</b><br><sub>Escanea el código QR y escribe o dicta búsquedas en tu móvil por tu Wi-Fi.</sub></td><td></td></tr>
+</table>
+
+🔊 **Sonidos de navegación** (Clásico o Burbuja) · ⬇️ **Descargas** para ver sin conexión · ⚡ **Caché en disco y precarga** para miniaturas más rápidas · ⏭️ **Categorías de SponsorBlock** a tu elección · 📊 **Monitor de rendimiento** · 🚀 **1080p más ligero** (mucho menos trabajo de la GPU en el reproductor y los comentarios)
+
+</details>
+
+⬇️ **[Download the latest version](https://github.com/samueljoseramosgomez/tube360/releases/latest)** · <sub>Captures from the PC build of the app; on the Xbox it looks the same.</sub>
+
+---
+
+
 <p align="center">
   <img src="docs/img/hero.jpg" alt="Tube360 running on an Xbox 360: a YouTube-style home grid" width="100%">
 </p>

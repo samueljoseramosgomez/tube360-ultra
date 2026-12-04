@@ -5349,8 +5349,19 @@ int run(int argc, char** argv) {
     bool shoot = shotPath && (int)frame == shotFrame;
 #ifndef __XSDK__
     if (shotPath && std::getenv("XT_SHOT_MS")) shoot = now - runStart >= (uint64_t)std::atoi(std::getenv("XT_SHOT_MS"));
+    // Série de quadros para GIF (só PC): XT_GIF_DIR recebe t<ms>.ppm de XT_GIF_START a XT_SHOT_MS, a cada XT_GIF_STEP ms.
+    static const char* gifDir = std::getenv("XT_GIF_DIR");
+    static uint64_t gifNext = std::getenv("XT_GIF_START") ? (uint64_t)std::atoi(std::getenv("XT_GIF_START")) : 0;
+    static const uint64_t gifStep = std::getenv("XT_GIF_STEP") ? (uint64_t)std::max(1, std::atoi(std::getenv("XT_GIF_STEP"))) : 80;
+    std::string gifPath;
+    if (gifDir && shotPath && !shoot && now - runStart >= gifNext) {
+      char name[32]; std::snprintf(name, sizeof(name), "/t%07llu.ppm", (unsigned long long)(now - runStart));
+      gifPath = std::string(gifDir) + name; gifNext = now - runStart + gifStep;
+    }
+#else
+    std::string gifPath;
 #endif
-    gfx::end(g, shoot ? shotPath : nullptr);
+    gfx::end(g, shoot ? shotPath : gifPath.empty() ? nullptr : gifPath.c_str());
     if (shoot) {
       LOG("captura: frame %llu, tempo %llu ms, tela %d, vídeo %s, posição %.2f", (unsigned long long)frame, (unsigned long long)(now - runStart), (int)screen, playing.id.c_str(), pl.position());
       LOG("captura conta: conectada=%d foto=%d", account.signedIn(), !account.avatar.empty());

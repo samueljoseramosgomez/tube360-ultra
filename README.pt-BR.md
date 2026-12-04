@@ -7,6 +7,24 @@
 > Downloads do fork: [Releases deste fork](https://github.com/samueljoseramosgomez/tube360/releases). Problemas com o fork: [issues aqui](https://github.com/samueljoseramosgomez/tube360/issues), não no repositório original.
 
 
+<!-- fork-gallery -->
+## ✨ Novidades deste fork
+
+<table>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/comments.gif" width="100%" alt="💬 Comentários animados"><br><b>💬 Comentários animados</b><br><sub>Painel lateral com o vídeo visível, respostas com A, Mais relevantes/Mais recentes com LB/RB e carregamento automático.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/bar.gif" width="100%" alt="🎛️ Barra estilo Android"><br><b>🎛️ Barra estilo Android</b><br><sub>Os botões abrem numa pílula com o nome, progresso ondulado e partículas ao apertar. Seis estilos.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/sleep.gif" width="100%" alt="🌙 Timer de desligamento"><br><b>🌙 Timer de desligamento</b><br><sub>Mostrador que enche, contagem regressiva ao vivo e aviso antes de desligar o console.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/upnext.gif" width="100%" alt="⏭️ A seguir"><br><b>⏭️ A seguir</b><br><sub>Anel de contagem, mais três sugestões, pausa e escolha outra.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/quality.gif" width="100%" alt="📺 Qualidade"><br><b>📺 Qualidade</b><br><sub>Barras de nitidez, prévia pixelada, carga estimada no Xbox e dados por hora.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/speed.gif" width="100%" alt="⏩ Velocidade"><br><b>⏩ Velocidade</b><br><sub>Controle com oito velocidades, quanto o vídeo dura e quanto tempo você economiza.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/settings.gif" width="100%" alt="⚙️ Saída de TV e aviso de 1080p"><br><b>⚙️ Saída de TV e aviso de 1080p</b><br><sub>Prévia de 480p/720p/1080p, pixels e carga da GPU; 1080p avisa que pesa e recomenda 720p.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/home.gif" width="100%" alt="🌈 Seletor RGB"><br><b>🌈 Seletor RGB</b><br><sub>Borda arco-íris animada que desliza entre cartões e categorias (ou Clássico branco).</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/img/fork/search.png" width="100%" alt="📱 Busca pelo celular"><br><b>📱 Busca pelo celular</b><br><sub>Escaneie o QR code e digite ou dite buscas no celular pela sua Wi-Fi.</sub></td><td></td></tr>
+</table>
+
+🔊 **Sons de navegação** (Clássico ou Bolha) · ⬇️ **Downloads** para ver offline · ⚡ **Cache em disco e pré-carregamento** para miniaturas mais rápidas · ⏭️ **Categorias do SponsorBlock** à sua escolha · 📊 **Monitor de desempenho** · 🚀 **1080p mais leve** (bem menos trabalho da GPU no player e nos comentários)
+
+⬇️ **[Baixar a versão mais recente](https://github.com/samueljoseramosgomez/tube360/releases/latest)** · <sub>Capturas da versão de PC do app; no Xbox fica igual.</sub>
+
+---
+
+
 <p align="center">
   <img src="docs/img/hero.jpg" alt="Tube360 rodando no Xbox 360: grade de vídeos no estilo do YouTube" width="100%">
 </p>
