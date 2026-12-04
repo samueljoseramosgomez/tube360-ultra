@@ -7,6 +7,9 @@
 > Downloads do fork: [Releases deste fork](https://github.com/samueljoseramosgomez/tube360/releases). Problemas com o fork: [issues aqui](https://github.com/samueljoseramosgomez/tube360/issues), não no repositório original.
 
 
+> [!WARNING]
+> **Use por sua conta e risco.** Este fork é fornecido "como está", sem garantia. O responsável e os autores originais **não se responsabilizam** por danos ao console ou hardware, perda de dados, banimento da Xbox Live ou qualquer outro prejuízo. Rodar homebrew exige um console modificado, e essa escolha é sua. Sem afiliação com Google, YouTube, Microsoft ou Revive360. Texto completo: **[DISCLAIMER.md](DISCLAIMER.md#português)**
+
 <!-- fork-gallery -->
 ## ✨ Novidades deste fork
 

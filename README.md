@@ -9,6 +9,11 @@
 > 🇪🇸 **Fork comunitario de Tube360**, no es la versión oficial. Todo el crédito del proyecto original es de su autor. Los informes de errores están desactivados y no se envía nada.
 
 
+> [!WARNING]
+> **Use at your own risk.** This fork is provided "as is", without warranty. Its maintainer and the original authors are **not responsible** for damage to your console or hardware, data loss, Xbox Live bans or any other harm. Running homebrew requires a modified console, and that choice is yours. Not affiliated with Google, YouTube, Microsoft or Revive360. Full text: **[DISCLAIMER.md](DISCLAIMER.md)**
+>
+> 🇪🇸 **Úsalo bajo tu propio riesgo.** Se ofrece "tal cual", sin garantía. No nos hacemos responsables de daños a tu consola o hardware, pérdida de datos, baneos de Xbox Live ni ningún otro perjuicio. [Aviso legal completo](DISCLAIMER.md#español).
+
 <!-- fork-gallery -->
 ## ✨ What's new in this fork
 
