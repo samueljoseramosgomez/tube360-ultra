@@ -1,6 +1,7 @@
 // Implementação de Player para o stream negociado com codec=h264.
 #pragma once
 #include "quality_recovery.hpp"
+#include "yt/local_media.hpp"
 namespace player {
 
 inline bool Player::directFailed(bool fatal) {
@@ -78,10 +79,26 @@ inline void Player::decodeOriginal() {
       transport = yt::https(&stop);
       youtube = std::make_unique<yt::Client>(*transport, cacheBase);
     }
-    if (media.id != id || quality != cachedQuality || videoMode != cachedVideoMode || cachedAudio != audioSelection || SDL_GetTicks() >= validUntil) {
+    if (!localVideo.empty()) {
+      // Arquivo baixado: mesmos itags do streaming, lidos do disco por FileTransport.
+      media = yt::Video{}; media.id = id; media.status = "OK"; media.ttl = 1 << 30; media.duration = localDuration; media.qualityModes = 1;
+      media.video.url = "file://" + localVideo; media.video.height = localHeight; media.video.fps = localFps; media.video.itag = localItag;
+      media.muxed = localAudio.empty();
+      if (!media.muxed) media.audio.url = "file://" + localAudio;
+      validUntil = UINT64_MAX; cachedQuality = quality; cachedVideoMode = videoMode; cachedAudio = audioSelection;
+      LOG("console: %s tocando do disco (%dp itag %d)", id.c_str(), localHeight, localItag);
+    } else
+    if (media.id != id || quality != cachedQuality || videoMode != cachedVideoMode || cachedAudio != audioSelection || SDL_GetTicks() >= validUntil ||
+        media.video.url.rfind("file://", 0) == 0) {  // saindo do arquivo baixado: pede as URLs de novo
       youtube->setLanguage(requestLanguage);
+      uint64_t memoUntil = 0;
+      if (!memberVideo && diskcache::memo.get(diskcache::MediaMemo::key(id, quality, videoMode, audioSelection), media, SDL_GetTicks(), memoUntil)) {
+        validUntil = memoUntil;  // pré-carregado (a seguir / foco na Home): sem esperar a resposta do YouTube
+        LOG("console: %s resposta do player pre-carregada", id.c_str());
+      } else {
       media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse());
       validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
+      }
       cachedQuality = quality;
       cachedVideoMode=videoMode; cachedAudio=audioSelection;
     }
@@ -167,20 +184,23 @@ inline void Player::decodeOriginal() {
       // A lista original sobrevive ao cache de Media: seek/pausa não podem apagar o caminho de volta.
       qualityLadder=media.videoLadder;
       if(qualityLadder.empty()) {qualityLadder.push_back(media.video);qualityLadder.insert(qualityLadder.end(),media.lowerVideo.begin(),media.lowerVideo.end());}
-      videoFile = std::make_unique<yt::RangeFile>(yt::https(&stop), media.video.url, &netBytes, yt::https(&stop));
+      videoFile = std::make_unique<yt::RangeFile>(yt::mediaTransport(media.video.url, &stop), media.video.url, &netBytes, yt::mediaTransport(media.video.url, &stop));
+      if (localVideo.empty() && !memberVideo) videoFile->cacheKey = "m:" + id + ":" + std::to_string(media.video.itag);
       s.source(media.video.height,media.video.fps,fullFilter);
       r = media.video.url.empty() ? AVERROR_STREAM_NOT_FOUND :
           openRange(s,*videoFile,media.muxed && audio,true,startAt);
       while (r<0 && !playback::manual(videoMode) && !stop && !media.muxed && videoFile->status!=403 && !media.lowerVideo.empty()) {
         auto next=media.lowerVideo.front(); media.lowerVideo.erase(media.lowerVideo.begin());
         LOG("qualidade: abertura direta %dp%.3f -> %dp%.3f, motivo=abertura anterior falhou",media.video.height,media.video.fps,next.height,next.fps);
-        s.reset(); videoFile=std::make_unique<yt::RangeFile>(yt::https(&stop),next.url,&netBytes,yt::https(&stop));
+        s.reset(); videoFile=std::make_unique<yt::RangeFile>(yt::mediaTransport(next.url,&stop),next.url,&netBytes,yt::mediaTransport(next.url,&stop));
+        if (localVideo.empty() && !memberVideo) videoFile->cacheKey = "m:" + id + ":" + std::to_string(next.itag);
         s.source(next.height,next.fps,fullFilter);
         r=openRange(s,*videoFile,false,true,startAt);
         media.video=next; presentFps=30; adapted=true;
       }
       if (r >= 0 && audio && !media.muxed) {
-        audioFile = std::make_unique<yt::RangeFile>(yt::https(&stop), media.audio.url, &netBytes);
+        audioFile = std::make_unique<yt::RangeFile>(yt::mediaTransport(media.audio.url, &stop), media.audio.url, &netBytes);
+        if (localVideo.empty() && !memberVideo) audioFile->cacheKey = "m:" + id + ":" + std::to_string(media.audio.itag);
         r = media.audio.url.empty() ? AVERROR_STREAM_NOT_FOUND :
             openRange(separate,*audioFile,true,false,startAt);
       }
@@ -338,7 +358,8 @@ inline void Player::decodeOriginal() {
     LOG("qualidade: fonte %dp%.3f -> %dp%.3f, itag %d -> %d em %.3f; motivo=%s; mantendo AAC e fila",
         media.video.height,media.video.fps,next.height,next.fps,media.video.itag,next.itag,resume,reason);
     s.reset();
-    videoFile=std::make_unique<yt::RangeFile>(yt::https(&stop),next.url,&netBytes,yt::https(&stop));
+    videoFile=std::make_unique<yt::RangeFile>(yt::mediaTransport(next.url,&stop),next.url,&netBytes,yt::mediaTransport(next.url,&stop));
+    if (localVideo.empty() && !memberVideo) videoFile->cacheKey = "m:" + id + ":" + std::to_string(next.itag);
     s.source(next.height,next.fps,fullFilter);
     uint64_t began=SDL_GetTicks();
     r=openRange(s,*videoFile,false,true,resume);
@@ -361,7 +382,9 @@ inline void Player::decodeOriginal() {
     return switchVideo(ladderIndex()+1,reason,false);
   };
   bool videoEnd = false, audioEnd = !separate.audio;
+  int uiYield = -1;
   while (r >= 0 && !stop) {
+    if (int(uiBusy.load()) != uiYield) { uiYield = uiBusy.load(); h264::ffmpeg_workers_yield_ui(uiYield); }
     bool readAudio = !audioEnd && (videoEnd || audioQueuedSec() < audioReserve);
     if (readAudio && broadcast && !videoEnd && packed.cursor == packed.bytes.size()) {
       SDL_LockMutex(mu);
@@ -430,6 +453,11 @@ inline void Player::decodeOriginal() {
       (void)memoryFloor;
 #endif
       h264::ffmpeg_work_metrics(&workUs,&workFrames);
+      {
+        double busyMs = ns / 1e6 + copyNs / 1e6 + workUs / 1000.0;  // contadores do intervalo (zerados a cada segundo)
+        int cores = std::max(1, SDL_GetNumLogicalCPUCores());
+        statVideoCpu = float(std::clamp(busyMs / std::max<double>(1, now - since) / cores * 100.0, 0.0, 100.0));
+      }
       if (workFrames) LOG("decod-workers: %u quadros, soma parede %.2f ms, %.2f ms/quadro (paralelos, inclui dependencia)",
                           workFrames,workUs/1000.0,workUs/1000.0/workFrames);
       int clock = masterMs.load();
@@ -449,6 +477,8 @@ inline void Player::decodeOriginal() {
           yt::RangeFile::chunk/1024,videoFile->laneCount,videoFile->requests.load(),videoFile->resumes.load(),
           videoFile->connections.load(),(unsigned long long)waited,videoFile->receiveBuffer.load()/1024,videoFile->sendBuffer.load()/1024,
           rate(videoFile->lanes[0]),rate(videoFile->lanes[1]));
+      if (videoFile && !videoFile->cacheKey.empty())
+        LOG("cache: video %u pedacos do disco, audio %u",videoFile->cacheHits.load(),audioFile ? audioFile->cacheHits.load() : 0u);
       if (broadcast && broadcast->switches!=liveSwitches) {
         liveSwitches=broadcast->switches;
         double fps=broadcast->selectedRate/1000.0;

@@ -1,14 +1,19 @@
-<a href="https://github.com/revive360/catalog/blob/main/generated/apps/tube360.md"><img align="right" width="128" src="https://raw.githubusercontent.com/revive360/catalog/main/generated/badges/tube360-medal.svg" alt="Revive360 Project medal"></a>
-
 # YouTube on Xbox 360. No PC needed.
+
+> [!NOTE]
+> **This is a community fork of [Tube360](https://github.com/revive360/tube360)** by Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), MIT licensed. It is not the official version.
+> It adds animated comments, downloads, phone voice search, navigation sounds, new player bars, a performance monitor, lighter 1080p rendering and more: see [CHANGELOG.md](CHANGELOG.md) (Unreleased).
+> Fork downloads: [Releases of this fork](https://github.com/samueljoseramosgomez/tube360/releases). Problems with this fork: [issues here](https://github.com/samueljoseramosgomez/tube360/issues), not in the original repository.
+>
+> 🇪🇸 **Fork comunitario de Tube360**, no es la versión oficial. Todo el crédito del proyecto original es de su autor.
+
 
 <p align="center">
   <img src="docs/img/hero.jpg" alt="Tube360 running on an Xbox 360: a YouTube-style home grid" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/revive360/catalog/blob/main/generated/apps/tube360.md"><img src="https://raw.githubusercontent.com/revive360/catalog/main/generated/badges/tube360.svg" alt="Revive360 Official" height="28"></a><br>
-  <a href="https://github.com/revive360/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.3.3"></a>
+  <a href="https://github.com/samueljoseramosgomez/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.3.3"></a>
   <img src="docs/img/badges/xbox360.svg" alt="Xbox 360">
   <img src="docs/img/badges/console-first.svg" alt="Console-first H.264">
   <a href="LICENSE"><img src="docs/img/badges/license.svg" alt="MIT"></a>
@@ -97,7 +102,7 @@ Everything was tested on the author's Xbox 360 E (Corona board) with BadUpdate. 
 | 🔴 **Captions and live** | VOD caption selection, seeking, live-edge action and autoplay. Live captions are not supported yet. |
 | 🔊 **Google Nest / Google Cast speaker** | The console sends the selected YouTube audio URL directly to the speaker and follows its clock. No PC or Bluetooth pairing needed. Direct live streams currently use TV sound. |
 | 📱 **Official YouTube phone app** | Pair with a TV code or find Tube360 on the local network. Play, pause, seek, volume and queues use the native Xbox receiver. |
-| ⏭️ **SponsorBlock** | Skip sponsors, self promotion and subscription reminders with a button or automatically. Segments come from the SponsorBlock community and can be wrong. |
+| ⏭️ **SponsorBlock** | Skip sponsors, self promotion and subscription reminders with a button or automatically, and optionally intros, outros, previews, hooks, filler and non-music parts. Segments come from the SponsorBlock community and can be wrong. |
 | 🕒 **Watch later without an account** | Save videos and pick up where you stopped, stored on the console. |
 | 💬 **Comments and dislike counts** | Read and scroll comments while the video plays. Estimated dislike counts from Return YouTube Dislike are labeled as estimates. |
 | ⏩ **0.25×–2× and repeat** | Eight speeds preserve voice pitch; repeat the current video from the player. Changed speed uses TV sound; the sleep timer takes priority over repeat. |
@@ -260,12 +265,14 @@ Button prompts use the Xbox One / Series style (Menu / View are Start / Back on 
 Use Settings on the TV; values are saved beside the XEX in `settings.txt`. The packaged [examples](docs/RELEASE.md) explain the editable keys.
 
 **Settings → SponsorBlock** offers **Off**, **Skip button (default)** and **Skip automatically**.
-During a marked segment, **Y** skips to its end. Automatic mode shows **Sponsor skipped · Y Go back**
+During a marked segment, **Y** skips to its end. Automatic mode shows **Segment skipped · Y Go back**
 for six seconds after the seek; returning plays that segment without skipping it again during this opening.
 Outside that action, Y opens Quality; A applies a choice and B closes the menu. Sponsors, self-promotion and subscription reminders are
-enabled; intros/outros are preserved. Marks appear on the timeline. Community submissions may be wrong.
+enabled by default. Below the mode, toggle each category with A: sponsor, self-promotion, subscribe reminder,
+intro, outro/credits, preview/recap, hook/greeting, filler/tangent and non-music parts of music videos.
+Changes apply to the video that is playing. Marks appear on the timeline. Community submissions may be wrong.
 The same player seek works with phone Cast and Nest sound. Live streams and audio-only Music are excluded.
-The optional `sponsorblock=off|button|auto` setting is saved with the other preferences.
+The optional `sponsorblock=off|button|auto` and `sponsorblock_categories=sponsor,selfpromo,interaction` (any of `intro`, `outro`, `preview`, `hook`, `filler`, `music_offtopic` too, or `none`) settings are saved with the other preferences.
 
 Segments: [SponsorBlock, sponsor.ajay.app](https://sponsor.ajay.app/), by the SponsorBlock community,
 licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
@@ -278,7 +285,7 @@ request. One recovery attempt may run after three seconds from selection, even b
 
 | File | Purpose |
 |---|---|
-| `settings.txt` | `lang=en\|pt\|es\|ar`, `cols=3\|4`, legacy `quality=720\|480\|360`, `sound=tv\|nest`, `sync_ms`, `sponsorblock=off\|button\|auto`, `video_mode=auto\|720p60\|1080p30\|480p\|360p\|240p\|144p`, `output_height=480\|720\|1080`, `large_text=on\|off`, `video_fit=fit\|fill`, `h264_loop_filter=auto\|full`, `audio_preference=original\|interface`, `error_reports=on\|off` (default on), captions and timer target. |
+| `settings.txt` | `lang=en\|pt\|es\|ar`, `cols=3\|4`, legacy `quality=720\|480\|360`, `sound=tv\|nest`, `sync_ms`, `sponsorblock=off\|button\|auto`, `sponsorblock_categories`, `video_mode=auto\|720p60\|1080p30\|480p\|360p\|240p\|144p`, `output_height=480\|720\|1080`, `large_text=on\|off`, `video_fit=fit\|fill`, `h264_loop_filter=auto\|full`, `audio_preference=original\|interface`, `error_reports=on\|off` (default on), captions and timer target. |
 | `nest.txt` | Speaker host and optional port on line 1; display name on line 2. |
 | `marca.txt` | Optional custom name on line 1 and `retangulo` on line 2. |
 | `net_log.txt` | Optional debug UDP destination (`<PC-IP> <port>`). Keep it private. |

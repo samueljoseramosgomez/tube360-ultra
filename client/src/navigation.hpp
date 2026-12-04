@@ -49,6 +49,7 @@ struct Navigation {
   int nowSel = 0, nowZone = 0, menuSel = 0;
   bool menu = false;
   NavItem menuItem;
+  std::string menuDownload;  // rótulo da linha de descarga (preenchido pelo main a cada quadro)
   NavPage& page() { return pages.back(); }
   void load(Worker& worker, i18n::Lang lang, bool fresh = false, bool append = false) {
     auto& p = page(); p.loading = true; p.error.clear(); p.stamp = ++serial;
@@ -286,7 +287,7 @@ struct Navigation {
     float shortW=std::min(cw*.5f,112.f), shortH=shortW*16/9, shortHeading=std::max(30.f,g.fonts[ui::F_KEY].lineH+8), shortRowH=shortHeading+shortH+(ui::large ? 124 : 100);
     float want = 0;
     if (p.zone == 3) for (int row=0; row<p.gridRow(); ++row) want += p.rows[row].shorts ? shortRowH : rowH;
-    p.scroll += (want - p.scroll) * 0.24f;
+    p.scroll += (want - p.scroll) * ui::ease(0.24f);
     if (home) {
       int shelfCount=ui::large ? 2 : 3, shelfColumns=ui::narrow ? 4 : ui::large ? 5 : 7;
       int firstShelf = std::max(0, p.shelf-shelfCount+1);
@@ -325,7 +326,7 @@ struct Navigation {
       const auto& item = p.items[i];
       float x = 136 + (col-first) * ((row.shorts ? shortW : cw) + 24);
       bool f = contentFocus && p.zone == 3 && (int)i == p.sel;
-      if (f && y-5 < 646) gfx::rect(g, x - 5, y - 5, artW + 10, std::min(artH+10,646-y+5), ui::TEXT, 12);
+      if (f && y-5 < 646) rgbRing(g, x, y, artW, artH, 12, 1);  // seletor RGB animado
       artwork(g, thumbs, worker, item.image, frame, x, y, artW, artH, p.music || item.type == "channel" || item.type == "artist", item.type == "channel" || item.type == "artist", p.direct, row.shorts, 646);
       if (y+7+(ui::large ? std::max(36.f,g.fonts[ui::F_TINY].size+8) : 20) <= 646) memberBadge(g, item.members, lang, x + 7, y + 7);
       const auto* saved=local && (!signedIn || p.kind=="local_later" || p.kind=="local_history")?local::Library::find(local->history,item.id):nullptr;
@@ -377,9 +378,12 @@ struct Navigation {
     gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, menuItem.title, 662), left+38, 235, ui::TEXT);
     gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, menuItem.channel + " · " + fmtTime(menuItem.duration), 662), left+38, 272, ui::MUTED);
     const K keys[] = {K::GoChannel, !signedIn ? (local && local->contains(menuItem.id) ? K::RemoveLocalLater : K::LocalLater) : K::WatchLater, K::Radio, local && local->contains(menuItem.id) ? K::RemoveLocalLater : K::LocalLater};
-    for (int i = 0; i < (signedIn ? 4 : 3); i++) {
-      gfx::rect(g, left+34, 320 + i * 60, 672, 50, i == menuSel ? ui::TEXT : ui::SURFACE2, 16);
-      gfx::text(g, ui::F_KEY, tr(keys[i]), left+58, 334 + i * 60, i == menuSel ? ui::INK : ui::TEXT);
+    int rows = (signedIn ? 4 : 3) + 1;  // a última é a descarga
+    for (int i = 0; i < rows; i++) {
+      float ry = 312 + i * 53;
+      gfx::rect(g, left+34, ry, 672, 45, i == menuSel ? ui::TEXT : ui::SURFACE2, 15);
+      std::string label = i == rows - 1 ? menuDownload : std::string(tr(keys[i]));
+      gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, label, 630), left+58, ry + (45 - g.fonts[ui::F_KEY].size) / 2 - 1, i == menuSel ? ui::INK : ui::TEXT);
     }
     float hx = hint(g, left+38, 584, "A", XA, tr(K::Open)); hint(g, hx, 584, "B", XB, tr(K::Back));
   }

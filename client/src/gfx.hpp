@@ -50,7 +50,7 @@ namespace gfx {
 
 struct Buf { VkBuffer b = VK_NULL_HANDLE; VkDeviceMemory m = VK_NULL_HANDLE; void* map = nullptr; VkDeviceSize size = 0; };
 struct Tex { VkImage img = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; VkImageView view = VK_NULL_HANDLE; VkDescriptorSet set = VK_NULL_HANDLE; int w = 0, h = 0; VkFormat fmt = VK_FORMAT_UNDEFINED; };
-struct Vtx { float x, y, u, v, r, g, b, a; };
+struct Vtx { float x, y, u, v, r, g, b, a, p0 = 0, p1 = 0, p2 = 0, p3 = 0; };  // p: parâmetros da forma (ui.vert)
 enum Pipe { SHAPE, IMAGE, TEXT, VIDEO, ISLAND, PIPE_COUNT };
 struct Cmd { Pipe pipe; VkDescriptorSet set; float params[4]; uint32_t first, count; };
 
@@ -81,10 +81,13 @@ struct Gfx {
   Buf vbuf[2]; uint32_t vcap = 80000; VkPhysicalDeviceMemoryProperties memProps;
   std::shared_ptr<video::Surface> retained[2];
   bool bootFrame = true, outputRejected = false;
+  bool outOfDate = false;  // PC: janela minimizada/redimensionada; o swapchain é recriado no próximo quadro
   unsigned simFrameDelay = 0;
   int fi = 0; uint32_t img = 0; bool readback = false;
   std::vector<Vtx> verts; std::vector<Cmd> cmds;
+  uint32_t droppedVerts = 0, frameCmds = 0, frameVerts = 0;  // estatística do quadro (log de desempenho)
   Tex white, atlas, arabicAtlas; std::vector<Font> fonts;
+  uint32_t fontGeneration = 1;  // muda quando as fontes são refeitas: GlyphRun antigos ficam inválidos
   std::string fontDir; std::vector<std::string> fontFiles;
   bool arabicAttempted = false, rtlText = false;
   textlayout::PreparedCache textCache; textlayout::FitCache fitCache;
@@ -100,6 +103,11 @@ struct Gfx {
   struct VideoSample { bool pending = false; double pts = 0, copyMs = 0; int w = 0, h = 0; } samples[2];
   uint64_t uploadAt = 0, uploadCount = 0, uploadBytes = 0, uploadNs = 0, uploadMaxNs = 0, submitNs = 0, presentNs = 0;
   uint64_t fenceNs = 0, acquireNs = 0, recordNs = 0, directCount = 0;
+  // Cor com que o quadro começa (limpeza do eDRAM, grátis): substitui retângulos de tela cheia de fundo, que a
+  // 1080p custariam ~2 milhões de pixels sombreados cada. Pode mudar durante o quadro; vale no fim (end).
+  Color clearColor{0.055f, 0.055f, 0.063f, 1};
+  // Monitor de rendimento: tempo de GPU do quadro (marcas no começo e no fim do comando), só com o monitor ligado.
+  VkQueryPool frameQueries = VK_NULL_HANDLE; bool monitor = false, framePending[2] = {false, false}; double gpuFrameMs = -1;
 };
 
 inline Gfx* emergencyGraphics=nullptr;
@@ -219,9 +227,10 @@ inline VkPipeline makePipeline(Gfx& g, Pipe which) {
   st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = vs; st[0].pName = "main";
   st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = fs; st[1].pName = "main";
   VkVertexInputBindingDescription bind{0, sizeof(Vtx), VK_VERTEX_INPUT_RATE_VERTEX};
-  VkVertexInputAttributeDescription attrs[3] = {{0, 0, VK_FORMAT_R32G32_SFLOAT, 0}, {1, 0, VK_FORMAT_R32G32_SFLOAT, 8}, {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 16}};
+  VkVertexInputAttributeDescription attrs[4] = {{0, 0, VK_FORMAT_R32G32_SFLOAT, 0}, {1, 0, VK_FORMAT_R32G32_SFLOAT, 8}, {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 16},
+                                                {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 32}};
   VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-  vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &bind; vi.vertexAttributeDescriptionCount = 3; vi.pVertexAttributeDescriptions = attrs;
+  vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &bind; vi.vertexAttributeDescriptionCount = 4; vi.pVertexAttributeDescriptions = attrs;
   VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO}; ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
   VkViewport vp{0, 0, (float)g.extent.width, (float)g.extent.height, 0, 1}; VkRect2D sc{{0, 0}, g.extent};
   VkPipelineViewportStateCreateInfo vps{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO}; vps.viewportCount = 1; vps.pViewports = &vp; vps.scissorCount = 1; vps.pScissors = &sc;
@@ -268,13 +277,96 @@ inline void quiesce(Gfx& g,const char* reason) {
   boot_event("end","settings.commands-reset","ready");
 }
 struct FontSpec { const char* file; float px; };
+// Atlas de letras em cache (cache-fonts.bin ao lado do app): no próximo arranque as fontes não são rasterizadas de
+// novo. A chave inclui arquivos, tamanhos de arquivo, tamanhos de letra, escala da tela e faixas; mudou algo, refaz.
+// Pixels em RLE simples (o atlas é quase todo zero): [zeros varint][literais varint][bytes].
+namespace fontcache {
+inline void varint(std::string& o, uint64_t v) { while (v >= 0x80) { o += char(0x80 | (v & 0x7f)); v >>= 7; } o += char(v); }
+inline bool readVarint(const std::string& s, size_t& i, uint64_t& v) {
+  v = 0; for (int sh = 0; i < s.size() && sh < 64; sh += 7) { uint8_t b = uint8_t(s[i++]); v |= uint64_t(b & 0x7f) << sh; if (!(b & 0x80)) return true; }
+  return false;
+}
+inline std::string key(const std::string& dir, const std::vector<FontSpec>& specs, float scale, int aw, int ah) {
+  std::string k = "v1|" + std::to_string(scale) + "|" + std::to_string(aw) + "x" + std::to_string(ah);
+  for (const auto& s : specs) {
+    long n = -1;
+    if (std::FILE* f = std::fopen((dir + s.file).c_str(), "rb")) { std::fseek(f, 0, SEEK_END); n = std::ftell(f); std::fclose(f); }
+    k += "|" + std::string(s.file) + ":" + std::to_string(n) + ":" + std::to_string(s.px);
+  }
+  return k;
+}
+inline bool load(const std::string& path, const std::string& k, std::vector<Font>& fonts, std::vector<unsigned char>& pix) {
+  std::FILE* f = std::fopen(path.c_str(), "rb"); if (!f) return false;
+  std::fseek(f, 0, SEEK_END); long n = std::ftell(f); std::fseek(f, 0, SEEK_SET);
+  std::string s; if (n <= 0 || n > 64L * 1024 * 1024) { std::fclose(f); return false; }
+  s.resize(size_t(n)); bool ok = std::fread(s.data(), 1, s.size(), f) == s.size(); std::fclose(f);
+  if (!ok) return false;
+  size_t i = 0; uint64_t v = 0;
+  if (!readVarint(s, i, v) || v != k.size() || i + v > s.size() || s.compare(i, v, k) != 0) return false;
+  i += v;
+  uint64_t count; if (!readVarint(s, i, count) || count > 64) return false;
+  std::vector<Font> out(count);
+  for (auto& font : out) {
+    float m[3]; if (i + sizeof m > s.size()) return false; std::memcpy(m, s.data() + i, sizeof m); i += sizeof m;
+    font.size = m[0]; font.ascent = m[1]; font.lineH = m[2];
+    uint64_t glyphs; if (!readVarint(s, i, glyphs) || glyphs > 100000) return false;
+    for (uint64_t gi = 0; gi < glyphs; ++gi) {
+      uint32_t cp; Glyph gl; if (i + 4 + 9 * 4 > s.size()) return false;
+      std::memcpy(&cp, s.data() + i, 4); i += 4;
+      float fv[9]; std::memcpy(fv, s.data() + i, sizeof fv); i += sizeof fv;
+      gl = {fv[0], fv[1], fv[2], fv[3], fv[4], fv[5], fv[6], fv[7], fv[8]};
+      font.glyphs[cp] = gl;
+    }
+  }
+  size_t p = 0;
+  while (i < s.size() && p < pix.size()) {
+    uint64_t zeros, lits; if (!readVarint(s, i, zeros) || !readVarint(s, i, lits)) return false;
+    if (p + zeros + lits > pix.size() || i + lits > s.size()) return false;
+    std::memset(pix.data() + p, 0, zeros); p += zeros;
+    std::memcpy(pix.data() + p, s.data() + i, lits); p += lits; i += lits;
+  }
+  if (p != pix.size()) return false;
+  fonts = std::move(out);
+  return true;
+}
+inline void save(const std::string& path, const std::string& k, const std::vector<Font>& fonts, const std::vector<unsigned char>& pix) {
+  std::string o; varint(o, k.size()); o += k; varint(o, fonts.size());
+  for (const auto& font : fonts) {
+    float m[3] = {font.size, font.ascent, font.lineH}; o.append(reinterpret_cast<const char*>(m), sizeof m);
+    varint(o, font.glyphs.size());
+    for (const auto& [cp, gl] : font.glyphs) {
+      o.append(reinterpret_cast<const char*>(&cp), 4);
+      float fv[9] = {gl.x0, gl.y0, gl.x1, gl.y1, gl.u0, gl.v0, gl.u1, gl.v1, gl.adv};
+      o.append(reinterpret_cast<const char*>(fv), sizeof fv);
+    }
+  }
+  for (size_t p = 0; p < pix.size();) {
+    size_t z = p; while (z < pix.size() && !pix[z]) ++z;
+    size_t l = z; while (l < pix.size() && (pix[l] || (l + 1 < pix.size() && pix[l + 1]) || (l + 2 < pix.size() && pix[l + 2]))) ++l;
+    varint(o, z - p); varint(o, l - z); o.append(reinterpret_cast<const char*>(pix.data() + z), l - z); p = l;
+  }
+  std::string tmp = path + ".tmp";
+  std::FILE* f = std::fopen(tmp.c_str(), "wb"); if (!f) return;
+  bool ok = std::fwrite(o.data(), 1, o.size(), f) == o.size(); ok = std::fclose(f) == 0 && ok;
+  if (ok) { std::remove(path.c_str()); ok = std::rename(tmp.c_str(), path.c_str()) == 0; }
+  if (!ok) std::remove(tmp.c_str());
+}
+}  // namespace fontcache
 inline bool loadFonts(Gfx& g, const std::string& dir, const std::vector<FontSpec>& specs) {
+  ++g.fontGeneration;
   if(tube360_board_sim_step(TUBE360_SIM_FONTS))return false;
   boot_event("begin","fonts.pack","build replacement without retiring the current atlas");
   std::vector<Font> fonts;
   std::vector<std::string> fontFiles;
   const int AW = 2048, AH = g.scale > 1 ? 4096 : 2048;
   std::vector<unsigned char> pix((size_t)AW * AH, 0);
+  for (auto& s : specs) fontFiles.push_back(s.file);
+  const std::string cacheKey = fontcache::key(dir, specs, g.scale, AW, AH) + "|ranges1", cachePath = dir + "cache-fonts.bin";
+  uint64_t cacheBegan = SDL_GetTicks();
+  bool fromCache = fontcache::load(cachePath, cacheKey, fonts, pix);
+  if (fromCache) boot_event("end","fonts.cache","atlas %dx%d lido do disco em %llu ms",AW,AH,(unsigned long long)(SDL_GetTicks()-cacheBegan));
+  if (!fromCache) {
+  fontFiles.clear();
   stbtt_pack_context pc;
   if (!stbtt_PackBegin(&pc, pix.data(), AW, AH, 0, 1, nullptr)) return false;
   std::map<std::string, std::vector<unsigned char>> files;
@@ -309,7 +401,9 @@ inline bool loadFonts(Gfx& g, const std::string& dir, const std::vector<FontSpec
     fonts.push_back(std::move(font));
   }
   stbtt_PackEnd(&pc);
-  boot_event("end","fonts.pack","ready; fonts=%zu",fonts.size());
+  boot_event("end","fonts.pack","ready; fonts=%zu, %llu ms",fonts.size(),(unsigned long long)(SDL_GetTicks()-cacheBegan));
+  fontcache::save(cachePath, cacheKey, fonts, pix);
+  }
   quiesce(g,"font atlas replacement");
   boot_event("begin","fonts.upload","atlas=%dx%d",AW,AH);
   Tex next = makeImage(g, AW, AH, VK_FORMAT_R8_UNORM, true);
@@ -452,11 +546,23 @@ inline const std::vector<std::string>& wrap(Gfx& g, int font, const std::string&
 
 // ---------------------------------------------------------------- lista de desenho
 inline void push(Gfx& g, Pipe p, VkDescriptorSet set, const float params[4], const Vtx* v, int n) {
-  if (g.verts.size() + (size_t)n > g.vcap) return;
-  bool merge = !g.cmds.empty() && g.cmds.back().pipe == p && g.cmds.back().set == set && std::memcmp(g.cmds.back().params, params, 16) == 0
-               && g.cmds.back().first + g.cmds.back().count == g.verts.size();
+  if (g.verts.size() + (size_t)n > g.vcap) { ++g.droppedVerts; return; }
+  // Formas pequenas usam o sombreador unificado do texto (ignora a textura) e seguem no mesmo desenho do texto ao
+  // redor. Formas grandes (área do quad acima de ~200x200 px) ficam no shape.frag, só retângulo: o unificado calcula
+  // texto + retângulo + anel em cada pixel, caro demais para fundos, brilhos e véus de tela cheia. Anéis (w < 0)
+  // sempre vão para o unificado.
+  if (p == SHAPE && (params[3] < -0.5f || params[0] * params[1] < 40000.f)) {
+    p = TEXT; set = !g.cmds.empty() && g.cmds.back().pipe == TEXT ? g.cmds.back().set : g.atlas.set;
+  }
+  // Forma, imagem e texto levam os parâmetros no vértice: tamanhos diferentes continuam no mesmo desenho.
+  bool perVertex = p == SHAPE || p == IMAGE || p == TEXT;
+  bool merge = !g.cmds.empty() && g.cmds.back().pipe == p && g.cmds.back().set == set &&
+               (perVertex || std::memcmp(g.cmds.back().params, params, 16) == 0) && g.cmds.back().first + g.cmds.back().count == g.verts.size();
   if (!merge) { Cmd c{p, set, {params[0], params[1], params[2], params[3]}, (uint32_t)g.verts.size(), 0}; g.cmds.push_back(c); }
-  for (int i=0;i<n;++i) { Vtx pixel=v[i]; pixel.x=pixel.x*g.scaleX+g.insetX; pixel.y=pixel.y*g.scale+g.insetY; g.verts.push_back(pixel); }
+  for (int i=0;i<n;++i) {
+    Vtx pixel=v[i]; pixel.x=pixel.x*g.scaleX+g.insetX; pixel.y=pixel.y*g.scale+g.insetY;
+    pixel.p0=params[0]; pixel.p1=params[1]; pixel.p2=params[2]; pixel.p3=params[3]; g.verts.push_back(pixel);
+  }
   g.cmds.back().count += (uint32_t)n;
 }
 
@@ -482,6 +588,52 @@ inline void rect(Gfx& g, float x, float y, float w, float h, Color c, float radi
   float p[4] = {w + 2 * m, h + 2 * m, std::min(radius, std::min(w, h) * 0.5f), feather};
   quad(g, SHAPE, g.white.set, p, x - m, y - m, w + 2 * m, h + 2 * m, c);
 }
+// Traço com pontas redondas e antialias: carimba pontos de diâmetro w ao longo do segmento.
+// Todos os pontos têm os mesmos parâmetros, então um ícone inteiro vira um único comando de desenho.
+inline void strokeSegment(Gfx& g, float x0, float y0, float x1, float y1, float w, Color c) {
+  float dx = x1 - x0, dy = y1 - y0, len = std::sqrt(dx * dx + dy * dy);
+  int n = std::max(1, int(std::ceil(len / (w * 0.45f))));
+  for (int i = 0; i <= n; ++i) { float t = float(i) / n; rect(g, x0 + dx * t - w / 2, y0 + dy * t - w / 2, w, w, c, w / 2); }
+}
+// Anel ou arco (fração 0..1, horário a partir do topo, pontas redondas) num só quad; cores nos cantos dão o degradê.
+inline void arc(Gfx& g, float cx, float cy, float radius, float thick, float span, Color c0, Color c1) {
+  if (span <= 0) return;
+  float d = 2 * radius + thick + 2, x = cx - d / 2, y = cy - d / 2;
+  float p[4] = {d, thick, span, -1};
+  Vtx v[6] = {{x, y, 0, 0, c0.r, c0.g, c0.b, c0.a}, {x + d, y, 1, 0, c0.r, c0.g, c0.b, c0.a}, {x + d, y + d, 1, 1, c1.r, c1.g, c1.b, c1.a},
+              {x, y, 0, 0, c0.r, c0.g, c0.b, c0.a}, {x + d, y + d, 1, 1, c1.r, c1.g, c1.b, c1.a}, {x, y + d, 0, 1, c1.r, c1.g, c1.b, c1.a}};
+  push(g, SHAPE, g.white.set, p, v, 6);
+}
+// Forma SDF desenhada sem o miolo (hx0,hy0)-(hx1,hy1): para camadas cujo centro fica escondido sob algo opaco
+// (véu, sombra e anel por baixo de um painel ou cartão). A borda sai idêntica; a GPU só não pinta os pixels que
+// ficariam cobertos (a 1080p cada pixel poupado vale 2,25x). Até 4 faixas do mesmo quad, com o mesmo SDF.
+inline void quadHollow(Gfx& g, const float params[4], float x, float y, float w, float h, Color c0, Color c1, Color c2, Color c3,
+                       float hx0, float hy0, float hx1, float hy1) {
+  if (w <= 0 || h <= 0) return;
+  hx0 = std::max(hx0, x); hy0 = std::max(hy0, y); hx1 = std::min(hx1, x + w); hy1 = std::min(hy1, y + h);
+  auto mix = [](Color a, Color b, float t) { return Color{a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t}; };
+  auto at = [&](float px, float py) { float u = (px - x) / w, v = (py - y) / h; return mix(mix(c0, c1, u), mix(c3, c2, u), v); };
+  auto part = [&](float ax, float ay, float bx, float by) {
+    if (bx - ax <= 0 || by - ay <= 0) return;
+    float u0 = (ax - x) / w, v0 = (ay - y) / h, u1 = (bx - x) / w, v1 = (by - y) / h;
+    Color k0 = at(ax, ay), k1 = at(bx, ay), k2 = at(bx, by), k3 = at(ax, by);
+    Vtx v[6] = {{ax, ay, u0, v0, k0.r, k0.g, k0.b, k0.a}, {bx, ay, u1, v0, k1.r, k1.g, k1.b, k1.a}, {bx, by, u1, v1, k2.r, k2.g, k2.b, k2.a},
+                {ax, ay, u0, v0, k0.r, k0.g, k0.b, k0.a}, {bx, by, u1, v1, k2.r, k2.g, k2.b, k2.a}, {ax, by, u0, v1, k3.r, k3.g, k3.b, k3.a}};
+    push(g, SHAPE, g.white.set, params, v, 6);
+  };
+  if (hx1 - hx0 <= 0 || hy1 - hy0 <= 0) { part(x, y, x + w, y + h); return; }
+  part(x, y, x + w, hy0); part(x, hy1, x + w, y + h); part(x, hy0, hx0, hy1); part(hx1, hy0, x + w, hy1);
+}
+inline void rectHollow(Gfx& g, float x, float y, float w, float h, Color c, float radius, float feather, float hx0, float hy0, float hx1, float hy1) {
+  float m = std::max(feather, 1.f) - 1;
+  float p[4] = {w + 2 * m, h + 2 * m, std::min(radius, std::min(w, h) * 0.5f), feather};
+  quadHollow(g, p, x - m, y - m, w + 2 * m, h + 2 * m, c, c, c, c, hx0, hy0, hx1, hy1);
+}
+inline void rectGradHollow(Gfx& g, float x, float y, float w, float h, Color c0, Color c1, Color c2, Color c3, float radius, float feather,
+                           float hx0, float hy0, float hx1, float hy1) {
+  float p[4] = {w, h, std::min(radius, std::min(w, h) * 0.5f), feather};
+  quadHollow(g, p, x, y, w, h, c0, c1, c2, c3, hx0, hy0, hx1, hy1);
+}
 // Sombra suave embaixo de uma forma.
 inline void shadow(Gfx& g, float x, float y, float w, float h, float radius, float blur, float alpha) {
   rect(g, x, y, w, h, {0, 0, 0, alpha}, radius, blur);
@@ -494,6 +646,11 @@ inline void image(Gfx& g, const Tex& t, float x, float y, float w, float h, floa
 inline void imagePart(Gfx& g, const Tex& t, float x, float y, float w, float h, float u0, float v0, float u1, float v1, Color tint) {
   float p[4] = {w, h, 0, 1};
   quad(g, IMAGE, t.set, p, x, y, w, h, tint, u0, v0, u1, v1);
+}
+// Um texel da textura esticado num bloco (prévia pixelada): tamanho enorme no parâmetro para o recorte arredondado não cortar.
+inline void imageTexel(Gfx& g, const Tex& t, float x, float y, float w, float h, float u, float v, Color tint) {
+  float p[4] = {1e6f, 1e6f, 0, 1};
+  quad(g, IMAGE, t.set, p, x, y, w, h, tint, u, v, u, v);
 }
 inline void triangle(Gfx& g, float x0, float y0, float x1, float y1, float x2, float y2, Color c) {
   // shape.frag com raio 0 e tamanho enorme: a distância fica negativa em todo o triângulo (cor cheia)
@@ -512,7 +669,7 @@ inline float text(Gfx& g, int font, const std::string& s, float x, float y, Colo
   float pen = align == 1 ? x - w * 0.5f : align == 2 ? x - w : x;
   float base = std::round(y + f.ascent), start = pen;
   pen = std::round(pen);
-  float p[4] = {1, 0, 0, 0};
+  float p[4] = {1, 0, 0, -3};  // w = -3: texto no sombreador unificado
   float anchor=pen; bool shadda=false;
   for (size_t i=0;i<line.glyphs.size();++i) {
     auto cp=line.glyphs[i];
@@ -532,6 +689,50 @@ inline float text(Gfx& g, int font, const std::string& s, float x, float y, Colo
   return pen - start - (pen > start ? track : 0);
 }
 
+// Linha de texto já "armada": posição e recorte de cada letra no atlas, calculados uma vez. Desenhar depois não
+// passa por shaping, cache de texto nem busca de glifos (comentários com muitas linhas por quadro).
+struct GlyphRun {
+  struct G { float x, y, w, h, u0, v0, u1, v1; };
+  std::vector<G> glyphs;
+  VkDescriptorSet set = VK_NULL_HANDLE;
+  float width = 0;
+  bool rtl = false, ok = false;
+  uint32_t generation = 0;
+};
+inline void makeRun(Gfx& g, int font, const std::string& s, GlyphRun& out) {
+  out = {}; out.generation = g.fontGeneration;
+  const Font& f = g.fonts[(size_t)font];
+  const auto& line = visualLine(g, s, font);
+  out.rtl = g.rtlText || line.rtl;
+  float pen = 0, anchor = 0, base = f.ascent; bool shadda = false;
+  for (size_t i = 0; i < line.glyphs.size(); ++i) {
+    auto cp = line.glyphs[i];
+    const Glyph* gl = glyph(f, cp); if (!gl) continue;
+    bool mark = textlayout::mark(cp);
+    if (!mark) {
+      shadda = false;
+      for (size_t j = i + 1; j < line.glyphs.size() && textlayout::mark(line.glyphs[j]); ++j) shadda |= line.glyphs[j] == 0x651;
+    }
+    float gx = mark ? anchor - (gl->x0 + gl->x1) * .5f : pen;
+    float gy = base - (mark && shadda && cp != 0x651 && cp != 0x650 && cp != 0x64D ? f.size * .18f : 0);
+    if (gl->x1 > gl->x0) {
+      VkDescriptorSet gs = gl->arabic ? g.arabicAtlas.set : g.atlas.set;
+      if (out.set && gs != out.set) { out.glyphs.clear(); return; }  // dois atlas na mesma linha: usa o caminho normal
+      out.set = gs;
+      out.glyphs.push_back({gx + gl->x0, gy + gl->y0, gl->x1 - gl->x0, gl->y1 - gl->y0, gl->u0, gl->v0, gl->u1, gl->v1});
+    }
+    if (!mark) { anchor = pen + gl->adv * .5f; pen += gl->adv; }
+  }
+  out.width = pen; out.ok = true;
+}
+// Desenha a linha pronta; "box" alinha à direita quando o conteúdo é RTL (como textBox).
+inline void drawRun(Gfx& g, const GlyphRun& r, float x, float y, float box, Color c) {
+  if (!r.ok || r.glyphs.empty()) return;
+  float ox = std::round(r.rtl ? x + box - r.width : x), oy = std::round(y);
+  float p[4] = {1, 0, 0, -3};
+  for (const auto& q : r.glyphs)
+    quad(g, TEXT, r.set, p, std::round((ox + q.x) * g.scaleX) / g.scaleX, std::round((oy + q.y) * g.scale) / g.scale, q.w, q.h, c, q.u0, q.v0, q.u1, q.v1);
+}
 // Caixa de texto: a direção do conteúdo vale também quando a interface está em pt/en/es.
 inline float textBox(Gfx& g,int font,const std::string& s,float x,float y,float w,Color c) {
   bool rtl=g.rtlText || visualLine(g,s,font).rtl;
@@ -544,7 +745,7 @@ inline float textGrad(Gfx& g, int font, const std::string& s, float x, float y, 
   if (visualLine(g,s,font).hasArabic) return text(g,font,s,x,y,a);
   const Font& f = g.fonts[(size_t)font];
   float total = std::max(1.f, textWidth(g, font, s)), base = std::round(y + f.ascent), pen = std::round(x);
-  float p[4] = {1, 0, 0, 0};
+  float p[4] = {1, 0, 0, -3};  // w = -3: texto no sombreador unificado
   for (auto cp:visualLine(g,s,font).glyphs) {
     const Glyph* gl = glyph(f,cp);
     if (!gl) continue;
@@ -716,6 +917,14 @@ inline bool init(Gfx& g, int W, int H, const char* title) {
   VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO}; dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qi; dci.enabledExtensionCount = 1; dci.ppEnabledExtensionNames = devExt;
   VK(vkCreateDevice(g.phys, &dci, nullptr, &g.dev)); vkGetDeviceQueue(g.dev, g.family, 0, &g.queue);
   boot_event("end","gpu.device","ready queue_family=%u",g.family);
+  if (fams[g.family].timestampValidBits) {
+    VkPhysicalDeviceProperties props{}; vkGetPhysicalDeviceProperties(g.phys,&props);
+    g.timestampNs = props.limits.timestampPeriod;
+    unsigned bits = fams[g.family].timestampValidBits;
+    g.timestampMask = bits >= 64 ? UINT64_MAX : (uint64_t(1) << bits) - 1;
+    VkQueryPoolCreateInfo q{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO}; q.queryType = VK_QUERY_TYPE_TIMESTAMP; q.queryCount = 4;
+    if (vkCreateQueryPool(g.dev,&q,nullptr,&g.frameQueries) != VK_SUCCESS) g.frameQueries = VK_NULL_HANDLE;
+  }
   if (g.videoMetrics >= 2 && fams[g.family].timestampValidBits) {
     VkPhysicalDeviceProperties props{}; vkGetPhysicalDeviceProperties(g.phys,&props);
     g.timestampNs = props.limits.timestampPeriod;
@@ -828,6 +1037,12 @@ inline void begin(Gfx& g) {
   if(g.bootFrame)boot_event("end","frame.fence","ready");
   g.fenceNs = SDL_GetTicksNS() - began;
   g.retained[g.fi].reset();
+  if (g.framePending[g.fi]) {
+    uint64_t stamps[2]{};
+    if (vkGetQueryPoolResults(g.dev,g.frameQueries,g.fi * 2,2,sizeof(stamps),stamps,sizeof(uint64_t),VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+      g.gpuFrameMs = ((stamps[1]-stamps[0]) & g.timestampMask) * g.timestampNs / 1e6;
+    g.framePending[g.fi] = false;
+  }
   auto& sample = g.samples[g.fi];
   if (sample.pending) {
     uint64_t stamps[3]{};
@@ -837,6 +1052,7 @@ inline void begin(Gfx& g) {
           ((stamps[2]-stamps[0]) & g.timestampMask) * g.timestampNs / 1e6,(SDL_GetTicksNS()-began) / 1e6);
     sample.pending = false;
   }
+  g.frameVerts = (uint32_t)g.verts.size(); g.frameCmds = (uint32_t)g.cmds.size();
   g.verts.clear(); g.cmds.clear();
 }
 
@@ -844,7 +1060,15 @@ inline void begin(Gfx& g) {
 inline void end(Gfx& g, const char* shotPath = nullptr) {
   uint64_t acquireAt = SDL_GetTicksNS();
   if(g.bootFrame)boot_event("begin","frame.acquire","first-frame timeout=5000ms");
-  VK(vkAcquireNextImageKHR(g.dev, g.swap, g.bootFrame?5000000000ULL:UINT64_MAX, g.acqs[g.fi], VK_NULL_HANDLE, &g.img));
+  VkResult acquired = vkAcquireNextImageKHR(g.dev, g.swap, g.bootFrame?5000000000ULL:UINT64_MAX, g.acqs[g.fi], VK_NULL_HANDLE, &g.img);
+#ifndef __XSDK__
+  // Só no PC uma janela pode ser minimizada ou mudar de tamanho: pula o quadro em vez de abortar.
+  if (acquired == VK_ERROR_OUT_OF_DATE_KHR && !g.bootFrame) { g.outOfDate = true; SDL_Delay(16); return; }
+  // SUBOPTIMAL é sucesso: a imagem serve mesmo com a janela levemente diferente (p. ex. 1280x718).
+  // Não recria: o WSLg pode repetir o mesmo tamanho e isso viraria um ciclo de recriação.
+  if (acquired == VK_SUBOPTIMAL_KHR) acquired = VK_SUCCESS;
+#endif
+  VK(acquired);
   if(g.bootFrame)boot_event("end","frame.acquire","image=%u",g.img);
   g.acquireNs = SDL_GetTicksNS() - acquireAt;
   uint64_t recordAt = SDL_GetTicksNS();
@@ -854,6 +1078,11 @@ inline void end(Gfx& g, const char* shotPath = nullptr) {
   VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; VK(vkBeginCommandBuffer(c, &bi));
   bool uploaded = g.video && g.video->pending[g.fi];
   bool measure = g.videoQueries && uploaded;
+  bool frameMeasure = g.monitor && g.frameQueries;
+  if (frameMeasure) {
+    vkCmdResetQueryPool(c,g.frameQueries,g.fi * 2,2);
+    vkCmdWriteTimestamp(c,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,g.frameQueries,g.fi * 2);
+  }
   uint32_t query = g.fi * 3;
   if (measure) {
     vkCmdResetQueryPool(c,g.videoQueries,query,3);
@@ -881,7 +1110,7 @@ inline void end(Gfx& g, const char* shotPath = nullptr) {
   }
   if (measure) vkCmdWriteTimestamp(c,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,g.videoQueries,query+1);
   if (!g.verts.empty()) std::memcpy(g.vbuf[g.fi].map, g.verts.data(), g.verts.size() * sizeof(Vtx));
-  VkClearValue clear{}; clear.color = {{0.055f, 0.055f, 0.063f, 1}};
+  VkClearValue clear{}; clear.color = {{g.clearColor.r, g.clearColor.g, g.clearColor.b, 1}};
   VkRenderPassBeginInfo rb{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO}; rb.renderPass = g.pass; rb.framebuffer = g.fbs[g.img]; rb.renderArea = {{0, 0}, g.extent}; rb.clearValueCount = 1; rb.pClearValues = &clear;
   vkCmdBeginRenderPass(c, &rb, VK_SUBPASS_CONTENTS_INLINE);
   VkRect2D sc{{0, 0}, g.extent}; vkCmdSetScissor(c, 0, 1, &sc);
@@ -898,6 +1127,7 @@ inline void end(Gfx& g, const char* shotPath = nullptr) {
   }
   vkCmdEndRenderPass(c);
   if (measure) vkCmdWriteTimestamp(c,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,g.videoQueries,query+2);
+  if (frameMeasure) { vkCmdWriteTimestamp(c,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,g.frameQueries,g.fi * 2 + 1); g.framePending[g.fi] = true; }
   Buf shot;
   if (shotPath && g.readback) {
     shot = makeBuf(g, (VkDeviceSize)g.extent.width * g.extent.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -920,6 +1150,10 @@ inline void end(Gfx& g, const char* shotPath = nullptr) {
   VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR}; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &g.rends[g.fi]; pi.swapchainCount = 1; pi.pSwapchains = &g.swap; pi.pImageIndices = &g.img;
   if(g.bootFrame)boot_event("begin","frame.present","waiting for present return");
   VkResult presented=vkQueuePresentKHR(g.queue, &pi);
+#ifndef __XSDK__
+  if (presented == VK_ERROR_OUT_OF_DATE_KHR && !g.bootFrame) g.outOfDate = true;
+  if (presented == VK_SUBOPTIMAL_KHR) presented = VK_SUCCESS;
+#endif
   if(g.bootFrame) {
     boot_event(presented==VK_SUCCESS?"end":"error","frame.present","result=%d",int(presented));
     VK(presented);

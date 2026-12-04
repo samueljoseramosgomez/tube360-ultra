@@ -47,7 +47,7 @@ inline Line shape(const std::string& s) {
 }
 // Cache por texto, independente da fonte/resolução. Estável: nenhum shaping nem alocação por quadro.
 struct Cache {
-  static constexpr size_t limit = 512, byteLimit = 512 * 1024;
+  static constexpr size_t limit = 2048, byteLimit = 2 * 1024 * 1024;
   std::map<std::string, Line> lines;
   size_t bytes = 0;
   Line scratch;
@@ -87,7 +87,7 @@ template<class Supported> inline Prepared prepare(int font,const std::string& s,
 }
 // A cobertura varia por fonte. Filtra e compõe só no miss, antes de medir/cortar/desenhar.
 struct PreparedCache {
-  static constexpr size_t limit=512,byteLimit=512*1024;
+  static constexpr size_t limit=2048,byteLimit=2*1024*1024;
   std::map<std::string,std::vector<Prepared>> texts;
   size_t bytes=0,entries=0,builds=0;
   Prepared scratch;
@@ -109,7 +109,7 @@ struct Fit {
   std::vector<std::string> lines;
 };
 struct FitCache {
-  static constexpr size_t byteLimit=512*1024;
+  static constexpr size_t byteLimit=2*1024*1024;
   std::map<std::string,std::vector<Fit>> texts;
   size_t bytes=0;
   Fit scratch;

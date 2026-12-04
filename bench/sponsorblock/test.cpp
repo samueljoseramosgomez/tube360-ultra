@@ -40,6 +40,13 @@ int main(int argc,char** argv) {
         auto body=R"([{"videoID":"wWC8wVI4E3E","segments":[{"category":"sponsor","segment":[4,8],"videoDuration":40},{"category":"selfpromo","segment":[7,10]},{"category":"interaction","segment":[10,12]},{"category":"intro","segment":[0,3]},{"category":"outro","segment":[35,40]},{"category":"sponsor","actionType":"mute","segment":[20,21]},{"category":"sponsor","actionType":"full","segment":[0,0]},{"category":"sponsor","segment":[-1,5]},{"category":"sponsor","segment":[20,19]},{"category":"sponsor","segment":["1",2]},{"category":"sponsor","segment":[1,2,3]}]}])";
         auto parsed=yt::sponsorblock::parse(body,"wWC8wVI4E3E");
         check(parsed.size()==3,"only default skip categories with finite ordered times");
+        using namespace yt::sponsorblock;
+        auto withIntro=parse(body,"wWC8wVI4E3E",nullptr,categoryBit(SPONSOR)|categoryBit(INTRO)|categoryBit(OUTRO));
+        check(withIntro.size()==3 && withIntro[0].category==INTRO && withIntro[1].category==SPONSOR && withIntro[2].category==OUTRO,"selected optional categories parsed and tagged");
+        check(parse(body,"wWC8wVI4E3E",nullptr,0).empty(),"no categories selected means no segments");
+        check(requestUrl("wWC8wVI4E3E",categoryBit(INTRO)|categoryBit(MUSIC_OFFTOPIC))=="https://sponsor.ajay.app/api/skipSegments/5f6b?categories=%5B%22intro%22%2C%22music_offtopic%22%5D&actionTypes=%5B%22skip%22%5D","request lists only enabled categories");
+        check(requestUrl("wWC8wVI4E3E",0).empty(),"no request without categories");
+        for (unsigned c=0;c<CATEGORY_COUNT;++c) check(categoryFromName(categoryName(c))==int(c),"category names round trip");
         for (const auto& bad : {std::string("{"),std::string("{}"),std::string(513*1024,' '),std::string(100,'[')+std::string(100,']'),std::string(body)+" garbage"})
             check(yt::sponsorblock::parse(bad,"wWC8wVI4E3E").empty(),"malformed/oversized/deep/trailing JSON ignored");
         Net net; net.reply={200,publicBody}; yt::sponsorblock::Client client(net);
@@ -109,8 +116,20 @@ int main(int argc,char** argv) {
         Settings settings; settings.load(dir); check(settings.sponsorBlock==BUTTON,"new settings default to button");
         for (int mode : {OFF,BUTTON,AUTO}) { settings.sponsorBlock=mode; check(settings.save(dir),"settings save"); Settings loaded; loaded.load(dir); check(loaded.sponsorBlock==mode,"all modes survive restart"); }
         { std::ofstream f(dir+"settings.txt"); f<<"sponsorblock=invalid\n"; }
-        settings.load(dir); check(settings.sponsorBlock==BUTTON,"invalid settings retain default"); std::filesystem::remove_all(dir);
-        for (auto lang : {i18n::Lang::PT,i18n::Lang::EN,i18n::Lang::ES}) for (auto key : {K::SponsorOff,K::SponsorButton,K::SponsorAuto,K::SponsorWarning,K::SponsorCredit,K::SponsorSkip,K::SponsorSkipped,K::SponsorUndo})
+        settings.load(dir); check(settings.sponsorBlock==BUTTON,"invalid settings retain default");
+        check(settings.sponsorCategories==yt::sponsorblock::defaultCategories,"categories default to sponsor/selfpromo/interaction");
+        for (unsigned mask : {0u,yt::sponsorblock::allCategories,yt::sponsorblock::categoryBit(yt::sponsorblock::FILLER)|yt::sponsorblock::categoryBit(yt::sponsorblock::SPONSOR)}) {
+            settings.sponsorCategories=mask; check(settings.save(dir),"settings save categories");
+            Settings loaded; loaded.load(dir); check(loaded.sponsorCategories==mask,"categories survive restart");
+        }
+        { std::ofstream f(dir+"settings.txt"); f<<"sponsorblock_categories=bogus\n"; }
+        settings.load(dir); check(settings.sponsorCategories==yt::sponsorblock::defaultCategories,"unknown categories retain default");
+        { std::ofstream f(dir+"settings.txt"); f<<"sponsorblock_categories=intro,bogus,outro\n"; }
+        settings.load(dir); check(settings.sponsorCategories==(yt::sponsorblock::categoryBit(yt::sponsorblock::INTRO)|yt::sponsorblock::categoryBit(yt::sponsorblock::OUTRO)),"known names kept, unknown ignored");
+        std::filesystem::remove_all(dir);
+        for (auto lang : {i18n::Lang::PT,i18n::Lang::EN,i18n::Lang::ES}) for (auto key : {K::SponsorOff,K::SponsorButton,K::SponsorAuto,K::SponsorWarning,K::SponsorCredit,K::SponsorSkip,K::SponsorSkipped,K::SponsorUndo,
+            K::SponsorCategories,K::SponsorMode,K::SponsorToggle,K::SponsorCatSponsor,K::SponsorCatSelfpromo,K::SponsorCatInteraction,K::SponsorCatIntro,
+            K::SponsorCatOutro,K::SponsorCatPreview,K::SponsorCatHook,K::SponsorCatFiller,K::SponsorCatMusic})
             check(i18n::get(lang,key)[0],"translated SponsorBlock string");
         std::printf("PASS %d checks: public API contract, privacy, bounds, categories, cache, skip/undo, settings, pt/en/es\n",checks);
     } catch (const std::exception& e) { std::fprintf(stderr,"FAIL %s\n",e.what()); return 1; }

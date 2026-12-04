@@ -4,6 +4,7 @@
 #include "thread.hpp"
 #include "../net.hpp"
 #include "../playback_mode.hpp"
+#include "../disk_cache.hpp"
 extern "C" {
 #include <libavformat/avformat.h>
 }
@@ -62,6 +63,27 @@ struct RangeFile {
     std::atomic<uint64_t> bytes{0}, transferMs{0};
     uint64_t waitMs = 0;
     std::atomic<int> receiveBuffer{0}, sendBuffer{0};
+    // Cache em disco: "m:<id>:<itag>" guarda cada janela alinhada de 512 KiB (vazio = sem cache, ex. arquivo local).
+    string cacheKey;
+    std::atomic<unsigned> cacheHits{0};
+    bool fromCache(Window& w) {
+        if (cacheKey.empty() || w.base % chunk) return false;
+        string blob;
+        if (!diskcache::media.get(cacheKey + ":" + std::to_string(w.base), blob) || blob.size() <= 8) return false;
+        int64_t total = 0; std::memcpy(&total, blob.data(), 8);
+        if (total <= w.base || (w.total >= 0 && total != w.total)) return false;
+        w.total = total; w.status = 206; w.failure = Failure::NONE; w.error.clear();
+        w.bytes.assign(blob.data() + 8, blob.size() - 8);
+        if (received) SDL_AddAtomicInt(received, int(w.bytes.size()));
+        cacheHits++;
+        return true;
+    }
+    void toCache(const Window& w) {
+        if (cacheKey.empty() || w.base % chunk || w.bytes.empty() || w.total <= 0) return;
+        if (int64_t(w.bytes.size()) != std::min<int64_t>(chunk, w.total - w.base)) return;  // só janelas completas
+        string blob(8, '\0'); int64_t total = w.total; std::memcpy(blob.data(), &total, 8); blob += w.bytes;
+        diskcache::media.put(cacheKey + ":" + std::to_string(w.base), blob.data(), blob.size());
+    }
     RangeFile(std::unique_ptr<Transport> connection, string address, SDL_AtomicInt* count,
               std::unique_ptr<Transport> parallel = {}) : received(count) {
         lanes[0].net=std::move(connection);
@@ -78,6 +100,7 @@ struct RangeFile {
     void join() { for (int i=0; i<laneCount; ++i) join(lanes[i]); }
     void fetch(Lane& lane) {
         auto& w=lane.window;
+        if (w.bytes.empty() && fromCache(w)) return;
         int64_t end=w.base+std::min<int64_t>(chunk-1,INT64_MAX-w.base);
         if (w.total>=0) end=std::min(end,w.total-1);
         for (int attempt=0; attempt<4 && !lane.net->cancelled(); ++attempt) {
@@ -107,8 +130,8 @@ struct RangeFile {
                     if (received) SDL_AddAtomicInt(received,int(r.body.size()));
                     w.bytes+=r.body;
                 }
-                if (r.error.empty() && int64_t(r.body.size())==last-first+1) return;
-                if (w.base+int64_t(w.bytes.size())>end) return;
+                if (r.error.empty() && int64_t(r.body.size())==last-first+1) { toCache(w); return; }
+                if (w.base+int64_t(w.bytes.size())>end) { toCache(w); return; }
             } else if (r.status==206 || !retryable(r)) {
                 if (r.status==206 && !valid) { w.failure=Failure::HTTP; w.error="invalid_content_range"; }
                 break;
@@ -149,7 +172,7 @@ struct RangeFile {
             for (int i=0; i<laneCount; ++i) {
                 auto& lane=lanes[i];
                 // base não muda enquanto o worker está ativo; bytes só são lidos após join.
-                if ((lane.worker || !lane.window.bytes.empty()) && lane.window.base==pos) {
+                if ((lane.worker || !lane.window.bytes.empty()) && lane.window.base==pos-pos%chunk) {
                     uint64_t began=SDL_GetTicks(); join(lane); waitMs+=SDL_GetTicks()-began;
                     current=std::move(lane.window); lane.window={}; found=true; break;
                 }
@@ -157,7 +180,8 @@ struct RangeFile {
             if (!found) {
                 uint64_t began=SDL_GetTicks(); join(); waitMs+=SDL_GetTicks()-began;
                 for (int i=0; i<laneCount; ++i) lanes[i].window={};
-                auto& lane=lanes[0]; lane.window.base=pos; lane.window.total=length;
+                // Janela alinhada a 512 KiB: o mesmo pedaço serve de cache depois de qualquer seek.
+                auto& lane=lanes[0]; lane.window.base=pos-pos%chunk; lane.window.total=length;
                 began=SDL_GetTicks(); fetch(lane); waitMs+=SDL_GetTicks()-began;
                 current=std::move(lane.window); lane.window={};
             }

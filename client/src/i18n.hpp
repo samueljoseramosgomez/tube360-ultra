@@ -78,9 +78,20 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SponsorAuto, "Skip automatically", "Pular sozinho", "Saltar automáticamente") \
   X(SponsorWarning, "Segments are marked by the community and may be wrong.", "Os trechos são marcados pela comunidade e podem errar.", "Los segmentos los marca la comunidad y pueden contener errores.") \
   X(SponsorCredit, "Segments: SponsorBlock, sponsor.ajay.app", "Trechos: SponsorBlock, sponsor.ajay.app", "Segmentos: SponsorBlock, sponsor.ajay.app") \
-  X(SponsorCategories, "Sponsors, self-promotion and subscribe reminders. Intros and outros stay on.", "Patrocínio, autopromoção e lembretes de inscrição. Vinhetas e encerramentos continuam.", "Patrocinios, autopromoción y recordatorios de suscripción. Se conservan intros y cierres.") \
-  X(SponsorSkip, "Skip sponsor", "Pular patrocínio", "Saltar patrocinio") \
-  X(SponsorSkipped, "Sponsor skipped", "Patrocínio pulado", "Patrocinio saltado") \
+  X(SponsorCategories, "Segments to skip", "Trechos para pular", "Segmentos para saltar") \
+  X(SponsorMode, "Mode", "Modo", "Modo") \
+  X(SponsorToggle, "On / off", "Liga / desliga", "Activar / desactivar") \
+  X(SponsorCatSponsor, "Sponsor", "Patrocínio", "Patrocinio") \
+  X(SponsorCatSelfpromo, "Self-promotion", "Autopromoção", "Autopromoción") \
+  X(SponsorCatInteraction, "Subscribe reminder", "Lembrete de inscrição", "Recordatorio de suscripción") \
+  X(SponsorCatIntro, "Intro", "Vinheta", "Intro") \
+  X(SponsorCatOutro, "Outro / credits", "Encerramento", "Cierre / créditos") \
+  X(SponsorCatPreview, "Preview / recap", "Prévia / resumo", "Avance / resumen") \
+  X(SponsorCatHook, "Hook / greeting", "Gancho / saudação", "Gancho / saludo") \
+  X(SponsorCatFiller, "Filler / tangent", "Enrolação", "Relleno / divagación") \
+  X(SponsorCatMusic, "Non-music part", "Trecho sem música", "Parte sin música") \
+  X(SponsorSkip, "Skip segment", "Pular trecho", "Saltar segmento") \
+  X(SponsorSkipped, "Segment skipped", "Trecho pulado", "Segmento saltado") \
   X(SponsorUndo, "Go back", "Voltar", "Volver") \
   X(Exit, "Exit", "Sair", "Salir") \
   X(All, "All", "Tudo", "Todo") \
@@ -174,10 +185,30 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(CommentsEmpty, "Comments are unavailable for this video.", "Comentários indisponíveis para este vídeo.", "Los comentarios no están disponibles para este video.") \
   X(CommentsFailed, "Could not load comments. Press A to retry.", "Não deu para carregar comentários. Aperte A para tentar de novo.", "No se pudieron cargar los comentarios. Presiona A para reintentar.") \
   X(CommentsMore, "More comments", "Mais comentários", "Más comentarios") \
+  X(CommentsTop, "Top", "Mais relevantes", "Más relevantes") \
+  X(CommentsNewest, "Newest", "Mais recentes", "Más recientes") \
+  X(CommentsSort, "Sort", "Ordem", "Orden") \
+  X(CommentPinned, "Pinned", "Fixado", "Fijado") \
+  X(CommentHearted, "by creator", "do criador", "del autor") \
+  X(CommentReplies, "replies", "respostas", "respuestas") \
+  X(CommentHideReplies, "Hide replies", "Ocultar respostas", "Ocultar respuestas") \
+  X(CommentShowReplies, "View replies", "Ver respostas", "Ver respuestas") \
   X(Scroll, "Scroll", "Rolar", "Desplazar") \
   X(PlaybackSpeed, "Playback speed", "Velocidade", "Velocidad de reproducción") \
   X(SpeedLive, "Unavailable during live broadcasts", "Indisponível em transmissões ao vivo", "No disponible en transmisiones en vivo") \
   X(SpeedTV, "Changed speed: sound on the TV.", "Velocidade alterada: som na TV.", "Velocidad cambiada: sonido en la TV.") \
+  X(QualityNow, "now ", "agora ", "ahora ") \
+  X(QualityLoad, "Load on the Xbox (est.)", "Carga no Xbox (estim.)", "Carga en la Xbox (estim.)") \
+  X(QualityData, "Data per hour (approx.)", "Dados por hora (aprox.)", "Datos por hora (aprox.)") \
+  X(QualityChanging, "Switching to ", "Mudando para ", "Cambiando a ") \
+  X(LevelHigh, "High", "Alta", "Alta") \
+  X(LevelMedium, "Medium", "Média", "Media") \
+  X(LevelLow, "Low", "Baixa", "Baja") \
+  X(SpeedNormal, "Normal", "Normal", "Normal") \
+  X(SpeedSlower, "Slower", "Mais lento", "Más lento") \
+  X(SpeedFaster, "Faster", "Mais rápido", "Más rápido") \
+  X(SpeedVideoLasts, "This video: ", "Este vídeo: ", "Este video: ") \
+  X(SpeedSave, "you save ", "economiza ", "ahorras ") \
   X(SpeedNest, "Select 1x to use the speaker.", "Selecione 1x para usar a caixa.", "Selecciona 1x para usar el altavoz.") \
   X(RepeatVideo, "Repeat video", "Repetir vídeo", "Repetir video") \
   X(RepeatOn, "On", "Ligado", "Activado") \
@@ -195,6 +226,32 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(RateSignIn, "Sign in to YouTube in Settings to rate videos", "Conecte sua conta do YouTube nas configurações para avaliar", "Inicia sesión en YouTube desde Configuración para calificar") \
   X(UpNextIn, "Up next in ", "A seguir em ", "A continuación en ") \
   X(WatchNow, "Watch now", "Assistir agora", "Ver ahora") \
+  X(DownloadAfterVideo, "starts when you pause or leave the video", "começa ao pausar ou sair do vídeo", "empieza al pausar o salir del video") \
+  X(DownloadAlready, "Already downloaded: plays from the disk", "Já baixado: toca do disco", "Ya descargado: se reproduce desde el disco") \
+  X(Downloads, "Downloads", "Downloads", "Descargas") \
+  X(DownloadVideo, "Download video", "Baixar vídeo", "Descargar video") \
+  X(DownloadCancel, "Cancel download", "Cancelar download", "Cancelar descarga") \
+  X(DownloadDelete, "Delete download", "Apagar download", "Borrar descarga") \
+  X(DownloadRetry, "Retry download", "Tentar baixar de novo", "Reintentar descarga") \
+  X(DownloadQueued, "Added to Downloads (Home)", "Adicionado aos Downloads (Início)", "Agregado a Descargas (Inicio)") \
+  X(DownloadRemoved, "Download deleted", "Download apagado", "Descarga borrada") \
+  X(DownloadFull, "Download list is full (60)", "A lista de downloads está cheia (60)", "La lista de descargas está llena (60)") \
+  X(DownloadWaiting, "Queued", "Na fila", "En cola") \
+  X(DownloadPaused, "Paused while a video plays", "Pausado enquanto um vídeo toca", "En pausa mientras suena un video") \
+  X(DownloadActive, "Downloading ", "Baixando ", "Descargando ") \
+  X(DownloadDone, "Downloaded", "Baixado", "Descargado") \
+  X(DownloadFailed, "Failed", "Falhou", "Falló") \
+  X(DownloadNoSpace, "no space or cannot write", "sem espaço ou sem permissão", "sin espacio o sin permiso") \
+  X(DownloadTooLarge, "video too large", "vídeo grande demais", "video demasiado grande") \
+  X(DownloadUnavailable, "not available", "indisponível", "no disponible") \
+  X(DownloadNetwork, "network", "rede", "red") \
+  X(UpNext, "Up next", "A seguir", "A continuación") \
+  X(NextIn, "in ", "em ", "en ") \
+  X(NextPaused, "paused", "pausado", "en pausa") \
+  X(NextPausedHint, "Countdown paused · take your time", "Contagem pausada · escolha com calma", "Cuenta pausada · elige con calma") \
+  X(NextMore, "Also up next", "Também a seguir", "También a continuación") \
+  X(NextChoose, "Choose", "Escolher", "Elegir") \
+  X(NextReplay, "Replay", "Repetir", "Repetir") \
   X(VideoMembers, "This video is only for channel members", "Este vídeo é só para membros do canal", "Este video es exclusivo para miembros del canal") \
   X(VideoPrivate, "This video is private", "Este vídeo é privado", "Este video es privado") \
   X(VideoAge, "YouTube asks to confirm your age for this video", "O YouTube pede confirmação de idade para este vídeo", "YouTube solicita confirmar tu edad para ver este video") \
@@ -242,6 +299,23 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SleepShuttingDown, "Shutting down…", "Desligando…", "Apagando…") \
   X(SleepError, "Could not update sleep timer. Try again.", "Não deu para alterar o timer. Tente de novo.", "No se pudo cambiar el temporizador. Inténtalo de nuevo.") \
   X(SleepApply, "Apply", "Aplicar", "Aplicar") \
+  X(SleepSubtitle, "The Xbox turns itself off when time runs out", "O Xbox desliga sozinho quando o tempo acabar", "La Xbox se apagará sola cuando termine el tiempo") \
+  X(SleepRemaining, "left", "restantes", "quedan") \
+  X(SleepEndShort, "End", "Fim", "Fin") \
+  X(SleepEndShort2, "of video", "do vídeo", "del video") \
+  X(SleepHour, "hour", "hora", "hora") \
+  X(SleepHours, "hours", "horas", "horas") \
+  X(SleepMinutesUnit, "min", "min", "min") \
+  X(SleepChipOff, "Off", "Desligado", "Apagado") \
+  X(SleepActiveAt, "Active · turns off at ", "Ativo · desliga às ", "Activo · se apaga a las ") \
+  X(SleepActive, "Active", "Ativo", "Activo") \
+  X(SleepAtEnd, "Turns off when this video ends", "Desliga quando este vídeo acabar", "Se apaga al terminar este video") \
+  X(SleepCancelHint, "Apply to cancel the timer", "Aplique para cancelar o timer", "Aplica para cancelar el temporizador") \
+  X(SleepStaysOn, "The Xbox stays on", "O Xbox continua ligado", "La Xbox seguirá encendida") \
+  X(SleepAtTime, "Turns off at ", "Desliga às ", "Se apagará a las ") \
+  X(SleepIn, "Turns off in ", "Desliga em ", "Se apagará en ") \
+  X(SleepApplied, "Applied", "Aplicado", "Aplicado") \
+  X(SleepCancelled, "Sleep timer cancelled", "Timer cancelado", "Temporizador cancelado") \
   X(PlayerOptions, "Options", "Opções", "Opciones") \
   X(PlayerTimeline, "Timeline", "Trilha do vídeo", "Barra de reproducción") \
   X(PlayerQuality, "Quality", "Qualidade", "Calidad") \
@@ -405,6 +479,79 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SettingShortsRow, "In a row", "Em fileira", "En una fila") \
   X(SettingShortsHide, "Hide", "Esconder", "Ocultar") \
   X(SettingErrorReports, "Error reports", "Relatórios de erro", "Informes de errores") \
+  X(SettingUiSounds, "Navigation sounds", "Sons de navegação", "Sonidos de navegación") \
+  X(SoundClassic, "Classic", "Clássico", "Clásico") \
+  X(SoundBubble, "Bubble", "Bolha", "Burbuja") \
+  X(SettingSelector, "Selector style", "Estilo do seletor", "Estilo del selector") \
+  X(SelectorRgb, "RGB", "RGB", "RGB") \
+  X(SelectorClassic, "Classic (white)", "Clássico (branco)", "Clásico (blanco)") \
+  X(SettingPlayerBar, "Player bar style", "Estilo da barra do player", "Estilo de la barra del reproductor") \
+  X(BarClassic, "Classic", "Clássico", "Clásico") \
+  X(BarAndroid, "Android", "Android", "Android") \
+  X(BarGlass, "Glass", "Vidro", "Cristal") \
+  X(BarMinimal, "Minimal", "Mínimo", "Mínimo") \
+  X(BarX360, "Xbox 360", "Xbox 360", "Xbox 360") \
+  X(BarNeon, "Neon RGB", "Neon RGB", "Neón RGB") \
+  X(PreviewLabel, "Preview", "Prévia", "Vista previa") \
+  X(SettingAndroidColor, "Android bar color", "Cor da barra Android", "Color de la barra Android") \
+  X(SettingMonitor, "Performance monitor", "Monitor de desempenho", "Monitor de rendimiento") \
+  X(MonitorCompact, "Compact", "Compacto", "Compacto") \
+  X(MonitorFull, "Full", "Completo", "Completo") \
+  X(Output1080Warn, "1080p uses a lot of resources", "1080p consome muitos recursos", "1080p consume muchos recursos") \
+  X(Output1080Line, "It can run slow: 2.25x the pixels of 720p for the GPU. 720p is recommended; the Xbox scales it to your TV at no cost.", "Pode ficar lento: 2,25x os pixels de 720p para a GPU. Recomenda-se 720p; o Xbox amplia para a TV sem custo.", "Puede ir lento: la GPU dibuja 2,25 veces los píxeles de 720p. Se recomienda 720p; la Xbox la escala a tu TV sin costo.") \
+  X(Output1080Toast, "1080p uses a lot of resources and can run slow. 720p is recommended.", "1080p consome muitos recursos e pode ficar lento. Recomenda-se 720p.", "1080p consume muchos recursos y puede ir lento. Se recomienda 720p.") \
+  X(OutputRecommended, "Recommended", "Recomendado", "Recomendado") \
+  X(OutputPixels, "Pixels per frame", "Pixels por quadro", "Píxeles por cuadro") \
+  X(OutputGpuLoad, "GPU load", "Carga da GPU", "Carga de la GPU") \
+  X(MonitorHelp, "Shows FPS, CPU by task, exact GPU time and RAM in a corner over every screen; costs almost nothing.", "Mostra FPS, CPU por tarefa, tempo exato da GPU e RAM num canto, por cima de tudo; quase não pesa.", "Muestra FPS, CPU por tarea, tiempo exacto de GPU y RAM en una esquina, encima de todo; casi no consume.") \
+  X(MonitorTitle, "Performance", "Desempenho", "Rendimiento") \
+  X(MonitorByTask, "by task", "por tarefa", "por tarea") \
+  X(MonitorUi, "Interface", "Interface", "Interfaz") \
+  X(MonitorApp, "this app", "deste app", "de la app") \
+  X(MonitorText, "Text", "Texto", "Texto") \
+  X(MonitorDropped, "Dropped frames", "Quadros perdidos", "Cuadros perdidos") \
+  X(MonitorTipOk, "All good: plenty of headroom.", "Tudo folgado: sobra margem.", "Todo holgado: hay margen de sobra.") \
+  X(MonitorTipVideo, "The video decoder uses most of the CPU and the GPU has room: try 720p for this video.", "O decodificador de vídeo usa quase toda a CPU e a GPU tem folga: experimente 720p neste vídeo.", "El decodificador de video usa casi toda la CPU y la GPU va sobrada: prueba 720p en este video.") \
+  X(MonitorTipUi, "The interface is heavy here and frames drop: use Automatic or Reduced animations.", "A interface pesa aqui e há quadros perdidos: use animações Automáticas ou Reduzidas.", "La interfaz pesa aquí y se pierden cuadros: usa animaciones Automáticas o Reducidas.") \
+  X(MonitorTipGpu, "The GPU is busy: lower Animations or the picture size.", "A GPU está ocupada: reduza Animações ou o tamanho da imagem.", "La GPU va cargada: baja Animaciones o el tamaño de imagen.") \
+  X(MonitorTipRam, "Little free RAM: clear the cache or use a lower quality.", "Pouca RAM livre: esvazie o cache ou use qualidade menor.", "Poca RAM libre: vacía la caché o usa menos calidad.") \
+  X(CacheThumbs, "Thumbnails", "Miniaturas", "Miniaturas") \
+  X(CacheVideo, "Video", "Vídeo", "Video") \
+  X(CacheFree, "Free", "Livre", "Libre") \
+  X(AnimationsAuto, "Automatic", "Automáticas", "Automáticas") \
+  X(AnimLineFull, "Glow, stars, bounce and particles, always (even during videos)", "Brilho, estrelas, salto e partículas, sempre (até com vídeo)", "Halo, estrellas, rebote y partículas, siempre (incluso con video)") \
+  X(AnimLineAuto, "Full; reduced while a video plays or frames run slow", "Completas; reduzidas com vídeo tocando ou quadros lentos", "Completas; reducidas con un video sonando o si va lenta") \
+  X(AnimLineReduced, "Only the border, no decorations", "Só a borda, sem enfeites", "Solo el borde, sin decorativos") \
+  X(AnimLineOff, "No motion: jumps straight there", "Sem movimento: salta direto", "Sin movimiento: salta directo") \
+  X(PreviewCut, "cropped", "cortado", "se recorta") \
+  X(PreviewSampleTitle, "Highlights: Real Madrid 1 - 2 Alavés", "Resumo: Real Madrid 1 - 2 Alavés", "Resumen: Real Madrid 1 - 2 Alavés") \
+  X(PreviewSampleMeta, "ESPN · 2 days ago", "ESPN · há 2 dias", "ESPN · hace 2 días") \
+  X(SettingCache, "Cache (press A to clear)", "Cache (A para esvaziar)", "Caché (A para vaciar)") \
+  X(CacheCleared, "Cache cleared", "Cache esvaziado", "Caché vaciada") \
+  X(CacheHelp, "Thumbnails, the first seconds of videos and recently watched videos are kept on the disk so they load without downloading again.", "Miniaturas, o começo dos vídeos e os vídeos vistos por último ficam no disco para abrir sem baixar de novo.", "Miniaturas, el comienzo de los videos y los últimos vistos quedan en el disco para abrir sin volver a descargar.") \
+  X(SettingAnimations, "Animations", "Animações", "Animaciones") \
+  X(AnimationsFull, "Full", "Completas", "Completas") \
+  X(AnimationsReduced, "Reduced", "Reduzidas", "Reducidas") \
+  X(AnimationsOff, "Off", "Desligadas", "Apagadas") \
+  X(AnimationsHelp, "Automatic is full, but reduced while a video plays or when frames run slow. Full keeps everything, always.", "Automáticas são completas, mas reduzem com vídeo tocando ou quadros lentos. Completas mantêm tudo, sempre.", "Automáticas son completas, pero se reducen con un video sonando o si va lenta. Completas mantiene todo, siempre.") \
+  X(ColorPink, "Pink", "Rosado", "Rosado") \
+  X(ColorRed, "Red", "Vermelho", "Rojo") \
+  X(ColorBlue, "Blue", "Azul", "Azul") \
+  X(ColorPurple, "Purple", "Roxo", "Morado") \
+  X(ColorRgb, "RGB", "RGB", "RGB") \
+  X(PhoneSearchTitle, "Search and control from your phone", "Busque e controle pelo celular", "Busca y controla desde el móvil") \
+  X(PhoneSearchHelp, "Scan with your phone on the same Wi-Fi: type or dictate searches and use it as a remote.", "Escaneie com o celular na mesma Wi-Fi: digite ou dite buscas e use como controle.", "Escanea con el móvil en la misma Wi-Fi: escribe o dicta búsquedas y úsalo como mando.") \
+  X(PhoneSearchReceived, "From your phone: ", "Do celular: ", "Desde el móvil: ") \
+  X(PhonePageTitle, "Search on the TV", "Buscar na TV", "Buscar en la TV") \
+  X(PhonePageHint, "Tap the 🎤 on your keyboard and speak, or type. The search opens on the Xbox.", "Toque no 🎤 do teclado e fale, ou digite. A busca abre no Xbox.", "Toca el 🎤 del teclado y habla, o escribe. La búsqueda se abre en la Xbox.") \
+  X(PhonePageSend, "Search", "Buscar", "Buscar") \
+  X(PhonePageBack, "Back", "Voltar", "Atrás") \
+  X(SearchComplete, "Complete", "Completar", "Completar") \
+  X(SearchRemoveRecent, "Remove", "Remover", "Quitar") \
+  X(BtnRight, ">", ">", ">") \
+  X(PhonePageSent, "Sent to the TV ✓", "Enviado para a TV ✓", "Enviado a la TV ✓") \
+  X(PhonePageExpired, "This code expired. Scan the QR on the TV again.", "Este código expirou. Escaneie o QR da TV de novo.", "Este código caducó. Escanea otra vez el QR de la TV.") \
+  X(PhonePageError, "Couldn't reach the Xbox. Is it on the same Wi-Fi?", "Não foi possível falar com o Xbox. Está na mesma Wi-Fi?", "No se pudo contactar con la Xbox. ¿Está en la misma Wi-Fi?") \
   X(SettingOn, "On", "Ligado", "Activado") \
   X(SettingOff, "Off", "Desligado", "Desactivado")
 

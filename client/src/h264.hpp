@@ -64,7 +64,9 @@ inline bool dropAt30(int64_t frame,double rate) { return dropAtRate(frame,rate,3
 #ifdef __XSDK__
 extern "C" void ffmpeg_workers(int active);
 extern "C" void ffmpeg_work_metrics(unsigned* us, unsigned* frames);
+extern "C" void ffmpeg_workers_yield_ui(int yield);
 #else
+inline void ffmpeg_workers_yield_ui(int) {}
 inline void ffmpeg_workers(int) {}
 inline void ffmpeg_work_metrics(unsigned* us,unsigned* frames) { *us = *frames = 0; }
 #endif

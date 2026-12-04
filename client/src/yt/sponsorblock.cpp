@@ -42,11 +42,23 @@ string hashPrefix(const string& id) {
     constexpr char hex[]="0123456789abcdef";
     return {hex[digest[0]>>4],hex[digest[0]&15],hex[digest[1]>>4],hex[digest[1]&15]};
 }
-string requestUrl(const string& id) {
+const char* categoryName(unsigned category) {
+    static const char* const names[CATEGORY_COUNT]={"sponsor","selfpromo","interaction","intro","outro","preview","hook","filler","music_offtopic"};
+    return category<CATEGORY_COUNT ? names[category] : "";
+}
+int categoryFromName(const string& name) {
+    for (unsigned c=0;c<CATEGORY_COUNT;++c) if (name==categoryName(c)) return int(c);
+    return -1;
+}
+string requestUrl(const string& id, unsigned categories) {
     auto prefix=hashPrefix(id);
-    if (prefix.empty()) return {};
-    return "https://sponsor.ajay.app/api/skipSegments/"+prefix+
-        "?categories=%5B%22sponsor%22%2C%22selfpromo%22%2C%22interaction%22%5D&actionTypes=%5B%22skip%22%5D";
+    categories&=allCategories;
+    if (prefix.empty() || !categories) return {};
+    // Lista JSON codificada: ["sponsor","selfpromo",...] só com as categorias ligadas.
+    string list;
+    for (unsigned c=0;c<CATEGORY_COUNT;++c) if (categories&categoryBit(c))
+        list+=string(list.empty() ? "%5B" : "%2C")+"%22"+categoryName(c)+"%22";
+    return "https://sponsor.ajay.app/api/skipSegments/"+prefix+"?categories="+list+"%5D&actionTypes=%5B%22skip%22%5D";
 }
 namespace {
 using J=picojson::value;
@@ -68,7 +80,7 @@ bool bounded(const string& body) {
     return done && depth==0 && !quoted;
 }
 }
-Segments parse(const string& body, const string& id, Diagnostic* diagnostic) {
+Segments parse(const string& body, const string& id, Diagnostic* diagnostic, unsigned categories) {
     Diagnostic ignored; auto& info=diagnostic ? *diagnostic : ignored;
     info.state=State::PARSE; info.reason="json_bounds";
     info.bytes=body.size(); info.bucket=info.rejected=0; info.matched=false;
@@ -92,7 +104,8 @@ Segments parse(const string& body, const string& id, Diagnostic* diagnostic) {
         for (const auto& s : segments.get<picojson::array>()) {
             ++info.rejected;
             auto category=text(get(s,"category")), action=text(get(s,"actionType"));
-            if (category!="sponsor" && category!="selfpromo" && category!="interaction") continue;
+            int known=categoryFromName(category);
+            if (known<0 || !(categories&categoryBit(unsigned(known)))) continue;
             if (!get(s,"actionType").is<picojson::null>() && (!get(s,"actionType").is<string>() || action!="skip")) continue;
             const auto& pair=get(s,"segment");
             if (!pair.is<picojson::array>() || pair.get<picojson::array>().size()!=2) continue;
@@ -105,7 +118,7 @@ Segments parse(const string& body, const string& id, Diagnostic* diagnostic) {
             if (!std::isfinite(start) || !std::isfinite(end) || !std::isfinite(duration) ||
                 start<0 || end<=start || end>7*24*3600 || duration<0) continue;
             if (out.size()==maxSegments) { info.state=State::PARSE; info.reason="segment_limit"; return {}; }
-            out.push_back({start,end,duration});
+            out.push_back({start,end,duration,unsigned(known)});
             --info.rejected;
         }
         break;
@@ -114,13 +127,15 @@ Segments parse(const string& body, const string& id, Diagnostic* diagnostic) {
     if (!out.empty()) { info.state=State::SEGMENTS; info.reason="segments"; }
     return out;
 }
-Segments Client::fetch(const string& id, uint64_t now, bool refresh) {
+Segments Client::fetch(const string& id, uint64_t now, bool refresh, unsigned categories) {
     last={}; last.prefix=hashPrefix(id); last.epoch=std::time(nullptr);
     if (!validVideo(id)) { last.state=State::INVALID_ID; last.reason="invalid_id"; return {}; }
     if (last.prefix.empty()) { last.state=State::INVALID_ID; last.reason="sha256_failed"; return {}; }
+    categories&=allCategories;
+    if (!categories) { last.state=State::EMPTY; last.reason="no_categories"; return {}; }
     if (net.cancelled()) { last.state=State::CANCELLED; last.reason="cancelled"; return {}; }
-    if (!refresh) for (const auto& e : cache) if (e.id==id && now<e.expires) { last=e.diagnostic; last.cached=true; return e.segments; }
-    Request request; request.url=requestUrl(id); request.maxBytes=maxResponseBytes;
+    if (!refresh) for (const auto& e : cache) if (e.id==id && e.categories==categories && now<e.expires) { last=e.diagnostic; last.cached=true; return e.segments; }
+    Request request; request.url=requestUrl(id,categories); request.maxBytes=maxResponseBytes;
     request.connectTimeoutMs=connectTimeoutMs; request.timeoutMs=requestTimeoutMs;
     request.freshConnection=refresh;
     request.trace=trace;
@@ -129,7 +144,7 @@ Segments Client::fetch(const string& id, uint64_t now, bool refresh) {
     last.http=response.status; last.transport=response.transportCode; last.tls=response.tlsCode;
     last.verify=response.tlsVerify; last.detail=response.transportDetail; last.bytes=response.body.size(); last.seconds=response.seconds;
     last.timing=response.timing;
-    if (response.status==200 && response.error.empty()) segments=parse(response.body,id,&last);
+    if (response.status==200 && response.error.empty()) segments=parse(response.body,id,&last,categories);
     else if (response.error.empty() && response.status==404) { last.state=State::EMPTY; last.reason="http_404"; }
     else {
         auto failure=failureOf(response);
@@ -137,9 +152,9 @@ Segments Client::fetch(const string& id, uint64_t now, bool refresh) {
         last.reason=response.error.empty() ? "http_status" : response.error;
     }
     if (net.cancelled()) { last.state=State::CANCELLED; last.reason="cancelled"; return {}; }
-    cache.erase(std::remove_if(cache.begin(),cache.end(),[&](const Entry& e) { return e.id==id || now>=e.expires; }),cache.end());
+    cache.erase(std::remove_if(cache.begin(),cache.end(),[&](const Entry& e) { return (e.id==id && e.categories==categories) || now>=e.expires; }),cache.end());
     if (cache.size()>=32) cache.erase(cache.begin());
-    cache.push_back({id,now+(segments.empty() ? 60000u : 600000u),segments,last});
+    cache.push_back({id,categories,now+(segments.empty() ? 60000u : 600000u),segments,last});
     return segments;
 }
 }

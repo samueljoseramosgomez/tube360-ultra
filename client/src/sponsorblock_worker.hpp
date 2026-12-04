@@ -15,16 +15,26 @@ struct Worker {
     uint64_t selectedAt=0;
     RetryPlan plan;
     std::string id;
+    unsigned categories=yt::sponsorblock::defaultCategories;
     bool pending=false, ready=false;
     yt::sponsorblock::Segments reply;
     yt::sponsorblock::Diagnostic replyDiagnostic, diagnostic;
     void init() { thread=yt::worker([](void* p) { static_cast<Worker*>(p)->run(); return 0; },"SponsorBlock",this); }
-    void select(const std::string& video) {
+    void select(const std::string& video, unsigned mask=yt::sponsorblock::defaultCategories) {
         SDL_LockMutex(mu);
-        ++revision; interrupted=true; id=video; selectedAt=SDL_GetTicks(); plan={};
+        ++revision; interrupted=true; id=video; categories=mask; selectedAt=SDL_GetTicks(); plan={};
         plan.selectedAt=selectedAt;
         pending=yt::sponsorblock::validVideo(video); ready=false; reply.clear();
         SDL_SignalCondition(cv); SDL_UnlockMutex(mu);
+    }
+    // Categorias mudaram em Configurações: busca de novo o vídeo atual, se houver.
+    bool recategorize(unsigned mask) {
+        SDL_LockMutex(mu);
+        bool active=!id.empty() && mask!=categories;
+        std::string video=id;
+        SDL_UnlockMutex(mu);
+        if (active) select(video,mask);
+        return active;
     }
     bool poll(Playback& playback, bool playing=false, uint64_t now=SDL_GetTicks()) {
         SDL_LockMutex(mu);
@@ -42,7 +52,7 @@ struct Worker {
             SDL_LockMutex(mu);
             while (!stop && !pending && !plan.due(SDL_GetTicks())) SDL_WaitConditionTimeout(cv,mu,50);
             if (stop) { SDL_UnlockMutex(mu); break; }
-            auto video=id; auto rev=revision; auto selected=selectedAt;
+            auto video=id; auto rev=revision; auto selected=selectedAt; auto mask=categories;
             bool refresh=!pending; pending=false; interrupted=false;
             plan.begin(); auto attempt=plan.attempt;
             SDL_UnlockMutex(mu);
@@ -55,7 +65,7 @@ struct Worker {
                 policy.query();
                 if (count<events.size()) events[count++]={phase,ms,policy.effectivePriority,policy.queryStatus};
             };
-            auto result=client.fetch(video,begin,refresh);
+            auto result=client.fetch(video,begin,refresh,mask);
             auto info=client.diagnostic(); auto ended=SDL_GetTicks();
             SDL_LockMutex(mu);
             bool retry=false;

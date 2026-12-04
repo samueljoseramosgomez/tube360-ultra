@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -653,7 +654,45 @@ struct ConsoleAccount::Impl {
         const auto& next=first(get(j,"playerOverlays"),"playerOverlayAutoplayRenderer");
         auto nextId=str(next,"videoId");
         if (!id(nextId,11) || nextId==videoId) nextId.clear();
-        return {"ok\t"+like+"\t"+nextId+"\t"+clean(text(get(next,"byline")))+"\t"+clean(text(get(next,"videoTitle")))+"\n",{}};
+        string out="ok\t"+like+"\t"+nextId+"\t"+clean(text(get(next,"byline")))+"\t"+clean(text(get(next,"videoTitle")))+"\n";
+        // Outras sugestões para a fila do "a seguir": linhas "v<TAB>id<TAB>segundos<TAB>canal<TAB>título".
+        // Cliente TV: tileRenderer de vídeo no pivot; cliente web: endScreenVideoRenderer da tela final.
+        int extra=0;
+        auto add=[&](const string& vid,int seconds,const string& channel,const string& title) {
+            if (extra>=3 || !id(vid,11) || vid==videoId || vid==nextId || title.empty()) return;
+            if (out.find("\t"+vid+"\t")!=string::npos) return;
+            out+="v\t"+vid+"\t"+std::to_string(seconds)+"\t"+clean(channel)+"\t"+clean(title)+"\n"; ++extra;
+        };
+        auto clockSeconds=[](const string& t) {
+            int total=0,part=0; bool any=false;
+            for (char c : t) { if (c>='0' && c<='9') { part=part*10+(c-'0'); any=true; } else if (c==':') { total=total*60+part; part=0; } else return -1; }
+            return any && total*60+part<10000000 ? total*60+part : -1;
+        };
+        std::function<void(const J&,int)> tiles=[&](const J& v,int depth) {
+            if (extra>=3 || depth>24) return;
+            if (v.is<O>()) {
+                const auto& o=v.get<O>();
+                auto t=o.find("tileRenderer");
+                if (t!=o.end()) {
+                    const auto& tile=t->second;
+                    if (str(tile,"contentType")=="TILE_CONTENT_TYPE_VIDEO") {
+                        const auto& meta=get(get(tile,"metadata"),"tileMetadataRenderer");
+                        string channel=text(get(first(get(meta,"lines"),"lineItemRenderer"),"text"));
+                        string length=text(get(first(get(get(tile,"header"),"tileHeaderRenderer"),"thumbnailOverlayTimeStatusRenderer"),"text"));
+                        add(str(tile,"contentId"),clockSeconds(length),channel,text(get(meta,"title")));
+                    }
+                    return;
+                }
+                for (const auto& kv : o) tiles(kv.second,depth+1);
+            } else for (const auto& x : arr(v)) tiles(x,depth+1);
+        };
+        tiles(get(get(j,"contents"),"singleColumnWatchNextResults"),0);
+        for (const auto& item : arr(get(first(get(j,"playerOverlays"),"watchNextEndScreenRenderer"),"results"))) {
+            const auto& v=get(item,"endScreenVideoRenderer");
+            double len=num(get(v,"lengthInSeconds"));
+            add(str(v,"videoId"),len>0 && len<1e7 ? int(len) : -1,text(get(v,"shortBylineText")),text(get(v,"title")));
+        }
+        return {out,{}};
     }
     AccountReply watched(const string& videoId, double pos, bool progress) {
         if (tokens.refresh.empty()) return {{}, "signed_out"};

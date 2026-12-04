@@ -12,10 +12,17 @@ struct Settings {
   int cols = 4, quality = 720, syncMs = 0;
   int videoMode = playback::AUTO, outputHeight = 720;
   int sponsorBlock = sponsorblock::BUTTON;
+  unsigned sponsorCategories = yt::sponsorblock::defaultCategories;
   bool originalAudio = true, largeText = false, videoFill = false;
   bool h264FullFilter = false;
   bool server = false, nest = false, sleepNotebook = false, captions = false;
   bool hideShorts = false, errorReports = true;
+  int monitor = 0;  // monitor de rendimento: 0 desligado, 1 compacto, 2 completo
+  int animations = 1;  // 0 completas (sempre), 1 automáticas, 2 reduzidas, 3 desligadas (ui::fxSetting)
+  int uiSounds = 1;  // 0 desligado, 1 clássico, 2 bolha (uisound::Theme)
+  bool rgbSelector = true;  // seletor de cartões/categorias: RGB animado ou branco clássico
+  int playerBar = 0;  // estilo da barra do player: 0 clássico, 1 android, 2 vidro, 3 mínimo, 4 x360, 5 neon
+  int androidColor = 0;  // cor do estilo Android: 0 rosado, 1 vermelho, 2 azul, 3 roxo, 4 rgb
   std::string captionLang;
 
   void load(const std::string& dir) {
@@ -29,12 +36,35 @@ struct Settings {
         std::string key = s.substr(0, eq), val = s.substr(eq + 1);
         if (key == "lang") lang = i18n::language(val);
         else if (key == "sponsorblock") sponsorBlock = val == "off" ? sponsorblock::OFF : val == "auto" ? sponsorblock::AUTO : sponsorblock::BUTTON;
+        else if (key == "sponsorblock_categories") {
+          // Nomes da API separados por vírgula; "none" desliga todas. Nomes desconhecidos são ignorados.
+          unsigned mask = 0; size_t at = 0;
+          while (at <= val.size()) {
+            size_t comma = std::min(val.find(',', at), val.size());
+            int c = yt::sponsorblock::categoryFromName(val.substr(at, comma - at));
+            if (c >= 0) mask |= yt::sponsorblock::categoryBit(unsigned(c));
+            at = comma + 1;
+          }
+          if (mask || val == "none") sponsorCategories = mask;
+        }
         else if (key == "large_text") largeText = val == "on";
         else if (key == "video_fit") videoFill = val == "fill";
         else if (key == "h264_loop_filter") h264FullFilter = val == "full";
         else if (key == "server") server = false;
         else if (key == "shorts") hideShorts = val == "hide";
         else if (key == "error_reports") errorReports = val != "off";
+        else if (key == "selector") rgbSelector = val != "classic";
+        else if (key == "android_color") {
+          const char* names[] = {"pink","red","blue","purple","rgb"};
+          for (int i = 0; i < 5; ++i) if (val == names[i]) androidColor = i;
+        }
+        else if (key == "player_bar") {
+          const char* names[] = {"classic","android","glass","minimal","x360","neon"};
+          for (int i = 0; i < 6; ++i) if (val == names[i]) playerBar = i;
+        }
+        else if (key == "monitor") monitor = val == "full" ? 2 : val == "compact" ? 1 : 0;
+        else if (key == "animations") animations = val == "always" ? 0 : val == "reduced" ? 2 : val == "off" ? 3 : 1;  // "full" antigo = automáticas
+        else if (key == "ui_sounds") uiSounds = val == "off" ? 0 : val == "bubble" ? 2 : 1;
         else if (key == "video_mode") videoMode = playback::modeFromName(val.c_str());
         else if (key == "audio_preference") originalAudio = val != "interface";
         else if (key == "captions") captions = val == "on";
@@ -64,6 +94,8 @@ struct Settings {
       std::fclose(f);
     }
   }
+  static constexpr const char* barNames[6] = {"classic","android","glass","minimal","x360","neon"};
+  static constexpr const char* colorNames[5] = {"pink","red","blue","purple","rgb"};
   bool save(const std::string& dir) const {
     std::string tmp = dir + "settings.tmp", dest = dir + "settings.txt";
     FILE* f = std::fopen(tmp.c_str(), "w"); if (!f) return false;
@@ -71,8 +103,14 @@ struct Settings {
     ok = ok && std::fprintf(f,"video_mode=%s\noutput_height=%d\naudio_preference=%s\n",playback::modeName(videoMode),outputHeight,originalAudio ? "original" : "interface") > 0;
     ok = ok && std::fprintf(f,"large_text=%s\nvideo_fit=%s\n",largeText ? "on" : "off",videoFill ? "fill" : "fit") > 0;
     ok = ok && std::fprintf(f,"sponsorblock=%s\n",sponsorBlock == sponsorblock::OFF ? "off" : sponsorBlock == sponsorblock::AUTO ? "auto" : "button") > 0;
+    std::string categories;
+    for (unsigned c = 0; c < yt::sponsorblock::CATEGORY_COUNT; ++c)
+      if (sponsorCategories & yt::sponsorblock::categoryBit(c)) categories += std::string(categories.empty() ? "" : ",") + yt::sponsorblock::categoryName(c);
+    ok = ok && std::fprintf(f,"sponsorblock_categories=%s\n",categories.empty() ? "none" : categories.c_str()) > 0;
     ok = ok && std::fprintf(f,"h264_loop_filter=%s\n",h264FullFilter ? "full" : "auto") > 0;
-    ok = ok && std::fprintf(f,"shorts=%s\nerror_reports=%s\n",hideShorts ? "hide" : "row",errorReports ? "on" : "off") > 0;
+    ok = ok && std::fprintf(f,"monitor=%s\n",monitor == 2 ? "full" : monitor == 1 ? "compact" : "off") > 0;
+    ok = ok && std::fprintf(f,"animations=%s\n",animations == 0 ? "always" : animations == 2 ? "reduced" : animations == 3 ? "off" : "auto") > 0;
+    ok = ok && std::fprintf(f,"shorts=%s\nerror_reports=%s\nui_sounds=%s\nselector=%s\nplayer_bar=%s\nandroid_color=%s\n",hideShorts ? "hide" : "row",errorReports ? "on" : "off",uiSounds == 0 ? "off" : uiSounds == 2 ? "bubble" : "classic",rgbSelector ? "rgb" : "classic",barNames[std::clamp(playerBar,0,5)],colorNames[std::clamp(androidColor,0,4)]) > 0;
     if (std::fclose(f) != 0) ok = false;
     if (ok) ok = std::rename(tmp.c_str(), dest.c_str()) == 0;
     if (!ok) std::remove(tmp.c_str());

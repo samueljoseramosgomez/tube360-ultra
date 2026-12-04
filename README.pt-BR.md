@@ -1,14 +1,17 @@
-<a href="https://github.com/revive360/catalog/blob/main/generated/apps/tube360.md"><img align="right" width="128" src="https://raw.githubusercontent.com/revive360/catalog/main/generated/badges/tube360-medal.svg" alt="Medalha Revive360 Project"></a>
-
 # YouTube no Xbox 360, sem PC.
+
+> [!NOTE]
+> **Este é um fork comunitário do [Tube360](https://github.com/revive360/tube360)** de Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), licença MIT. Não é a versão oficial.
+> Adiciona comentários animados, downloads, busca por voz pelo celular, sons de navegação, novas barras do player, monitor de desempenho, 1080p mais leve e mais: veja o [CHANGELOG.md](CHANGELOG.md) (Unreleased).
+> Downloads do fork: [Releases deste fork](https://github.com/samueljoseramosgomez/tube360/releases). Problemas com o fork: [issues aqui](https://github.com/samueljoseramosgomez/tube360/issues), não no repositório original.
+
 
 <p align="center">
   <img src="docs/img/hero.jpg" alt="Tube360 rodando no Xbox 360: grade de vídeos no estilo do YouTube" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/revive360/catalog/blob/main/generated/apps/tube360.md"><img src="https://raw.githubusercontent.com/revive360/catalog/main/generated/badges/tube360.svg" alt="Revive360 Official" height="28"></a><br>
-  <a href="https://github.com/revive360/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.3.3"></a>
+  <a href="https://github.com/samueljoseramosgomez/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.3.3"></a>
   <img src="docs/img/badges/xbox360.svg" alt="Xbox 360">
   <img src="docs/img/badges/console-first.svg" alt="Console-first H.264">
   <a href="LICENSE"><img src="docs/img/badges/license-pt.svg" alt="MIT"></a>
@@ -99,7 +102,7 @@ Tudo foi testado no Xbox 360 E do autor (placa Corona) com BadUpdate. Eu não te
 | 🔴 **Legendas e lives** | Legendas em VOD, busca de posição, botão para voltar ao vivo e próximo automático. Legendas ao vivo ainda não são suportadas. |
 | 🔊 **Google Nest / caixa Google Cast** | O console manda a URL da faixa do YouTube à caixa e segue o relógio dela. Sem PC ou pareamento Bluetooth. Lives diretas usam som na TV por enquanto. |
 | 📱 **App oficial do YouTube no celular** | Pareamento por código de TV ou descoberta na rede. Play, pausa, busca de posição, volume e filas usam o receptor nativo do Xbox. |
-| ⏭️ **SponsorBlock** | Pule patrocínios, autopromoção e lembretes de inscrição com um botão ou automaticamente. Os trechos vêm da comunidade do SponsorBlock e podem errar. |
+| ⏭️ **SponsorBlock** | Pule patrocínios, autopromoção e lembretes de inscrição com um botão ou automaticamente e, se quiser, vinhetas, encerramentos, prévias, ganchos, enrolação e trechos sem música. Os trechos vêm da comunidade do SponsorBlock e podem errar. |
 | 🕒 **Assistir mais tarde sem conta** | Salve vídeos e continue de onde parou, guardado no console. |
 | 💬 **Comentários e não gostei** | Leia e role comentários sem sair do vídeo. Contagem de não gostei estimada pelo Return YouTube Dislike, identificada como estimativa. |
 | ⏩ **0,25×–2× e repetir** | Oito velocidades com preservação do tom da voz; Repetir vídeo no player. Velocidade diferente de 1× usa som na TV; o timer tem prioridade sobre a repetição. |
@@ -263,7 +266,7 @@ Use Configurações na TV; os valores ficam em `settings.txt` ao lado do XEX. Os
 
 | Arquivo | Função |
 |---|---|
-| `settings.txt` | `lang=en\|pt\|es\|ar`, `cols=3\|4`, `quality=720\|480\|360`, `sound=tv\|nest`, `sync_ms`, `sponsorblock=off\|button\|auto`, `video_mode=auto\|720p60\|1080p30\|480p\|360p\|240p\|144p`, `output_height=480\|720\|1080`, `large_text=on\|off`, `video_fit=fit\|fill`, `h264_loop_filter=auto\|full`, `audio_preference=original\|interface`, `error_reports=on\|off` (ligado por padrão), legendas e alvo do timer. |
+| `settings.txt` | `lang=en\|pt\|es\|ar`, `cols=3\|4`, `quality=720\|480\|360`, `sound=tv\|nest`, `sync_ms`, `sponsorblock=off\|button\|auto`, `sponsorblock_categories`, `video_mode=auto\|720p60\|1080p30\|480p\|360p\|240p\|144p`, `output_height=480\|720\|1080`, `large_text=on\|off`, `video_fit=fit\|fill`, `h264_loop_filter=auto\|full`, `audio_preference=original\|interface`, `error_reports=on\|off` (ligado por padrão), legendas e alvo do timer. |
 | `nest.txt` | Host e porta opcional da caixa na linha 1; nome exibido na linha 2. |
 | `marca.txt` | Nome personalizado na linha 1 e `retangulo` opcional na linha 2. |
 | `net_log.txt` | Destino UDP de depuração (`<IP-PC> <porta>`). Mantenha privado. |
@@ -345,10 +348,11 @@ Entregue na 0.3.2: SponsorBlock, filtros e sugestões na busca, Assistir mais ta
 
 Em **Configurações → SponsorBlock**, escolha **Desligado**, **Botão "Pular" (padrão)** ou **Pular sozinho**.
 O botão **Y** pula ao fim do trecho marcado; no automático, o aviso oferece **Y Voltar** por seis segundos
-depois do seek. Voltar permite assistir ao trecho sem outro pulo nessa abertura. Fora de uma ação de pular/voltar, Y abre Qualidade; A aplica a escolha e B fecha sem mudar. Patrocínios, autopromoção e lembretes de inscrição entram; vinhetas e encerramentos
-continuam. As marcas aparecem na linha do tempo. Os trechos são marcados pela comunidade e podem errar.
+depois do seek. Voltar permite assistir ao trecho sem outro pulo nessa abertura. Fora de uma ação de pular/voltar, Y abre Qualidade; A aplica a escolha e B fecha sem mudar. Patrocínios, autopromoção e lembretes de inscrição vêm ligados; abaixo do modo,
+A liga ou desliga cada categoria: vinheta, encerramento, prévia/resumo, gancho/saudação, enrolação e trecho sem música
+em clipes. A mudança vale para o vídeo em andamento. As marcas aparecem na linha do tempo. Os trechos são marcados pela comunidade e podem errar.
 O seek é o mesmo para vídeos transmitidos pelo celular e som no Nest; lives e Music só com áudio ficam de fora.
-Em `settings.txt`, a opção é `sponsorblock=off|button|auto`.
+Em `settings.txt`, as opções são `sponsorblock=off|button|auto` e `sponsorblock_categories=sponsor,selfpromo,interaction` (também `intro`, `outro`, `preview`, `hook`, `filler`, `music_offtopic` ou `none`).
 
 Trechos: [SponsorBlock, sponsor.ajay.app](https://sponsor.ajay.app/), pela comunidade SponsorBlock,
 sob [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Este é um projeto não comercial;

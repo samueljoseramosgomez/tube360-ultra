@@ -14,6 +14,8 @@
 #include <strings.h>
 #include <sys/socket.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <atomic>
 #ifndef __XSDK__
 #include "replay.hpp"
 #endif
@@ -111,6 +113,34 @@ int traceText(CURL*, curl_infotype type, char* bytes, size_t size, void* ptr) {
         static_cast<Trace*>(ptr)->phase("tls_done");
     return 0;
 }
+// Sessões TLS e DNS compartilhados por todas as conexões do app (catálogo, miniaturas, vídeo, descargas...).
+// Cada RangeFile/worker cria um handle novo; sem isso cada um fazia o handshake completo (troca de chaves cara para
+// o Xenon). Com a sessão compartilhada, a reconexão retoma a sessão e pula a parte pesada. Os cookies NÃO são
+// compartilhados (cada identidade tem o seu pote). XT_TLS_SHARE=0 desliga (só para medir no PC).
+static pthread_mutex_t shareLocks[CURL_LOCK_DATA_LAST];
+static void shareLock(CURL*, curl_lock_data data, curl_lock_access, void*) { if (data >= 0 && data < CURL_LOCK_DATA_LAST) pthread_mutex_lock(&shareLocks[data]); }
+static void shareUnlock(CURL*, curl_lock_data data, void*) { if (data >= 0 && data < CURL_LOCK_DATA_LAST) pthread_mutex_unlock(&shareLocks[data]); }
+static CURLSH* sharedSessions() {
+    static CURLSH* share = [] {
+#ifndef __XSDK__
+        if (const char* v = std::getenv("XT_TLS_SHARE")) if (!std::strcmp(v, "0")) return (CURLSH*)nullptr;
+#endif
+        for (auto& m : shareLocks) pthread_mutex_init(&m, nullptr);
+        CURLSH* s = curl_share_init();
+        if (!s) return s;
+        bool ok = curl_share_setopt(s, CURLSHOPT_LOCKFUNC, shareLock) == CURLSHE_OK &&
+                  curl_share_setopt(s, CURLSHOPT_UNLOCKFUNC, shareUnlock) == CURLSHE_OK &&
+                  curl_share_setopt(s, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION) == CURLSHE_OK &&
+                  curl_share_setopt(s, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS) == CURLSHE_OK;
+        boot_event(ok ? "end" : "error", "tls.share", "sessoes TLS e DNS compartilhados=%d", ok ? 1 : 0);
+        if (!ok) { curl_share_cleanup(s); return (CURLSH*)nullptr; }
+        return s;
+    }();
+    return share;
+}
+// Estatística: handshakes novos e o tempo médio deles (log a cada 20).
+static std::atomic<unsigned> tlsHandshakes{0};
+static std::atomic<unsigned long long> tlsTotalUs{0};
 class Https final : public Transport {
     uint32_t certificateFlags = 0;
     CURL* easy = nullptr;
@@ -176,6 +206,7 @@ public:
         set(CURLOPT_SSL_CTX_FUNCTION,tlsContext);
         set(CURLOPT_SSL_CTX_DATA,&tlsDiagnostic);
         set(CURLOPT_HTTP_VERSION, long(CURL_HTTP_VERSION_1_1));
+        if (CURLSH* share = sharedSessions()) set(CURLOPT_SHARE, share);
         set(CURLOPT_USERAGENT, r.agent.empty() ? "Tube360/1.0" : r.agent.c_str());
         // Pote de cookies em memória; o reset do handle não apaga os cookies. Sem cookies no libcurl, segue sem eles.
         if (!customCookies) curl_easy_setopt(handle, CURLOPT_COOKIEFILE, "");
@@ -235,7 +266,14 @@ public:
         curl_easy_getinfo(handle,CURLINFO_STARTTRANSFER_TIME,&first);
         if (dns>0 || tcp>0 || tls>0 || first>0) res.timing.dnsMs=dns*1000;
         if (tcp>0) res.timing.tcpMs=std::max(0.0,tcp-dns)*1000;
-        if (tls>0) res.timing.tlsMs=std::max(0.0,tls-tcp)*1000;
+        if (tls>0) {
+            res.timing.tlsMs=std::max(0.0,tls-tcp)*1000;
+            if (tcp>0 && tls>tcp) {  // conexão nova nesta chamada
+                unsigned n=++tlsHandshakes; tlsTotalUs+=(unsigned long long)(res.timing.tlsMs*1000);
+                if (n%20==0) boot_event("info","tls.stats","%u conexoes novas, handshake medio %.1f ms, compartilhado=%d",
+                                        n,tlsTotalUs.load()/1000.0/n,sharedSessions()!=nullptr);
+            }
+        }
         // Este curl também preenche STARTTRANSFER ao encerrar certos erros TLS.
         // Só um header recebido prova primeiro byte HTTP; o timer isolado não prova.
         if (!incoming.first && first>0) res.timing.firstByteMs=first*1000;

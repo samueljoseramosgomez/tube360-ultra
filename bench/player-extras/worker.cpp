@@ -44,7 +44,7 @@ int main() {
     extras.request(true); waitFor([&]{ extras.poll(); return !extras.loading; });
     check(!extras.page.error.empty() && extras.page.items[0].text=="First" && extras.page.continuation=="MORE","failed continuation lost retry token/current page");
     extras.request(true); waitFor([&]{ extras.poll(); return !extras.loading; });
-    check(extras.page.error.empty() && extras.page.items[0].text=="Second","continuation retry failed");
+    check(extras.page.error.empty() && extras.page.items.size()==2 && extras.page.items[0].text=="First" && extras.page.items[1].text=="Second","continuation retry failed (next page appends)");
     extras.close();
     std::puts("PASS worker: stale response fencing, header/body commands, continuation failure retains page/token, retry succeeds, clean shutdown");
   } catch (const std::exception& e) { releaseFirst=true; std::fprintf(stderr,"FAIL %s\n",e.what()); return 1; }

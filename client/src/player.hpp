@@ -110,6 +110,12 @@ struct Player {
   std::atomic<bool> allowOriginal{true};
   bool direct = false, refreshed = false;
   std::string cacheBase, requestLanguage = "en";
+  // Vídeo baixado (downloads.hpp): com localVideo preenchido o player lê do disco e não pede nada ao YouTube.
+  std::string localVideo, localAudio; int localHeight = 0, localItag = 0, localDuration = 0; double localFps = 0;
+  // Painel aberto sobre o vídeo: o decodificador libera o HW 0 da interface (ffmpeg_workers_yield_ui).
+  std::atomic_bool uiBusy{false};
+  // Monitor: % do processador inteiro usado pelo vídeo (decodificador + trabalhadores + cópia), a cada segundo.
+  std::atomic<float> statVideoCpu{0};
   std::shared_ptr<yt::ConsoleAccount> memberAccount;
   bool memberVideo = false;
   std::string memberResponse() {

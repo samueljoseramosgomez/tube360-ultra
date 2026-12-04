@@ -47,9 +47,23 @@ void ffmpeg_work_metrics(unsigned* us, unsigned* frames) {
     *us = atomic_exchange(&video_us, 0);
     *frames = atomic_exchange(&video_frames, 0);
 }
+// Trabalhadores do H.264 que nasceram no HW 0 (o da interface) no modo 1080p "spread".
+static HANDLE ui_workers[4];
+static int ui_worker_count, ui_yielded;
 void ffmpeg_workers(int active) {
-    if (active) { worker = 0; spread = active == 2; }
+    if (active) { worker = 0; spread = active == 2; ui_worker_count = 0; ui_yielded = 0; }
     atomic_store(&owner, active ? (unsigned)pthread_self() : 0);
+}
+// Painel aberto (comentários, qualidade...): o trabalhador do HW 0 vai para o HW 1 (o demux, leve) para a interface
+// ter o seu hilo de hardware só para ela; ao fechar volta ao HW 0. Chamado pela thread dona do decodificador, enquanto
+// o codec (e os trabalhadores) existem.
+void ffmpeg_workers_yield_ui(int yield) {
+    if (yield == ui_yielded) return;
+    ui_yielded = yield;
+    for (int i = 0; i < ui_worker_count; ++i) {
+        NTSTATUS status = xsdk_thread_place(ui_workers[i], yield ? 1u : 0u);
+        xsdk_log_write("decod-worker: HW0 -> HW %u (interface %s) status %08x", yield ? 1u : 0u, yield ? "ocupada" : "livre", (unsigned)status);
+    }
 }
 int __real_pthread_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
 int __wrap_pthread_create(pthread_t* id, const pthread_attr_t* attr, void* (*fn)(void*), void* arg) {
@@ -61,6 +75,7 @@ int __wrap_pthread_create(pthread_t* id, const pthread_attr_t* attr, void* (*fn)
         static const unsigned all_hw[] = {0, 2, 4, 1, 3, 5};
         unsigned core = spread ? all_hw[worker++ % 6] : hw[worker++ % 4];
         NTSTATUS status = xsdk_thread_place(xsdk_pthread_handle(*id), core);
+        if (core == 0 && ui_worker_count < 4) ui_workers[ui_worker_count++] = xsdk_pthread_handle(*id);
         NTSTATUS priority = xsdk_thread_set_priority(xsdk_pthread_handle(*id),0,NULL);
         xsdk_log_write("decod-worker: %u HW %u, afinidade %08x prioridade 0 status %08x spread %d",
                        worker,core,(unsigned)status,(unsigned)priority,spread);

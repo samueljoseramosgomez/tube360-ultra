@@ -5,7 +5,11 @@
 
 namespace yt::extras {
 using namespace catalog;
-struct Comment { string id, author, text, likes, time; };
+struct Comment {
+  string id, author, text, likes, time;
+  string replies, replyToken;            // total de respostas ("985") e a continuação que as carrega
+  bool pinned = false, hearted = false, creator = false;
+};
 struct Comments { std::vector<Comment> items; string continuation, error; };
 struct Votes { int64_t likes = 0, dislikes = 0; bool available = false; };
 
@@ -23,32 +27,57 @@ inline string token(const J& v) {
   if (const auto* next = find(v,"nextContinuationData")) return str(*next,"continuation");
   return {};
 }
+// Um comentário a partir do nó que o contém (commentRenderer antigo ou commentViewModel com as entidades em root).
+inline bool readComment(const J& node, const J& root, Comment& c) {
+  if (const auto* old = find(node,"commentRenderer")) {
+    c.id=str(*old,"commentId"); c.author=text(get(*old,"authorText")); c.text=text(get(*old,"contentText"));
+    c.likes=text(get(*old,"voteCount")); c.time=text(get(*old,"publishedTimeText"));
+    c.pinned=old->contains("pinnedCommentBadge"); c.creator=flag(*old,"authorIsChannelOwner");
+    if (const auto* heart=find(*old,"creatorHeartRenderer")) c.hearted=flag(*heart,"isHearted");
+    const auto& count=get(*old,"replyCount");
+    if (count.is<double>() && count.get<double>()>0) c.replies=std::to_string((long long)count.get<double>());
+    return !c.id.empty();
+  }
+  const J* view=find(node,"commentViewModel");
+  if (!view) return false;
+  if (!view->contains("commentKey")) view=find(*view,"commentViewModel");
+  if (!view) return false;
+  c.pinned=!str(*view,"pinnedText").empty();
+  const auto& mutations = array(get(get(get(root,"frameworkUpdates"),"entityBatchUpdate"),"mutations"));
+  string stateKey;
+  for (const auto& m : mutations) if (str(m,"entityKey") == str(*view,"commentKey")) {
+    const auto& entity = get(get(m,"payload"),"commentEntityPayload");
+    const auto& props = get(entity,"properties");
+    c.id=str(props,"commentId"); c.author=str(get(entity,"author"),"displayName"); c.text=text(get(props,"content"));
+    c.likes=str(get(entity,"toolbar"),"likeCountNotliked"); c.time=str(props,"publishedTime");
+    c.replies=str(get(entity,"toolbar"),"replyCount"); c.creator=flag(get(entity,"author"),"isCreator");
+    stateKey=str(props,"toolbarStateKey");
+    break;
+  }
+  if (stateKey.empty()) stateKey=str(*view,"toolbarStateKey");
+  if (!stateKey.empty()) for (const auto& m : mutations) if (str(m,"entityKey") == stateKey) {
+    c.hearted=str(get(get(m,"payload"),"engagementToolbarStateEntityPayload"),"heartState")=="TOOLBAR_HEART_STATE_HEARTED";
+    break;
+  }
+  if (c.id.empty()) c.id = str(*view,"commentId");
+  return !c.id.empty();
+}
+inline void tidy(Comment& c) {
+  c.author=bounded(c.author,240); c.text=bounded(c.text,4000);  // 4 KB bastam para a tela (60 linhas)
+  c.likes=bounded(c.likes.empty() ? "0" : c.likes,80); c.time=bounded(c.time,160);
+  c.replies=bounded(c.replies,40); if (c.replies=="0") c.replies.clear();
+  if (c.replyToken.size()>16384) c.replyToken.clear();
+}
 inline void threads(const J& v, const J& root, Comments& out, std::set<string>& seen) {
   if (out.items.size() >= 60) return;
   if (v.is<Object>()) {
     if (v.contains("commentThreadRenderer")) {
       const auto& thread = get(v,"commentThreadRenderer");
       Comment c;
-      if (const auto* old = find(get(thread,"comment"),"commentRenderer")) {
-        c = {str(*old,"commentId"),text(get(*old,"authorText")),text(get(*old,"contentText")),
-             text(get(*old,"voteCount")),text(get(*old,"publishedTimeText"))};
-      } else if (const auto* initial = find(thread,"commentViewModel")) {
-        const J* view=initial;
-        if (!view->contains("commentKey")) view=find(*view,"commentViewModel");
-        if (!view) return;
-        const auto& mutations = array(get(get(get(root,"frameworkUpdates"),"entityBatchUpdate"),"mutations"));
-        for (const auto& m : mutations) if (str(m,"entityKey") == str(*view,"commentKey")) {
-          const auto& entity = get(get(m,"payload"),"commentEntityPayload");
-          const auto& props = get(entity,"properties");
-          c = {str(props,"commentId"),str(get(entity,"author"),"displayName"),text(get(props,"content")),
-               str(get(entity,"toolbar"),"likeCountNotliked"),str(props,"publishedTime")};
-          if (c.id.empty()) c.id = str(*view,"commentId");
-          break;
-        }
-      }
-      if (!c.id.empty() && seen.insert(c.id).second) {
-        c.author=bounded(c.author,240); c.text=bounded(c.text,16000);
-        c.likes=bounded(c.likes.empty() ? "0" : c.likes,80); c.time=bounded(c.time,160);
+      if (!readComment(thread,root,c)) return;
+      c.replyToken=token(get(thread,"replies"));
+      if (seen.insert(c.id).second) {
+        tidy(c); if (c.replies.empty()) c.replyToken.clear();
         out.items.push_back(std::move(c));
       }
       return; // A continuação das respostas não pode virar a próxima página de comentários.
@@ -76,10 +105,28 @@ inline Comments parseComments(const J& root) {
   return out;
 }
 
+// Respostas de um comentário: itens commentViewModel/commentRenderer soltos em appendContinuationItemsAction.
+inline Comments parseReplies(const J& root) {
+  Comments out; std::set<string> seen;
+  for (const char* k : {"onResponseReceivedEndpoints","onResponseReceivedActions"}) {
+    for (const auto& action : array(get(root,k))) {
+      const auto& value = get(action,"appendContinuationItemsAction");
+      if (str(value,"targetId").find("comment-replies-item") != 0) continue;
+      for (const auto& item : array(get(value,"continuationItems"))) {
+        if (out.items.size() >= 30) break;
+        if (!item.is<Object>() || item.contains("continuationItemRenderer")) continue;
+        Comment c;
+        if (readComment(item,root,c) && seen.insert(c.id).second) { tidy(c); c.replies.clear(); c.replyToken.clear(); out.items.push_back(std::move(c)); }
+      }
+    }
+  }
+  return out;
+}
+
 // GetCommentsSectionParams do InnerTube (mesmo esquema publicado pelo YouTube.js).
-inline string firstToken(const string& id) {
+inline string firstToken(const string& id, bool newest = false) {
   auto field=[](unsigned key,const string& bytes) { return string(1,char((key<<3)|2))+char(bytes.size())+bytes; };
-  string opts=field(4,id)+string("\x78\x02",2);
+  string opts=field(4,id)+(newest ? string("\x30\x01",2) : string())+string("\x78\x02",2);  // campo 6 = ordem (1 = mais recentes)
   string payload=field(2,field(2,id))+string("\x18\x06",2)+field(6,field(4,opts)+field(8,"comments-section"));
   static const char* alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   string out; unsigned bits=0; int n=0;
@@ -122,9 +169,9 @@ class Client {
   }
 public:
   explicit Client(Transport& t) : net(t) {}
-  Comments comments(const string& id, const string& continuation, const string& lang) {
+  Comments comments(const string& id, const string& continuation, const string& lang, bool newest = false) {
     if (!videoId(id) || continuation.size()>16384) return {{},{},"comments_input"};
-    string cursor=continuation.empty() ? firstToken(id) : continuation;
+    string cursor=continuation.empty() ? firstToken(id,newest) : continuation;
     Comments out; std::set<string> visited;
     for (int page=0;page<3;++page) {
       visited.insert(cursor);
@@ -136,6 +183,12 @@ public:
       cursor=out.continuation;
     }
     return out;
+  }
+  Comments replies(const string& token, const string& lang) {
+    if (token.empty() || token.size()>16384) return {{},{},"replies_input"};
+    auto r=next("\"continuation\":"+J(token).serialize(),lang); J root;
+    if (failureOf(r)!=Failure::NONE || !parse(r.body,root) || root.contains("error")) return {{},{},"replies_request"};
+    return parseReplies(root);
   }
   Votes votes(const string& id, uint64_t now) {
     if (!videoId(id)) return {};
