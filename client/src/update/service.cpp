@@ -72,6 +72,11 @@ void Service::check() {
         if(stop)return;
     }
     if(stop || staged)return;
+#ifndef TUBE360_UPDATE_TEST_CONFIG
+    // Fork comunitário: as regras assinadas acima (dados de acesso ao YouTube) continuam vindo do projeto original,
+    // mas as versões do app de lá substituiriam esta. Novas versões do fork saem nas Releases do fork.
+    {Status st;publish(st);event("check fim: fork sem atualizacao do app");return;}
+#endif
     Manifest m;AppUpdate app(dir,publicKeyHex);
     bool authenticated=false,missing=true;
     string candidateBytes,candidateSig;

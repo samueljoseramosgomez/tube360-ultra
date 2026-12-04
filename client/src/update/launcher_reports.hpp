@@ -166,7 +166,11 @@ inline string tail(const string& path,size_t limit=48*1024,size_t lines=300,long
     while(begin>0){--begin;if(data[begin]=='\n' && ++count>lines){++begin;break;}}
     return data.substr(begin);
 }
+// Fork comunitário: os relatórios iam para o servidor do projeto original, que não recebe falhas desta versão.
+// Sem servidor próprio, nada é coletado nem enviado.
+inline constexpr bool forkReports=false;
 inline bool enabled(const string& dir) {
+    if(!forkReports)return false;
     if(exists(dir+"no-error-reports.txt"))return false;
     FILE* f=std::fopen((dir+"settings.txt").c_str(),"r");if(!f)return true;
     bool result=true;char line[512],key[128],value[128];

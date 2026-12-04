@@ -478,6 +478,7 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SettingShowShorts, "Show Shorts", "Mostrar Shorts", "Mostrar Shorts") \
   X(SettingShortsRow, "In a row", "Em fileira", "En una fila") \
   X(SettingShortsHide, "Hide", "Esconder", "Ocultar") \
+  X(ErrorReportsFork, "Error reports are off in this fork: nothing is sent", "Os relatórios de erro estão desligados neste fork: nada é enviado", "Los informes de errores están desactivados en este fork: no se envía nada") \
   X(SettingErrorReports, "Error reports", "Relatórios de erro", "Informes de errores") \
   X(SettingUiSounds, "Navigation sounds", "Sons de navegação", "Sonidos de navegación") \
   X(SoundClassic, "Classic", "Clássico", "Clásico") \

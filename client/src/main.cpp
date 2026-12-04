@@ -3847,7 +3847,7 @@ int run(int argc, char** argv) {
           rebuildCats(); scroll = 0; toast.clear();
         } else if (settingsRow == 6) { sleepChoice = (sleepChoice + direction + 8) % 8; applySleep(); changed = false; }
         else if (settingsRow == 7) settings.hideShorts = !settings.hideShorts;
-        else if (settingsRow == 8) settings.errorReports = !settings.errorReports;
+        else if (settingsRow == 8) { toast=tr(K::ErrorReportsFork); toastUntil=now+5000; changed=false; }  // fork: sem envio
         else if (settingsRow == 9) {
           const int heights[]={480,720,1080};
           int index=settings.outputHeight==480 ? 0 : settings.outputHeight==1080 ? 2 : 1;
@@ -4540,7 +4540,7 @@ int run(int argc, char** argv) {
         else if (i==5) value=tr(settings.lang==i18n::Lang::AR ? K::Arabic : settings.lang==i18n::Lang::ES ? K::Spanish : settings.lang==i18n::Lang::PT ? K::Portuguese : K::English);
         else if (i==6) value=sleepLabel(sleepChoice);
         else if (i==7) value=tr(settings.hideShorts ? K::SettingShortsHide : K::SettingShortsRow);
-        else if (i==8) value=tr(settings.errorReports ? K::SettingOn : K::SettingOff);
+        else if (i==8) value=tr(K::SettingOff);  // fork: relatórios desligados (update/launcher_reports.hpp)
         else if (i==9) value=std::to_string(g.extent.width)+"×"+std::to_string(g.extent.height);
         else if (i==10) value=tr(settings.originalAudio ? K::AudioAlwaysOriginal : K::AudioInterface);
         else if (i==11) value=tr(ui::large ? K::Enabled : K::SleepOff);

@@ -3,6 +3,7 @@
 > [!NOTE]
 > **Este é um fork comunitário do [Tube360](https://github.com/revive360/tube360)** de Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), licença MIT. Não é a versão oficial.
 > Adiciona comentários animados, downloads, busca por voz pelo celular, sons de navegação, novas barras do player, monitor de desempenho, 1080p mais leve e mais: veja o [CHANGELOG.md](CHANGELOG.md) (Unreleased).
+> **Neste fork os relatórios de erro estão desligados e nada é enviado** (a nota de privacidade abaixo é do projeto original), e o app não oferece mais as versões do projeto original como atualização.
 > Downloads do fork: [Releases deste fork](https://github.com/samueljoseramosgomez/tube360/releases). Problemas com o fork: [issues aqui](https://github.com/samueljoseramosgomez/tube360/issues), não no repositório original.
 
 

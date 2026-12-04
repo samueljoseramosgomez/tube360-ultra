@@ -527,6 +527,7 @@ inline const char* arabic(Key key) {
     case Key::SettingShowShorts: return "عرض Shorts";
     case Key::SettingShortsRow: return "في صف";
     case Key::SettingShortsHide: return "إخفاء";
+    case Key::ErrorReportsFork: return "تقارير الأخطاء متوقفة في هذه النسخة: لا يُرسل شيء";
     case Key::SettingErrorReports: return "تقارير الأخطاء";
     case Key::SettingOn: return "تشغيل";
     case Key::SettingOff: return "إيقاف";
