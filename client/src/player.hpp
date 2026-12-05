@@ -23,6 +23,7 @@
 #include "nest.hpp"
 #include "audio_tempo.hpp"
 #include "audio_upmix.hpp"
+#include "audio_spatial.hpp"
 #ifdef __XSDK__
 #include "xsdk/thread.h"
 #include "xsdk/audio.h"
@@ -441,33 +442,54 @@ struct Player {
     if (ended && !got) plm_buffer_signal_end(b);
   }
 
-  double audioQueuedSec() { return audio ? SDL_GetAudioStreamQueued(audio) / (44100.0 * outChannels.load() * 4)
-                                     + (outChannels.load() == 6 ? audio::Upmix::latency() : 0) : 0; }  // o 5.1 segura 11,6 ms
+  // O 5.1 e o 3D passam pelo Upmix, que segura 46 ms: entra no relógio para a imagem acompanhar.
+  double audioQueuedSec() {
+    if (!audio) return 0;
+    const int m = audioMode.load();
+    return SDL_GetAudioStreamQueued(audio) / (44100.0 * outChannels.load() * 4)
+         + (m == audio::SURROUND51 || m == audio::HEADPHONES ? audio::Upmix::latency() : 0);
+  }
 
-  // Saída 5.1: o PCM segue estéreo por todo o player (decodificação, velocidade, relógio) e só abre em 6 canais aqui,
-  // ao entrar na fila do SDL. Chamada com a fila travada (SDL_LockAudioStream), como o resto da entrega.
+  // Modos de som (Configurações → Som envolvente): o PCM segue estéreo por todo o player (decodificação, velocidade,
+  // relógio) e só muda aqui, ao entrar na fila do SDL. Chamada com a fila travada (SDL_LockAudioStream).
+  //   estéreo: como veio · amplo: lados reforçados · fones 3D: 5.1 virtual em volta da cabeça · 5.1: 6 canais
   std::atomic<int> outChannels{2};
+  std::atomic<int> audioMode{audio::STEREO};
   audio::Upmix upmix;
-  std::vector<float> upmixBuf;
+  audio::Wide wide;
+  audio::Binaural binaural;
+  std::vector<float> upmixBuf, spatialBuf;
   bool putPcm(const float* pcm, int frames) {
-    if (outChannels.load() != 6) return SDL_PutAudioStreamData(audio, pcm, frames * 2 * int(sizeof(float)));
+    const int m = audioMode.load();
+    if (m == audio::STEREO) return SDL_PutAudioStreamData(audio, pcm, frames * 2 * int(sizeof(float)));
+    if (spatialBuf.size() < size_t(frames) * 2) spatialBuf.resize(size_t(frames) * 2);
+    if (m == audio::WIDE) {
+      wide.run(pcm, frames, spatialBuf.data());
+      return SDL_PutAudioStreamData(audio, spatialBuf.data(), frames * 2 * int(sizeof(float)));
+    }
     if (upmixBuf.size() < size_t(frames) * 6) upmixBuf.resize(size_t(frames) * 6);
     upmix.run(pcm, frames, upmixBuf.data());
-    return SDL_PutAudioStreamData(audio, upmixBuf.data(), frames * 6 * int(sizeof(float)));
+    if (m == audio::SURROUND51) return SDL_PutAudioStreamData(audio, upmixBuf.data(), frames * 6 * int(sizeof(float)));
+    binaural.run(upmixBuf.data(), frames, spatialBuf.data());
+    return SDL_PutAudioStreamData(audio, spatialBuf.data(), frames * 2 * int(sizeof(float)));
   }
-  // Troca entre estéreo e 5.1 na hora: o que já está na fila toca no formato em que entrou (o SDL guarda o formato
+  // Troca de modo na hora: o que já está na fila toca no formato em que entrou (o SDL guarda o formato
   // de cada trecho), e o que vier depois entra no novo.
-  void setSurround(bool on) {
+  void setAudioMode(int m) {
     if (!audio) return;
-    const int channels = on ? 6 : 2;
+    if (m < 0 || m >= audio::MODE_COUNT) m = audio::STEREO;
+    const int channels = m == audio::SURROUND51 ? 6 : 2;
     SDL_LockAudioStream(audio);
+    bool ok = true;
     if (outChannels.load() != channels) {
       SDL_AudioSpec spec{SDL_AUDIO_F32, channels, 44100};
-      if (SDL_SetAudioStreamFormat(audio, &spec, nullptr)) { outChannels = channels; upmix.reset(); }
-      else SDL_Log("áudio %d canais: %s", channels, SDL_GetError());
+      ok = SDL_SetAudioStreamFormat(audio, &spec, nullptr);
+      if (ok) outChannels = channels; else SDL_Log("áudio %d canais: %s", channels, SDL_GetError());
     }
+    if (ok && audioMode.load() != m) { upmix.reset(); wide.reset(); binaural.reset(); audioMode = m; }
     SDL_UnlockAudioStream(audio);
-    SDL_Log("áudio: saída %s", outChannels.load() == 6 ? "5.1" : "estéreo");
+    static const char* names[] = {"estéreo", "estéreo amplo", "fones 3D", "5.1"};
+    SDL_Log("áudio: saída %s", names[audioMode.load()]);
   }
 
   bool putAudio(const float* pcm, int count, double pts) {

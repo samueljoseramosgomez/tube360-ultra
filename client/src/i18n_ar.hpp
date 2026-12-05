@@ -436,6 +436,12 @@ inline const char* arabic(Key key) {
     case Key::PreviewLabel: return "معاينة";
     case Key::SettingSurround: return "الصوت المحيطي";
     case Key::SurroundStereo: return "ستيريو";
+    case Key::SurroundWide: return "ستيريو واسع";
+    case Key::Surround3D: return "سماعات رأس ثلاثية الأبعاد";
+    case Key::SurroundStereoHelp: return "الصوت كما هو في الفيديو. الستيريو الواسع لسماعات التلفاز، والثلاثي الأبعاد لسماعات الرأس، و5.1 للمسرح المنزلي.";
+    case Key::SurroundWideHelp: return "ستيريو واسع: الأجواء والآلات تمتد خارج سماعات التلفاز، وتبقى الأصوات في الوسط.";
+    case Key::Surround3DHelp: return "سماعات رأس ثلاثية الأبعاد: 5.1 افتراضي حول رأسك. مع سماعات الرأس فقط.";
+    case Key::Surround3DToast: return "تم تشغيل 3D · استخدم سماعات الرأس";
     case Key::Surround51: return "5.1 (6 سماعات)";
     case Key::SurroundHelp: return "يوزّع 5.1 صوت الفيديو على 6 سماعات: الأصوات في الوسط والجهير في المضخم والأجواء في الخلف. في Xbox اختر Dolby Digital 5.1 للإخراج الرقمي.";
     case Key::SurroundOnToast: return "تم تشغيل 5.1 · Xbox: Dolby Digital 5.1";

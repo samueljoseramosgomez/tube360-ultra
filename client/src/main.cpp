@@ -1985,6 +1985,83 @@ static void soundPreview(gfx::Gfx& g, int theme, float px, float py, float pw, f
     }
   }
 }
+// Som envolvente: vista de cima da sala, TV em cima e a cabeça no meio. Cada alto-falante solta ondas na cor do que
+// toca: branco frontais, âmbar a voz (centro), verde-água o ambiente (traseiros), vermelho os graves (subwoofer).
+// Estéreo: 2 alto-falantes. Amplo: os 2 reais e dois "fantasmas" mais abertos. Fones 3D: fones na cabeça e 5 alto-falantes
+// virtuais em volta, acendendo em roda. 5.1: os 6 de verdade.
+static void surroundPreview(gfx::Gfx& g, int mode, float px, float py, float pw, float appear, uint64_t now, uint64_t at, const char* caption, const char* name) {
+  float k = previewFrame(g, px, py, pw, appear, caption, name);
+  const double t = now / 1000.0;
+  const float pop = std::clamp(popIn(now, at, 0), .6f, 1.2f);
+  auto X = [&](float x) { return px + x * k; };
+  auto Y = [&](float y) { return py + y * k; };
+  const Color white = rgb(0xf4f4f5), voice = rgb(0xfbbf24), amb = rgb(0x2dd4bf), bass = rgb(0xf43f5e), virt = rgb(0xc084fc);
+  auto ripples = [&](float x, float y, Color c, float maxR, float speed, float phase) {
+    for (int j = 0; j < 3; ++j) {
+      float u = float(std::fmod(t * speed + j / 3.0 + phase, 1.0));
+      gfx::arc(g, X(x), Y(y), (26 + u * maxR) * k * pop, 3 * k + 1, 1, ui::alpha(c, .7f * (1 - u) * appear), ui::alpha(c, .7f * (1 - u) * appear));
+    }
+  };
+  auto speaker = [&](float x, float y, float s, Color c, float a) {  // caixa com cone
+    gfx::rect(g, X(x - s / 2), Y(y - s * .65f), s * k, s * 1.3f * k, ui::alpha(rgb(0x27272a), a * appear), 8 * k);
+    gfx::rect(g, X(x - s / 2), Y(y - s * .65f), s * k, s * 1.3f * k, ui::alpha(c, .25f * a * appear), 8 * k);
+    float r = s * .32f;
+    gfx::rect(g, X(x - r), Y(y + s * .12f - r), 2 * r * k, 2 * r * k, ui::alpha(c, .9f * a * appear), r * k);
+    gfx::rect(g, X(x - r * .4f), Y(y + s * .12f - r * .4f), .8f * r * k, .8f * r * k, ui::alpha(rgb(0x18181b), a * appear), .4f * r * k);
+    gfx::rect(g, X(x - s * .12f), Y(y - s * .45f), s * .24f * k, s * .24f * k, ui::alpha(c, .7f * a * appear), s * .12f * k);
+  };
+  // TV e cabeça
+  gfx::rect(g, X(500), Y(34), 280 * k, 22 * k, ui::alpha(rgb(0x3f3f46), appear), 6 * k);
+  gfx::rect(g, X(510), Y(38), 260 * k, 14 * k, ui::alpha(rgb(0x60a5fa), .35f * appear), 4 * k);
+  const float hx = 640, hy = 400, hr = 46;
+  gfx::rect(g, X(hx - hr - 9), Y(hy - 14), 18 * k, 28 * k, ui::alpha(rgb(0xd4d4d8), appear), 8 * k);  // orelhas
+  gfx::rect(g, X(hx + hr - 9), Y(hy - 14), 18 * k, 28 * k, ui::alpha(rgb(0xd4d4d8), appear), 8 * k);
+  gfx::rect(g, X(hx - hr), Y(hy - hr), 2 * hr * k, 2 * hr * k, ui::alpha(rgb(0xe4e4e7), appear), hr * k);
+  gfx::triangle(g, X(hx - 12), Y(hy - hr + 4), X(hx + 12), Y(hy - hr + 4), X(hx), Y(hy - hr - 16), ui::alpha(rgb(0xe4e4e7), appear));  // nariz: olha para a TV
+
+  if (mode == audio::STEREO || mode == audio::WIDE) {
+    if (mode == audio::WIDE) {  // fantasmas mais abertos e pontos que saem dos reais até eles
+      const float gx[2] = {170, 1110};
+      for (int s = 0; s < 2; ++s) {
+        ripples(gx[s], 240, amb, 100, .7, s * .5f);
+        speaker(gx[s], 240, 70, amb, .45f);
+        for (int d = 0; d < 4; ++d) {
+          float u = float(std::fmod(t * .8 + d * .25, 1.0)), x0 = s ? 860.f : 420.f, x = x0 + (gx[s] - x0) * u, y = 160 + (240 - 160) * u;
+          gfx::rect(g, X(x - 5), Y(y - 5), 10 * k, 10 * k, ui::alpha(amb, (1 - u) * .9f * appear), 5 * k);
+        }
+      }
+    }
+    ripples(420, 160, white, 110, .8, 0); ripples(860, 160, white, 110, .8, .5f);
+    speaker(420, 160, 76, white, 1); speaker(860, 160, 76, white, 1);
+  } else if (mode == audio::HEADPHONES) {
+    // anel dos alto-falantes virtuais e cada um acendendo em roda
+    gfx::arc(g, X(hx), Y(hy), 240 * k, 2 * k + 1, 1, ui::alpha(virt, .18f * appear), ui::alpha(virt, .18f * appear));
+    const float ang[5] = {0, 48, 125, -125, -48};  // abertos além do real (30°/110°) só para caberem no desenho
+    const Color col[5] = {voice, white, amb, amb, white};
+    for (int i = 0; i < 5; ++i) {
+      const float a = ang[i] * 3.14159265f / 180, x = hx + 240 * std::sin(a), y = hy - 240 * std::cos(a);
+      const float lit = .5f + .5f * std::sin(float(t) * 3.2f - i * 1.2566f);
+      ripples(x, y, col[i], 70, .6, i * .2f);
+      speaker(x, y, 58, col[i], .35f + .55f * lit);
+    }
+    // fones: arco por cima da cabeça e conchas nas orelhas
+    for (int s = 0; s < 16; ++s) {
+      float a0 = 3.14159265f * (s / 16.f), a1 = 3.14159265f * ((s + 1) / 16.f), r = hr + 16;
+      gfx::strokeSegment(g, X(hx - r * std::cos(a0)), Y(hy - r * std::sin(a0)), X(hx - r * std::cos(a1)), Y(hy - r * std::sin(a1)), 9 * k + 1, ui::alpha(virt, appear));
+    }
+    gfx::rect(g, X(hx - hr - 22), Y(hy - 26), 30 * k, 52 * k, ui::alpha(virt, appear), 12 * k);
+    gfx::rect(g, X(hx + hr - 8), Y(hy - 26), 30 * k, 52 * k, ui::alpha(virt, appear), 12 * k);
+  } else {  // 5.1 de verdade
+    ripples(640, 150, voice, 110, .9, 0);   speaker(640, 150, 74, voice, 1);
+    ripples(400, 175, white, 110, .8, .3f); speaker(400, 175, 70, white, 1);
+    ripples(880, 175, white, 110, .8, .6f); speaker(880, 175, 70, white, 1);
+    ripples(260, 590, amb, 80, .55, .15f); speaker(260, 590, 64, amb, 1);
+    ripples(1020, 590, amb, 80, .55, .65f); speaker(1020, 590, 64, amb, 1);
+    const float thump = std::pow(std::max(0.f, float(std::sin(t * 4.2))), 6.f);  // golpe grave
+    ripples(1010, 360, bass, 120, .4, 0);
+    speaker(1010, 360, 92 + 10 * thump, bass, 1);
+  }
+}
 // Calidad predeterminada: cena pixelada na altura escolhida e medidores estimados (como o painel de Calidad).
 static void qualityPreview(gfx::Gfx& g, int mode, float px, float py, float pw, float appear, const char* caption, const char* name,
                            const char* loadLabel, const char* loadValue, const char* dataLabel) {
@@ -2532,7 +2609,7 @@ int run(int argc, char** argv) {
       diskcache::media.ready() ? "ok" : "falhou", diskcache::media.used() >> 20);
   Prefetch prefetch; prefetch.cacheBase = assets + "yt-base"; prefetch.start();
   unsigned downloadsSeen = 0;
-  music::Player pl; pl.cacheBase = assets + "yt-base"; pl.init(); if(!pl.mu || !pl.cv || !pl.nmu || !pl.audio)return startup::fail(K::StartupSDL,SDL_GetError()); pl.setSurround(settings.surround); pl.videoMetrics = g.videoMetrics; pl.directSpeaker.init(assets);
+  music::Player pl; pl.cacheBase = assets + "yt-base"; pl.init(); if(!pl.mu || !pl.cv || !pl.nmu || !pl.audio)return startup::fail(K::StartupSDL,SDL_GetError()); pl.setAudioMode(settings.surround); pl.videoMetrics = g.videoMetrics; pl.directSpeaker.init(assets);
   pl.videoBuffers = videoPool.enabled ? &videoPool : nullptr;
   pl.h264FullFilter=settings.h264FullFilter;
   if (FILE* f = std::fopen((assets + "decode-config.txt").c_str(),"r")) {
@@ -2693,7 +2770,7 @@ int run(int argc, char** argv) {
   int railLastSel = -1; uint64_t railSelAt = 0;  // onda vermelha ao chegar em um item
   PlayerExtras extras; extras.init();
   sponsorblock::Worker sponsorWorker; sponsorWorker.init();
-  uisound::Player uiSound; uiSound.init(); uiSound.theme = settings.uiSounds; uiSound.setSurround(settings.surround);
+  uisound::Player uiSound; uiSound.init(); uiSound.theme = settings.uiSounds; uiSound.setSurround(settings.surround==audio::SURROUND51);
   ui::fxSetting = settings.animations;
   ui::rgbSelector = settings.rgbSelector; ui::playerBar = settings.playerBar; ui::androidColor = settings.androidColor;
   uint64_t playerBarAt = 0;  // pulo da prévia ao trocar de estilo
@@ -3807,10 +3884,13 @@ int run(int argc, char** argv) {
       if (settingsRow==23 && (direction || in.hit(Input::A))) {
         settings.monitor=(settings.monitor+(direction<0 ? 2 : 1))%3; saveSettings(); LOG("monitor: %d",settings.monitor);
       }
-      if (settingsRow==24 && (direction || in.hit(Input::A))) {  // som envolvente: estéreo <-> 5.1, aplicado na hora
-        settings.surround=!settings.surround; pl.setSurround(settings.surround); uiSound.setSurround(settings.surround); saveSettings();
-        if (settings.surround) { toast=tr(K::SurroundOnToast); toastUntil=now+6000; }
-        LOG("audio: saida %s",settings.surround ? "5.1" : "estereo");
+      if (settingsRow==24 && (direction || in.hit(Input::A))) {  // som: estéreo, amplo, fones 3D, 5.1; aplicado na hora
+        settings.surround=(settings.surround+(direction<0 ? audio::MODE_COUNT-1 : 1))%audio::MODE_COUNT;
+        pl.setAudioMode(settings.surround); uiSound.setSurround(settings.surround==audio::SURROUND51); saveSettings();
+        playerBarAt=now;  // a prévia "pula" a cada troca
+        if (settings.surround==audio::SURROUND51) { toast=tr(K::SurroundOnToast); toastUntil=now+6000; }
+        if (settings.surround==audio::HEADPHONES) { toast=tr(K::Surround3DToast); toastUntil=now+6000; }
+        LOG("audio: modo %d",settings.surround);
       }
       if (settingsRow==25 && settings.playerBar==barstyle::ANDROID && (direction || in.hit(Input::A))) {
         settings.androidColor=(settings.androidColor+(direction<0 ? barstyle::COLOR_COUNT-1 : 1))%barstyle::COLOR_COUNT;
@@ -4556,7 +4636,7 @@ int run(int argc, char** argv) {
           if(now>=cacheAt){char b[48];std::snprintf(b,sizeof b,"%lld / 700 MB",(diskcache::thumbs.used()+diskcache::media.used())>>20);cacheValue=b;cacheAt=now+1000;}
           value=cacheValue;}
         else if(i==23)value=tr(settings.monitor==2 ? K::MonitorFull : settings.monitor==1 ? K::MonitorCompact : K::SettingOff);
-        else if(i==24)value=tr(settings.surround ? K::Surround51 : K::SurroundStereo);
+        else if(i==24){const K names[]={K::SurroundStereo,K::SurroundWide,K::Surround3D,K::Surround51};value=tr(names[std::clamp(settings.surround,0,3)]);}
         else if(i==25){const K names[]={K::ColorPink,K::ColorRed,K::ColorBlue,K::ColorPurple,K::ColorRgb};value=tr(names[std::clamp(settings.androidColor,0,4)]);}
         else if(i==20){const K names[]={K::BarClassic,K::BarAndroid,K::BarGlass,K::BarMinimal,K::BarX360,K::BarNeon};value=tr(names[std::clamp(settings.playerBar,0,5)]);}
         else if(i==19)value=tr(settings.rgbSelector ? K::SelectorRgb : K::SelectorClassic);
@@ -4570,7 +4650,7 @@ int run(int argc, char** argv) {
         gfx::text(g,ui::F_KEY,shown,ui::large && !g.rtlText ? x+28 : right,y+(ui::large ? 47 : 15),fc(disabled ? ui::MUTED : selected ? ui::A2 : ui::TEXT),ui::large && !g.rtlText ? 0 : 2);
         if (selected && ((i>0 && i<13) || i>=18) && !disabled) gfx::text(g,ui::F_KEY,"< >",x+w-20,y+(ui::large ? 47 : 15),fc(ui::MUTED),2);
       }
-      K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==24 ? K::SurroundHelp : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+      K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
       float hy=ui::large ? 608 : 610;
       for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
       float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -4631,6 +4711,12 @@ int run(int argc, char** argv) {
           int level=std::clamp(settings.animations,0,3);
           animPreview(g,animState,level,px,py,pw,appear,now,tr(K::PreviewLabel),tr(names[level]),tr(lines[level]));
         }
+      }
+      if (settingsRow==24) {  // prévia do som envolvente: sala vista de cima com os alto-falantes do modo
+        const K names[]={K::SurroundStereo,K::SurroundWide,K::Surround3D,K::Surround51};
+        float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f); appear=1-(1-appear)*(1-appear);
+        float pw=ui::large ? 460 : 520;
+        surroundPreview(g,settings.surround,ui::W-64-pw,ui::large ? 100 : 118,pw,appear,now,playerBarAt,tr(K::PreviewLabel),tr(names[std::clamp(settings.surround,0,3)]));
       }
       if (settingsRow==20 || settingsRow==25) {  // prévia do estilo da barra: aparece e "pula" a cada troca
         const K names[]={K::BarClassic,K::BarAndroid,K::BarGlass,K::BarMinimal,K::BarX360,K::BarNeon};
