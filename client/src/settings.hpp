@@ -23,6 +23,7 @@ struct Settings {
   bool rgbSelector = true;  // seletor de cartões/categorias: RGB animado ou branco clássico
   int playerBar = 0;  // estilo da barra do player: 0 clássico, 1 android, 2 vidro, 3 mínimo, 4 x360, 5 neon
   int androidColor = 0;  // cor do estilo Android: 0 rosado, 1 vermelho, 2 azul, 3 roxo, 4 rgb
+  int ultraStyle = 0;  // selo ULTRA ao lado do nome: 0 arco-íris, 1 vermelho, 2 máquina, 3 dourado, 4 Xbox, 5 ola, 6 glitch
   int surround = 0;  // modo de som: 0 estéreo, 1 estéreo amplo, 2 fones 3D, 3 5.1 (audio::Mode)
   std::string captionLang;
 
@@ -56,6 +57,10 @@ struct Settings {
         else if (key == "error_reports") errorReports = val != "off";
         else if (key == "selector") rgbSelector = val != "classic";
         else if (key == "audio_channels") surround = val == "5.1" ? 3 : val == "3d" ? 2 : val == "wide" ? 1 : 0;
+        else if (key == "ultra_style") {
+          const char* names[] = {"rainbow","red","type","gold","xbox","wave","glitch"};
+          for (int i = 0; i < 7; ++i) if (val == names[i]) ultraStyle = i;
+        }
         else if (key == "android_color") {
           const char* names[] = {"pink","red","blue","purple","rgb"};
           for (int i = 0; i < 5; ++i) if (val == names[i]) androidColor = i;
@@ -110,6 +115,10 @@ struct Settings {
       if (sponsorCategories & yt::sponsorblock::categoryBit(c)) categories += std::string(categories.empty() ? "" : ",") + yt::sponsorblock::categoryName(c);
     ok = ok && std::fprintf(f,"sponsorblock_categories=%s\n",categories.empty() ? "none" : categories.c_str()) > 0;
     ok = ok && std::fprintf(f,"h264_loop_filter=%s\n",h264FullFilter ? "full" : "auto") > 0;
+    {
+      const char* names[] = {"rainbow","red","type","gold","xbox","wave","glitch"};
+      ok = ok && std::fprintf(f,"ultra_style=%s\n",names[std::clamp(ultraStyle,0,6)]) > 0;
+    }
     ok = ok && std::fprintf(f,"audio_channels=%s\n",surround == 3 ? "5.1" : surround == 2 ? "3d" : surround == 1 ? "wide" : "stereo") > 0;
     ok = ok && std::fprintf(f,"monitor=%s\n",monitor == 2 ? "full" : monitor == 1 ? "compact" : "off") > 0;
     ok = ok && std::fprintf(f,"animations=%s\n",animations == 0 ? "always" : animations == 2 ? "reduced" : animations == 3 ? "off" : "auto") > 0;

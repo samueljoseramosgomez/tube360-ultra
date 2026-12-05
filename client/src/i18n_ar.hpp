@@ -445,6 +445,15 @@ inline const char* arabic(Key key) {
     case Key::Surround51: return "5.1 (6 سماعات)";
     case Key::SurroundHelp: return "يوزّع 5.1 صوت الفيديو على 6 سماعات: الأصوات في الوسط والجهير في المضخم والأجواء في الخلف. في Xbox اختر Dolby Digital 5.1 للإخراج الرقمي.";
     case Key::SurroundOnToast: return "تم تشغيل 5.1 · Xbox: Dolby Digital 5.1";
+    case Key::SettingUltra: return "نمط Ultra";
+    case Key::UltraRainbow: return "كبسولة قوس قزح";
+    case Key::UltraRed: return "أحمر YouTube";
+    case Key::UltraType: return "آلة كاتبة";
+    case Key::UltraGold: return "ذهبي";
+    case Key::UltraXbox: return "أخضر Xbox";
+    case Key::UltraWave: return "موجة ألوان";
+    case Key::UltraGlitch: return "Glitch RGB";
+    case Key::UltraHelp: return "شارة ULTRA بجوار الاسم في الصفحة الرئيسية. لكل نمط دخول خاص يتكرر عند تغييره.";
     case Key::SettingAndroidColor: return "لون شريط Android";
     case Key::ColorPink: return "وردي";
     case Key::ColorRed: return "أحمر";

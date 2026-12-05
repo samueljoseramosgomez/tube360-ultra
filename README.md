@@ -1,12 +1,14 @@
-# YouTube on Xbox 360. No PC needed.
+# Tube360 Ultra
+
+**YouTube on Xbox 360. No PC needed.**
 
 > [!NOTE]
-> **This is a community fork of [Tube360](https://github.com/revive360/tube360)** by Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), MIT licensed. It is not the official version.
+> **Tube360 Ultra is a community fork of [Tube360](https://github.com/revive360/tube360)** by Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), MIT licensed. It is not the official version.
 > It adds animated comments, downloads, phone voice search, navigation sounds, new player bars, a performance monitor, lighter 1080p rendering and more: see [CHANGELOG.md](CHANGELOG.md) (Unreleased).
 > **In this fork error reports are off and nothing is sent** (the privacy note below is about the original project), and the app no longer offers the original project's builds as updates.
-> Fork downloads: [Releases of this fork](https://github.com/samueljoseramosgomez/tube360/releases). Problems with this fork: [issues here](https://github.com/samueljoseramosgomez/tube360/issues), not in the original repository.
+> Fork downloads: [Releases of this fork](https://github.com/samueljoseramosgomez/tube360-ultra/releases). Problems with this fork: [issues here](https://github.com/samueljoseramosgomez/tube360-ultra/issues), not in the original repository.
 >
-> 🇪🇸 **Fork comunitario de Tube360**, no es la versión oficial. Todo el crédito del proyecto original es de su autor. Los informes de errores están desactivados y no se envía nada.
+> 🇪🇸 **Tube360 Ultra es un fork comunitario de Tube360**, no es la versión oficial. Todo el crédito del proyecto original es de su autor. Los informes de errores están desactivados y no se envía nada.
 
 
 > [!WARNING]
@@ -25,7 +27,7 @@
 <tr><td width="50%" valign="top"><img src="docs/img/fork/search.png" width="100%" alt="📱 Search from your phone"><br><b>📱 Search from your phone</b><br><sub>Scan the QR code and type or dictate searches on your phone over your Wi-Fi.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/surround.png" width="100%" alt="🔊 Surround sound"><br><b>🔊 Surround sound: wide, 3D and 5.1</b><br><sub>Settings → Surround sound, with a live preview: Wide stereo for TV speakers, 3D for headphones (virtual 5.1 around your head) or real 5.1 with voices to the center, bass to the subwoofer and ambience to the rear.</sub></td></tr>
 </table>
 
-🔊 **Navigation sounds** (Classic or Bubble) · ⬇️ **Downloads** to watch offline · ⚡ **Disk cache and prefetch** for faster thumbnails · ⏭️ **SponsorBlock categories** you choose · 📊 **Performance monitor** · 🚀 **Lighter 1080p** (much less GPU work in the player and comments)
+✨ **ULTRA badge** with 7 animated styles · 🔊 **Navigation sounds** (Classic or Bubble) · ⬇️ **Downloads** to watch offline · ⚡ **Disk cache and prefetch** for faster thumbnails · ⏭️ **SponsorBlock categories** you choose · 📊 **Performance monitor** · 🚀 **Lighter 1080p** (much less GPU work in the player and comments)
 
 <details>
 <summary>🇪🇸 <b>Novedades de este fork (español)</b></summary>
@@ -38,11 +40,11 @@
 <tr><td width="50%" valign="top"><img src="docs/img/fork/search.png" width="100%" alt="📱 Busca desde el móvil"><br><b>📱 Busca desde el móvil</b><br><sub>Escanea el código QR y escribe o dicta búsquedas en tu móvil por tu Wi-Fi.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/surround.png" width="100%" alt="🔊 Sonido envolvente"><br><b>🔊 Sonido envolvente: amplio, 3D y 5.1</b><br><sub>Configuración → Sonido envolvente, con vista previa: Estéreo amplio para los parlantes de la TV, 3D para audífonos (5.1 virtual alrededor de tu cabeza) o 5.1 real con voces al centro, graves al subwoofer y ambiente atrás.</sub></td></tr>
 </table>
 
-🔊 **Sonidos de navegación** (Clásico o Burbuja) · ⬇️ **Descargas** para ver sin conexión · ⚡ **Caché en disco y precarga** para miniaturas más rápidas · ⏭️ **Categorías de SponsorBlock** a tu elección · 📊 **Monitor de rendimiento** · 🚀 **1080p más ligero** (mucho menos trabajo de la GPU en el reproductor y los comentarios)
+✨ **Sello ULTRA** con 7 estilos animados · 🔊 **Sonidos de navegación** (Clásico o Burbuja) · ⬇️ **Descargas** para ver sin conexión · ⚡ **Caché en disco y precarga** para miniaturas más rápidas · ⏭️ **Categorías de SponsorBlock** a tu elección · 📊 **Monitor de rendimiento** · 🚀 **1080p más ligero** (mucho menos trabajo de la GPU en el reproductor y los comentarios)
 
 </details>
 
-⬇️ **[Download the latest version](https://github.com/samueljoseramosgomez/tube360/releases/latest)** · <sub>Captures from the PC build of the app; on the Xbox it looks the same.</sub>
+⬇️ **[Download the latest version](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** · <sub>Captures from the PC build of the app; on the Xbox it looks the same.</sub>
 
 ---
 
@@ -52,7 +54,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/samueljoseramosgomez/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.3.3"></a>
+  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.3.3"></a>
   <img src="docs/img/badges/xbox360.svg" alt="Xbox 360">
   <img src="docs/img/badges/console-first.svg" alt="Console-first H.264">
   <a href="LICENSE"><img src="docs/img/badges/license.svg" alt="MIT"></a>

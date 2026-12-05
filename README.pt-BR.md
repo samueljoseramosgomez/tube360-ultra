@@ -1,10 +1,12 @@
-# YouTube no Xbox 360, sem PC.
+# Tube360 Ultra
+
+**YouTube no Xbox 360, sem PC.**
 
 > [!NOTE]
 > **Este é um fork comunitário do [Tube360](https://github.com/revive360/tube360)** de Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), licença MIT. Não é a versão oficial.
 > Adiciona comentários animados, downloads, busca por voz pelo celular, sons de navegação, novas barras do player, monitor de desempenho, 1080p mais leve e mais: veja o [CHANGELOG.md](CHANGELOG.md) (Unreleased).
 > **Neste fork os relatórios de erro estão desligados e nada é enviado** (a nota de privacidade abaixo é do projeto original), e o app não oferece mais as versões do projeto original como atualização.
-> Downloads do fork: [Releases deste fork](https://github.com/samueljoseramosgomez/tube360/releases). Problemas com o fork: [issues aqui](https://github.com/samueljoseramosgomez/tube360/issues), não no repositório original.
+> Downloads do fork: [Releases deste fork](https://github.com/samueljoseramosgomez/tube360-ultra/releases). Problemas com o fork: [issues aqui](https://github.com/samueljoseramosgomez/tube360-ultra/issues), não no repositório original.
 
 
 > [!WARNING]
@@ -23,7 +25,7 @@
 
 🔊 **Sons de navegação** (Clássico ou Bolha) · ⬇️ **Downloads** para ver offline · ⚡ **Cache em disco e pré-carregamento** para miniaturas mais rápidas · ⏭️ **Categorias do SponsorBlock** à sua escolha · 📊 **Monitor de desempenho** · 🚀 **1080p mais leve** (bem menos trabalho da GPU no player e nos comentários)
 
-⬇️ **[Baixar a versão mais recente](https://github.com/samueljoseramosgomez/tube360/releases/latest)** · <sub>Capturas da versão de PC do app; no Xbox fica igual.</sub>
+⬇️ **[Baixar a versão mais recente](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** · <sub>Capturas da versão de PC do app; no Xbox fica igual.</sub>
 
 ---
 
@@ -33,7 +35,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/samueljoseramosgomez/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.3.3"></a>
+  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.3.3"></a>
   <img src="docs/img/badges/xbox360.svg" alt="Xbox 360">
   <img src="docs/img/badges/console-first.svg" alt="Console-first H.264">
   <a href="LICENSE"><img src="docs/img/badges/license-pt.svg" alt="MIT"></a>

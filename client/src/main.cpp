@@ -603,6 +603,130 @@ static float hint(gfx::Gfx& g, float x, float y, const char* btn, Color bc, cons
 // play num retângulo arredondado.
 static bool brandRect = false;
 static std::string brandName = "Tube360";
+static Color hsv(float h, float s, float v, float a);
+
+// Selo "ULTRA" depois do nome (Configurações → Estilo de Ultra). Cada estilo tem entrada própria ao abrir (repete ao
+// trocar o estilo) e um movimento leve depois; com animações reduzidas fica parado. Só retângulos, degradês e texto:
+// o mesmo desenho na Xbox e no PC. Devolve a largura ocupada a partir de x0 (fim do nome).
+enum { ULTRA_RAINBOW, ULTRA_RED, ULTRA_TYPE, ULTRA_GOLD, ULTRA_XBOX, ULTRA_WAVE, ULTRA_GLITCH, ULTRA_COUNT };
+static int ultraStyle = ULTRA_RAINBOW;
+static uint64_t ultraAt = 0;  // início da entrada; 0 = começa no próximo quadro
+static Color mixColor(Color p, Color q, float k) { return {p.r + (q.r - p.r) * k, p.g + (q.g - p.g) * k, p.b + (q.b - p.b) * k, p.a + (q.a - p.a) * k}; }
+static float ultraBadge(gfx::Gfx& g, float x0, float y, float d, float a, Color bg) {
+  if (!ultraAt) ultraAt = ui::cardNow;
+  const double t = ui::cardNow / 1000.0;
+  const bool calm = ui::reduced();
+  const float since = calm ? 1e9f : float(ui::cardNow - ultraAt);
+  const char* L[] = {"U", "L", "T", "R", "A"};
+  float lw[5];
+  auto spell = [&](int font, float track) { float tot = 0; for (int i = 0; i < 5; ++i) { lw[i] = gfx::textWidth(g, font, L[i]); tot += lw[i] + (i < 4 ? track : 0); } return tot; };
+  auto ease = [&](float delay, float dur) { return std::clamp((since - delay) / dur, 0.f, 1.f); };
+  auto drop = [&](float u) { return (1 - u) * (1 - u) * -22 + std::sin(3.14159f * u) * 3 * (1 - u); };  // cai de cima e quica
+  auto popScale = [&](float u) { return 1 + 2.2f * std::pow(u - 1, 3.f) + 1.2f * std::pow(u - 1, 2.f); };
+  auto lineTop = [&](int font, float boxY, float boxH) { return boxY + (boxH - g.fonts[font].lineH) / 2; };
+  const Color white = rgb(0xffffff);
+  switch (ultraStyle) {
+  case ULTRA_RED: {  // sello vermelho tipo "Premium": entra com salto, late e uma chispa brilha no canto
+    const float tot = spell(ui::F_KEY, 2), pw = tot + 22, ph = 30, ux = x0 + 16, uy = y + (d - ph) / 2, cx = ux + pw / 2, cy = uy + ph / 2;
+    const float u = ease(150, 450), s = popScale(u);
+    if (u <= 0) return 16 + pw;
+    const Color red = rgb(0xff0033);
+    if (!calm && u >= 1) { float p = float(std::fmod(t / 2.4, 1.0)), e = 12 * p; gfx::rect(g, ux - e, uy - e, pw + 2 * e, ph + 2 * e, ui::alpha(red, .4f * (1 - p) * a), 7 + e); }
+    gfx::rect(g, cx - pw * s / 2, cy - ph * s / 2, pw * s, ph * s, ui::alpha(red, std::min(1.f, u * 2) * a), 7 * s);
+    float lx = ux + 11;
+    for (int i = 0; i < 5; ++i) { gfx::text(g, ui::F_KEY, L[i], lx, lineTop(ui::F_KEY, uy, ph), ui::alpha(white, u * a)); lx += lw[i] + 2; }
+    float tw = calm ? .6f : std::max(0.f, std::sin(float(std::fmod(t / 2.4, 1.0)) * 3.14159f * 4 - 2.1f));  // chispa: acende de vez em quando
+    if (tw > 0.01f && u >= 1) {
+      float sx = ux + pw - 1, sy = uy + 1, sz = 18 * tw;
+      gfx::rect(g, sx - sz * .6f, sy - sz * .6f, sz * 1.2f, sz * 1.2f, ui::alpha(white, .25f * tw * a), sz * .6f);
+      gfx::rect(g, sx - 1.2f, sy - sz / 2, 2.4f, sz, ui::alpha(white, tw * a), 1.2f);
+      gfx::rect(g, sx - sz / 2, sy - 1.2f, sz, 2.4f, ui::alpha(white, tw * a), 1.2f);
+    }
+    return 16 + pw;
+  }
+  case ULTRA_TYPE: {  // escrito letra a letra com cursor verde de console, que some no fim
+    const Color green = rgb(0x4ade80);
+    const float tot = spell(ui::F_KEY, 3), ux = x0 + 18, ly = lineTop(ui::F_KEY, y, d);
+    float lx = ux;
+    for (int i = 0; i < 5; ++i) { if (since >= 300 + i * 260) gfx::text(g, ui::F_KEY, L[i], lx, ly, ui::alpha(green, a)); else break; lx += lw[i] + 3; }
+    const bool done = since >= 300 + 5 * 260 + 1100;
+    if (!done && std::fmod(t, .7) < .35) gfx::rect(g, lx + 1, ly + 3, 11, g.fonts[ui::F_KEY].lineH - 6, ui::alpha(green, a), 1);
+    return 18 + tot + 16;
+  }
+  case ULTRA_GOLD: {  // pequeno e dourado, como edição especial, com um brilho que corre
+    const float tot = spell(ui::F_BADGE, 3), pw = tot + 16, ph = 19, ux = x0 + 7;
+    const float u = ease(150, 450), rise = (1 - u) * 14, uy = y - 3 + rise;
+    if (u <= 0) return 7 + pw;
+    const float sh = calm ? .25f : float(std::fmod(t / 3.0, 1.0));
+    const Color mid = rgb(0xd4a017), light = rgb(0xfff3c4), dark = rgb(0xb8860b);
+    auto gold = [&](float at) { float k = std::max(0.f, std::cos(6.2832f * (sh - at))); return ui::alpha(mixColor(mixColor(dark, mid, .6f), light, k * k), u * a); };
+    gfx::rectGrad(g, ux - 5, uy - 5, pw + 10, ph + 10, ui::alpha(mid, .3f * u * a), ui::alpha(mid, .3f * u * a), ui::alpha(mid, .3f * u * a), ui::alpha(mid, .3f * u * a), ph / 2 + 5, 8);
+    gfx::rectGrad(g, ux, uy, pw, ph, gold(0), gold(.18f), gold(.18f), gold(0), 6);
+    float lx = ux + 8;
+    for (int i = 0; i < 5; ++i) { gfx::text(g, ui::F_BADGE, L[i], lx, lineTop(ui::F_BADGE, uy, ph), ui::alpha(rgb(0x1c1404), u * a)); lx += lw[i] + 3; }
+    return 7 + pw;
+  }
+  case ULTRA_XBOX: {  // píldora verde brilhante do dashboard da 360, com um satélite em órbita
+    const float tot = spell(ui::F_KEY, 3), pw = tot + 28, ph = 30, ux = x0 + 20, uy = y + (d - ph) / 2, cx = ux + pw / 2, cy = uy + ph / 2;
+    const float u = ease(150, 450), s = popScale(u);
+    if (u <= 0) return 26 + pw;
+    const float w = pw * s, h = ph * s, al = std::min(1.f, u * 2) * a;
+    gfx::rectGrad(g, cx - w / 2 - 7, cy - h / 2 - 7, w + 14, h + 14, ui::alpha(rgb(0x50dc28), .3f * al), ui::alpha(rgb(0x50dc28), .3f * al), ui::alpha(rgb(0x50dc28), .3f * al), ui::alpha(rgb(0x50dc28), .3f * al), h / 2 + 7, 10);
+    gfx::rectGrad(g, cx - w / 2, cy - h / 2, w, h, ui::alpha(rgb(0x8dfa5b), al), ui::alpha(rgb(0x5fd62a), al), ui::alpha(rgb(0x1b7f05), al), ui::alpha(rgb(0x2fa60f), al), h / 2);
+    gfx::rect(g, cx - w / 2 + 9, cy - h / 2 + 3, w - 18, h * .36f, ui::alpha(white, .28f * al), h * .18f);  // reflexo
+    float lx = ux + 14;
+    for (int i = 0; i < 5; ++i) { gfx::text(g, ui::F_KEY, L[i], lx, lineTop(ui::F_KEY, uy, ph), ui::alpha(white, u * a)); lx += lw[i] + 3; }
+    if (!calm && u >= 1) {
+      const float rx = pw / 2 + 12, ry = ph / 2 + 8, th = float(t * 2.86);
+      for (int j = 0; j < 7; ++j) {
+        float an = th - j * .13f, px = cx + rx * std::cos(an), py = cy + ry * std::sin(an), sz = 6.5f - j * .7f;
+        gfx::rect(g, px - sz / 2, py - sz / 2, sz, sz, ui::alpha(rgb(0xb4ff8c), (1 - j / 7.f) * .9f * a), sz / 2);
+      }
+    }
+    return 26 + pw;
+  }
+  case ULTRA_WAVE: {  // só as letras, grandes, em arco-íris que muda e pula em ola
+    const float tot = spell(ui::F_LOGO, 2), hue = calm ? 0.f : float(std::fmod(t * .33, 1.0));
+    float lx = x0 + 16;
+    for (int i = 0; i < 5; ++i) {
+      float u = ease(200 + i * 90, 380), wave = calm ? 0.f : 5 * std::sin(float(t) * 3.9f - i * .7f);
+      gfx::text(g, ui::F_LOGO, L[i], lx, y + 4 + drop(u) + wave * u, hsv(hue + i * .12f, .75f, 1, u * a));
+      lx += lw[i] + 2;
+    }
+    return 16 + tot;
+  }
+  case ULTRA_GLITCH: {  // branco que de vez em quando "falha" em vermelho e ciano, como sinal digital
+    const float tot = spell(ui::F_LOGO, 3), u = ease(0, 220), ux = x0 + 16;
+    float p = calm ? 1.f : float(std::fmod(t, 2.6));
+    const bool glitch = !calm && (p < .22f || since < 420);
+    auto word = [&](float dx, float dy, Color c) { float lx = ux + dx; for (int i = 0; i < 5; ++i) { gfx::text(g, ui::F_LOGO, L[i], lx, y + 4 + dy, c); lx += lw[i] + 3; } };
+    if (glitch) {
+      float o = (std::fmod(t * 20, 2.0) < 1 ? 3.f : -3.f);
+      word(-o, 1, ui::alpha(rgb(0xff0040), .85f * u * a));
+      word(o, -1, ui::alpha(rgb(0x00e5ff), .85f * u * a));
+    }
+    word(0, 0, ui::alpha(white, u * a));
+    return 16 + tot;
+  }
+  default: {  // pílula arco-íris: a pílula acende, as letras caem uma a uma; depois a borda gira e as letras mudam de cor
+    const float tot = spell(ui::F_KEY, 3), ph = 32, pw = tot + 30, ux = x0 + 16, uy = y + (d - ph) / 2;
+    const float hue = calm ? 0.f : float(std::fmod(t * 0.25, 1.0)), in = std::clamp(since / 450.f, 0.f, 1.f) * a;
+    if (in > 0.01f) {
+      gfx::rectGrad(g, ux - 6, uy - 6, pw + 12, ph + 12, hsv(hue, .85f, 1, .22f * in), hsv(hue + .25f, .85f, 1, .22f * in),
+                    hsv(hue + .5f, .85f, 1, .22f * in), hsv(hue + .75f, .85f, 1, .22f * in), ph / 2 + 6, 10);  // brilho
+      gfx::rectGrad(g, ux, uy, pw, ph, hsv(hue, .85f, 1, in), hsv(hue + .25f, .85f, 1, in), hsv(hue + .5f, .85f, 1, in), hsv(hue + .75f, .85f, 1, in), ph / 2);
+      gfx::rect(g, ux + 2, uy + 2, pw - 4, ph - 4, bg, ph / 2 - 2);
+    }
+    float lx = ux + 15;
+    for (int i = 0; i < 5; ++i) {
+      float u = ease(200 + i * 90, 380), wave = calm ? 0.f : 2.2f * std::sin(float(t) * 3 - i * .7f);
+      gfx::text(g, ui::F_KEY, L[i], lx, lineTop(ui::F_KEY, uy, ph) + drop(u) + wave * u, hsv(hue + .1f + i * .08f, .45f, 1, u * a));
+      lx += lw[i] + 3;
+    }
+    return 16 + pw;
+  }
+  }
+}
 static float wordmark(gfx::Gfx& g, float x, float y, float a, Color bg) {
   const float d = 40;
   gfx::rectGrad(g, x, y, d, d, ui::alpha(rgb(0xffffff), 0.9f * a), ui::alpha(rgb(0xffffff), 0.12f * a), ui::alpha(rgb(0xff0033), 0.95f * a),
@@ -624,7 +748,8 @@ static float wordmark(gfx::Gfx& g, float x, float y, float a, Color bg) {
   while (!main.empty() && main.back() == ' ') main.pop_back();
   float w = gfx::text(g, ui::F_LOGO, main, tx, y + 4, ui::alpha(ui::TEXT, a));
   float w2 = tail.empty() ? 0 : gfx::text(g, ui::F_LOGOL, tail, tx + w + (gap ? 12 : 4), y + 4, ui::alpha(ui::TEXT, 0.85f * a), 0, gap ? 3 : 1);
-  return d + 14 + w + 12 + w2;
+  const float uw = ultraBadge(g, tx + w + (tail.empty() ? 0 : (gap ? 12 : 4) + w2), y, d, a, bg);  // selo ULTRA
+  return d + 14 + w + 12 + w2 + uw;
 }
 
 // Ícones do Phosphor (icons.hpp): atlas branco com o alfa do SVG, tingido na hora. big = 48 px, senão 24 px; desenhados
@@ -2772,7 +2897,7 @@ int run(int argc, char** argv) {
   sponsorblock::Worker sponsorWorker; sponsorWorker.init();
   uisound::Player uiSound; uiSound.init(); uiSound.theme = settings.uiSounds; uiSound.setSurround(settings.surround==audio::SURROUND51);
   ui::fxSetting = settings.animations;
-  ui::rgbSelector = settings.rgbSelector; ui::playerBar = settings.playerBar; ui::androidColor = settings.androidColor;
+  ui::rgbSelector = settings.rgbSelector; ui::playerBar = settings.playerBar; ui::androidColor = settings.androidColor; ultraStyle = settings.ultraStyle;
   uint64_t playerBarAt = 0;  // pulo da prévia ao trocar de estilo
   PhoneSearch phoneSearch; phoneSearch.lang = int(settings.lang); phoneSearch.start();
   qr::Code phoneQr; std::string phoneQrUrl;  // QR da pantalla Buscar, refeito só quando a URL muda
@@ -2782,7 +2907,7 @@ int run(int argc, char** argv) {
   int settingsRow = 0; bool loginPanel = false, logoutPanel = false;
   float settingsScroll = 0, settingsFocus = 0;  // posições animadas da lista de Configurações
   // A linha "Cor da barra Android" (21) só existe quando o estilo da barra é Android.
-  auto settingsRows = [&]() { return settings.playerBar == barstyle::ANDROID ? 26 : 25; };  // 21 animações, 22 caché, 23 monitor, 24 som 5.1, 25 cor Android
+  auto settingsRows = [&]() { return settings.playerBar == barstyle::ANDROID ? 27 : 26; };  // 21 animações, 22 caché, 23 monitor, 24 som, 25 Ultra, 26 cor Android
   K loginError = K::None;
   Color ambient{0.15f, 0.15f, 0.2f, 1}, ambientWant = ambient;
   std::string query; std::vector<std::string> recent;
@@ -3892,7 +4017,11 @@ int run(int argc, char** argv) {
         if (settings.surround==audio::HEADPHONES) { toast=tr(K::Surround3DToast); toastUntil=now+6000; }
         LOG("audio: modo %d",settings.surround);
       }
-      if (settingsRow==25 && settings.playerBar==barstyle::ANDROID && (direction || in.hit(Input::A))) {
+      if (settingsRow==25 && (direction || in.hit(Input::A))) {  // estilo do selo ULTRA; a entrada repete na hora
+        settings.ultraStyle=(settings.ultraStyle+(direction<0 ? ULTRA_COUNT-1 : 1))%ULTRA_COUNT;
+        ultraStyle=settings.ultraStyle; ultraAt=0; playerBarAt=now; saveSettings();
+      }
+      if (settingsRow==26 && settings.playerBar==barstyle::ANDROID && (direction || in.hit(Input::A))) {
         settings.androidColor=(settings.androidColor+(direction<0 ? barstyle::COLOR_COUNT-1 : 1))%barstyle::COLOR_COUNT;
         ui::androidColor=settings.androidColor; playerBarAt=now; saveSettings();
       }
@@ -4587,7 +4716,7 @@ int run(int argc, char** argv) {
       gfx::textBox(g, ui::F_BIG, tr(K::Settings), ui::X0, 32, ui::W-ui::X0-64, ui::TEXT);
       if (!ui::large) gfx::textBox(g, ui::F_BODY, tr(K::SettingsIntro), ui::X0, 89, ui::W-ui::X0-64, ui::MUTED);
       else gfx::textBox(g,ui::F_SMALL,gfx::ellipsize(g,ui::F_SMALL,tr(K::SavedAutomatically),ui::W-ui::X0-64),ui::X0,82,ui::W-ui::X0-64,ui::MUTED);
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingAndroidColor};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingAndroidColor};
       int visible=ui::large ? 5 : 8, first=std::clamp(std::min(settingsRow,settingsRows()-1)-visible+1,0,settingsRows()-visible);
       float step=ui::large ? 94 : 59, rowH=step-6;
       // Mesmo amortecimento por quadro da grade da Home: a lista desliza e o foco acompanha.
@@ -4637,7 +4766,8 @@ int run(int argc, char** argv) {
           value=cacheValue;}
         else if(i==23)value=tr(settings.monitor==2 ? K::MonitorFull : settings.monitor==1 ? K::MonitorCompact : K::SettingOff);
         else if(i==24){const K names[]={K::SurroundStereo,K::SurroundWide,K::Surround3D,K::Surround51};value=tr(names[std::clamp(settings.surround,0,3)]);}
-        else if(i==25){const K names[]={K::ColorPink,K::ColorRed,K::ColorBlue,K::ColorPurple,K::ColorRgb};value=tr(names[std::clamp(settings.androidColor,0,4)]);}
+        else if(i==25){const K names[]={K::UltraRainbow,K::UltraRed,K::UltraType,K::UltraGold,K::UltraXbox,K::UltraWave,K::UltraGlitch};value=tr(names[std::clamp(settings.ultraStyle,0,ULTRA_COUNT-1)]);}
+        else if(i==26){const K names[]={K::ColorPink,K::ColorRed,K::ColorBlue,K::ColorPurple,K::ColorRgb};value=tr(names[std::clamp(settings.androidColor,0,4)]);}
         else if(i==20){const K names[]={K::BarClassic,K::BarAndroid,K::BarGlass,K::BarMinimal,K::BarX360,K::BarNeon};value=tr(names[std::clamp(settings.playerBar,0,5)]);}
         else if(i==19)value=tr(settings.rgbSelector ? K::SelectorRgb : K::SelectorClassic);
         else if(i==18)value=tr(settings.uiSounds==0 ? K::SettingOff : settings.uiSounds==2 ? K::SoundBubble : K::SoundClassic);
@@ -4650,7 +4780,7 @@ int run(int argc, char** argv) {
         gfx::text(g,ui::F_KEY,shown,ui::large && !g.rtlText ? x+28 : right,y+(ui::large ? 47 : 15),fc(disabled ? ui::MUTED : selected ? ui::A2 : ui::TEXT),ui::large && !g.rtlText ? 0 : 2);
         if (selected && ((i>0 && i<13) || i>=18) && !disabled) gfx::text(g,ui::F_KEY,"< >",x+w-20,y+(ui::large ? 47 : 15),fc(ui::MUTED),2);
       }
-      K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+      K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
       float hy=ui::large ? 608 : 610;
       for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
       float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -4718,7 +4848,15 @@ int run(int argc, char** argv) {
         float pw=ui::large ? 460 : 520;
         surroundPreview(g,settings.surround,ui::W-64-pw,ui::large ? 100 : 118,pw,appear,now,playerBarAt,tr(K::PreviewLabel),tr(names[std::clamp(settings.surround,0,3)]));
       }
-      if (settingsRow==20 || settingsRow==25) {  // prévia do estilo da barra: aparece e "pula" a cada troca
+      if (settingsRow==25) {  // prévia do selo ULTRA: o topo da Home com o estilo escolhido
+        const K names[]={K::UltraRainbow,K::UltraRed,K::UltraType,K::UltraGold,K::UltraXbox,K::UltraWave,K::UltraGlitch};
+        float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f); appear=1-(1-appear)*(1-appear);
+        float pw=ui::large ? 460 : 520, px=ui::W-64-pw, py=ui::large ? 100 : 118;
+        float k=previewFrame(g,px,py,pw,appear,tr(K::PreviewLabel),tr(names[std::clamp(settings.ultraStyle,0,ULTRA_COUNT-1)]));
+        wordmark(g,px+26,py+(720*k-40)/2-6,appear,rgb(0x111115));
+        for (int c=0;c<4;++c) gfx::rect(g,px+26+c*86,py+(720*k)/2+44,74,26,ui::alpha(c==0 ? rgb(0xffffff) : rgb(0x27272a),appear),13);
+      }
+      if (settingsRow==20 || settingsRow==26) {  // prévia do estilo da barra: aparece e "pula" a cada troca
         const K names[]={K::BarClassic,K::BarAndroid,K::BarGlass,K::BarMinimal,K::BarX360,K::BarNeon};
         float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f);
         appear=1-(1-appear)*(1-appear);

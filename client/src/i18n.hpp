@@ -505,6 +505,15 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(Surround51, "5.1 (6 speakers)", "5.1 (6 alto-falantes)", "5.1 (6 parlantes)") \
   X(SurroundHelp, "5.1 spreads the video's stereo over 6 speakers: voices to the center, bass to the subwoofer and ambience to the rear. On the Xbox, set System Settings > Audio > Digital Output to Dolby Digital 5.1.", "5.1 espalha o estéreo do vídeo por 6 alto-falantes: vozes no centro, graves no subwoofer e ambiente atrás. No Xbox, deixe Configurações do sistema > Áudio > Saída digital em Dolby Digital 5.1.", "5.1 reparte el estéreo del video en 6 parlantes: voces al centro, graves al subwoofer y ambiente atrás. En la Xbox, pon Configuración del sistema > Audio > Salida digital en Dolby Digital 5.1.") \
   X(SurroundOnToast, "5.1 on · Xbox: Digital Output = Dolby Digital 5.1", "5.1 ligado · Xbox: Saída digital = Dolby Digital 5.1", "5.1 activado · Xbox: Salida digital = Dolby Digital 5.1") \
+  X(SettingUltra, "Ultra style", "Estilo do Ultra", "Estilo de Ultra") \
+  X(UltraRainbow, "Rainbow pill", "Pílula arco-íris", "Píldora arcoíris") \
+  X(UltraRed, "YouTube red", "Vermelho YouTube", "Rojo YouTube") \
+  X(UltraType, "Typewriter", "Máquina de escrever", "Máquina de escribir") \
+  X(UltraGold, "Gold", "Dourado", "Dorado") \
+  X(UltraXbox, "Xbox green", "Verde Xbox", "Verde Xbox") \
+  X(UltraWave, "Color wave", "Onda de cores", "Ola de colores") \
+  X(UltraGlitch, "Glitch RGB", "Glitch RGB", "Glitch RGB") \
+  X(UltraHelp, "The ULTRA badge next to the name on Home. Each style has its own entrance, replayed when you change it.", "O selo ULTRA ao lado do nome na Home. Cada estilo tem sua própria entrada, que se repete ao trocar.", "El sello ULTRA junto al nombre en el Inicio. Cada estilo tiene su propia entrada, que se repite al cambiarlo.") \
   X(SettingAndroidColor, "Android bar color", "Cor da barra Android", "Color de la barra Android") \
   X(SettingMonitor, "Performance monitor", "Monitor de desempenho", "Monitor de rendimiento") \
   X(MonitorCompact, "Compact", "Compacto", "Compacto") \
