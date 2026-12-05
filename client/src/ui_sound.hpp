@@ -32,6 +32,9 @@ struct Player {
     float volume = 0.22f;
     uint32_t jitter = 0x2545F491u;
     std::array<std::array<std::vector<float>, KIND_COUNT>, THEME_COUNT> bank;
+    // Som envolvente: a mesma biblioteca aberta em 5.1 (FL, FR, C, LFE, BL, BR), feita só quando a opção é ligada.
+    std::array<std::array<std::vector<float>, KIND_COUNT>, THEME_COUNT> bank6;
+    bool surround = false;
 
     void init() {
         build();
@@ -39,6 +42,35 @@ struct Player {
         stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
         if (!stream) { SDL_Log("sons da interface: %s", SDL_GetError()); return; }
         SDL_ResumeAudioStreamDevice(stream);
+    }
+    // Abre cada som nos 6 alto-falantes: centro e frontais na hora, traseiros 12 ms depois (a sala "responde"),
+    // e o subwoofer só com os graves (o "toc" do espaço, o fim de lista, as bolhas grandes).
+    void buildSurround() {
+        constexpr size_t delay = size_t(rate * 0.012);
+        constexpr float aSub = 0.01695f;  // 1 - exp(-2*pi*120/44100)
+        for (int t = 0; t < THEME_COUNT; ++t) for (int k = 0; k < KIND_COUNT; ++k) {
+            const auto& in = bank[size_t(t)][size_t(k)];
+            auto& out = bank6[size_t(t)][size_t(k)];
+            out.assign(in.empty() ? 0 : (in.size() + delay) * 6, 0.f);
+            float lp1 = 0, lp2 = 0;
+            for (size_t i = 0; i < out.size() / 6; ++i) {
+                const float s = i < in.size() ? in[i] : 0.f, d = i >= delay && i - delay < in.size() ? in[i - delay] : 0.f;
+                lp1 += aSub * (s - lp1); lp2 += aSub * (lp1 - lp2);
+                float* o = &out[i * 6];
+                o[0] = 0.75f * s; o[1] = 0.75f * s; o[2] = 0.8f * s;
+                o[3] = std::clamp(2.f * lp2, -1.f, 1.f);
+                o[4] = 0.6f * d; o[5] = 0.6f * d;
+            }
+        }
+    }
+    // Troca o stream entre mono e 6 canais na hora (mesma ideia do player).
+    void setSurround(bool on) {
+        if (!stream) return;
+        if (on && bank6[CLASSIC][MOVE].empty()) buildSurround();
+        SDL_AudioSpec spec{SDL_AUDIO_F32, on ? 6 : 1, rate};
+        SDL_ClearAudioStream(stream);
+        if (SDL_SetAudioStreamFormat(stream, &spec, nullptr)) surround = on;
+        else SDL_Log("sons da interface %s: %s", on ? "5.1" : "mono", SDL_GetError());
     }
     void close() { if (stream) SDL_DestroyAudioStream(stream); stream = nullptr; }
     ~Player() { close(); }
@@ -105,7 +137,7 @@ struct Player {
     // pitch > 1 sobe o tom (p. ej. segundo a posição no menu); SDL reamostra o búfer pronto.
     void play(Kind kind, float pitch = 1) {
         if (theme == THEME_OFF || !stream) return;
-        const auto& buf = bank[theme][kind];
+        const auto& buf = surround ? bank6[theme][kind] : bank[theme][kind];
         // Bolhas nunca soam idênticas: ±6 % de tom em cada movimento.
         if (theme == BUBBLE && (kind == MOVE || kind == KEY)) { jitter = jitter * 1664525u + 1013904223u; pitch *= 0.94f + 0.12f * float(jitter >> 8) / float(1u << 24); }
         if (buf.empty()) return;

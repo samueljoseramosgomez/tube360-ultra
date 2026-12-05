@@ -23,6 +23,7 @@ struct Settings {
   bool rgbSelector = true;  // seletor de cartões/categorias: RGB animado ou branco clássico
   int playerBar = 0;  // estilo da barra do player: 0 clássico, 1 android, 2 vidro, 3 mínimo, 4 x360, 5 neon
   int androidColor = 0;  // cor do estilo Android: 0 rosado, 1 vermelho, 2 azul, 3 roxo, 4 rgb
+  bool surround = false;  // saída de áudio em 5.1 (estéreo aberto em 6 canais) em vez de estéreo
   std::string captionLang;
 
   void load(const std::string& dir) {
@@ -54,6 +55,7 @@ struct Settings {
         else if (key == "shorts") hideShorts = val == "hide";
         else if (key == "error_reports") errorReports = val != "off";
         else if (key == "selector") rgbSelector = val != "classic";
+        else if (key == "audio_channels") surround = val == "5.1";
         else if (key == "android_color") {
           const char* names[] = {"pink","red","blue","purple","rgb"};
           for (int i = 0; i < 5; ++i) if (val == names[i]) androidColor = i;
@@ -108,6 +110,7 @@ struct Settings {
       if (sponsorCategories & yt::sponsorblock::categoryBit(c)) categories += std::string(categories.empty() ? "" : ",") + yt::sponsorblock::categoryName(c);
     ok = ok && std::fprintf(f,"sponsorblock_categories=%s\n",categories.empty() ? "none" : categories.c_str()) > 0;
     ok = ok && std::fprintf(f,"h264_loop_filter=%s\n",h264FullFilter ? "full" : "auto") > 0;
+    ok = ok && std::fprintf(f,"audio_channels=%s\n",surround ? "5.1" : "stereo") > 0;
     ok = ok && std::fprintf(f,"monitor=%s\n",monitor == 2 ? "full" : monitor == 1 ? "compact" : "off") > 0;
     ok = ok && std::fprintf(f,"animations=%s\n",animations == 0 ? "always" : animations == 2 ? "reduced" : animations == 3 ? "off" : "auto") > 0;
     ok = ok && std::fprintf(f,"shorts=%s\nerror_reports=%s\nui_sounds=%s\nselector=%s\nplayer_bar=%s\nandroid_color=%s\n",hideShorts ? "hide" : "row",errorReports ? "on" : "off",uiSounds == 0 ? "off" : uiSounds == 2 ? "bubble" : "classic",rgbSelector ? "rgb" : "classic",barNames[std::clamp(playerBar,0,5)],colorNames[std::clamp(androidColor,0,4)]) > 0;

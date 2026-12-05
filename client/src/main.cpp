@@ -2532,7 +2532,7 @@ int run(int argc, char** argv) {
       diskcache::media.ready() ? "ok" : "falhou", diskcache::media.used() >> 20);
   Prefetch prefetch; prefetch.cacheBase = assets + "yt-base"; prefetch.start();
   unsigned downloadsSeen = 0;
-  music::Player pl; pl.cacheBase = assets + "yt-base"; pl.init(); if(!pl.mu || !pl.cv || !pl.nmu || !pl.audio)return startup::fail(K::StartupSDL,SDL_GetError()); pl.videoMetrics = g.videoMetrics; pl.directSpeaker.init(assets);
+  music::Player pl; pl.cacheBase = assets + "yt-base"; pl.init(); if(!pl.mu || !pl.cv || !pl.nmu || !pl.audio)return startup::fail(K::StartupSDL,SDL_GetError()); pl.setSurround(settings.surround); pl.videoMetrics = g.videoMetrics; pl.directSpeaker.init(assets);
   pl.videoBuffers = videoPool.enabled ? &videoPool : nullptr;
   pl.h264FullFilter=settings.h264FullFilter;
   if (FILE* f = std::fopen((assets + "decode-config.txt").c_str(),"r")) {
@@ -2693,7 +2693,7 @@ int run(int argc, char** argv) {
   int railLastSel = -1; uint64_t railSelAt = 0;  // onda vermelha ao chegar em um item
   PlayerExtras extras; extras.init();
   sponsorblock::Worker sponsorWorker; sponsorWorker.init();
-  uisound::Player uiSound; uiSound.init(); uiSound.theme = settings.uiSounds;
+  uisound::Player uiSound; uiSound.init(); uiSound.theme = settings.uiSounds; uiSound.setSurround(settings.surround);
   ui::fxSetting = settings.animations;
   ui::rgbSelector = settings.rgbSelector; ui::playerBar = settings.playerBar; ui::androidColor = settings.androidColor;
   uint64_t playerBarAt = 0;  // pulo da prévia ao trocar de estilo
@@ -2705,7 +2705,7 @@ int run(int argc, char** argv) {
   int settingsRow = 0; bool loginPanel = false, logoutPanel = false;
   float settingsScroll = 0, settingsFocus = 0;  // posições animadas da lista de Configurações
   // A linha "Cor da barra Android" (21) só existe quando o estilo da barra é Android.
-  auto settingsRows = [&]() { return settings.playerBar == barstyle::ANDROID ? 25 : 24; };  // 21 animações, 22 caché, 23 monitor, 24 cor Android
+  auto settingsRows = [&]() { return settings.playerBar == barstyle::ANDROID ? 26 : 25; };  // 21 animações, 22 caché, 23 monitor, 24 som 5.1, 25 cor Android
   K loginError = K::None;
   Color ambient{0.15f, 0.15f, 0.2f, 1}, ambientWant = ambient;
   std::string query; std::vector<std::string> recent;
@@ -3807,7 +3807,12 @@ int run(int argc, char** argv) {
       if (settingsRow==23 && (direction || in.hit(Input::A))) {
         settings.monitor=(settings.monitor+(direction<0 ? 2 : 1))%3; saveSettings(); LOG("monitor: %d",settings.monitor);
       }
-      if (settingsRow==24 && settings.playerBar==barstyle::ANDROID && (direction || in.hit(Input::A))) {
+      if (settingsRow==24 && (direction || in.hit(Input::A))) {  // som envolvente: estéreo <-> 5.1, aplicado na hora
+        settings.surround=!settings.surround; pl.setSurround(settings.surround); uiSound.setSurround(settings.surround); saveSettings();
+        if (settings.surround) { toast=tr(K::SurroundOnToast); toastUntil=now+6000; }
+        LOG("audio: saida %s",settings.surround ? "5.1" : "estereo");
+      }
+      if (settingsRow==25 && settings.playerBar==barstyle::ANDROID && (direction || in.hit(Input::A))) {
         settings.androidColor=(settings.androidColor+(direction<0 ? barstyle::COLOR_COUNT-1 : 1))%barstyle::COLOR_COUNT;
         ui::androidColor=settings.androidColor; playerBarAt=now; saveSettings();
       }
@@ -4502,7 +4507,7 @@ int run(int argc, char** argv) {
       gfx::textBox(g, ui::F_BIG, tr(K::Settings), ui::X0, 32, ui::W-ui::X0-64, ui::TEXT);
       if (!ui::large) gfx::textBox(g, ui::F_BODY, tr(K::SettingsIntro), ui::X0, 89, ui::W-ui::X0-64, ui::MUTED);
       else gfx::textBox(g,ui::F_SMALL,gfx::ellipsize(g,ui::F_SMALL,tr(K::SavedAutomatically),ui::W-ui::X0-64),ui::X0,82,ui::W-ui::X0-64,ui::MUTED);
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingAndroidColor};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingAndroidColor};
       int visible=ui::large ? 5 : 8, first=std::clamp(std::min(settingsRow,settingsRows()-1)-visible+1,0,settingsRows()-visible);
       float step=ui::large ? 94 : 59, rowH=step-6;
       // Mesmo amortecimento por quadro da grade da Home: a lista desliza e o foco acompanha.
@@ -4551,7 +4556,8 @@ int run(int argc, char** argv) {
           if(now>=cacheAt){char b[48];std::snprintf(b,sizeof b,"%lld / 700 MB",(diskcache::thumbs.used()+diskcache::media.used())>>20);cacheValue=b;cacheAt=now+1000;}
           value=cacheValue;}
         else if(i==23)value=tr(settings.monitor==2 ? K::MonitorFull : settings.monitor==1 ? K::MonitorCompact : K::SettingOff);
-        else if(i==24){const K names[]={K::ColorPink,K::ColorRed,K::ColorBlue,K::ColorPurple,K::ColorRgb};value=tr(names[std::clamp(settings.androidColor,0,4)]);}
+        else if(i==24)value=tr(settings.surround ? K::Surround51 : K::SurroundStereo);
+        else if(i==25){const K names[]={K::ColorPink,K::ColorRed,K::ColorBlue,K::ColorPurple,K::ColorRgb};value=tr(names[std::clamp(settings.androidColor,0,4)]);}
         else if(i==20){const K names[]={K::BarClassic,K::BarAndroid,K::BarGlass,K::BarMinimal,K::BarX360,K::BarNeon};value=tr(names[std::clamp(settings.playerBar,0,5)]);}
         else if(i==19)value=tr(settings.rgbSelector ? K::SelectorRgb : K::SelectorClassic);
         else if(i==18)value=tr(settings.uiSounds==0 ? K::SettingOff : settings.uiSounds==2 ? K::SoundBubble : K::SoundClassic);
@@ -4564,7 +4570,7 @@ int run(int argc, char** argv) {
         gfx::text(g,ui::F_KEY,shown,ui::large && !g.rtlText ? x+28 : right,y+(ui::large ? 47 : 15),fc(disabled ? ui::MUTED : selected ? ui::A2 : ui::TEXT),ui::large && !g.rtlText ? 0 : 2);
         if (selected && ((i>0 && i<13) || i>=18) && !disabled) gfx::text(g,ui::F_KEY,"< >",x+w-20,y+(ui::large ? 47 : 15),fc(ui::MUTED),2);
       }
-      K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+      K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==24 ? K::SurroundHelp : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
       float hy=ui::large ? 608 : 610;
       for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
       float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -4626,7 +4632,7 @@ int run(int argc, char** argv) {
           animPreview(g,animState,level,px,py,pw,appear,now,tr(K::PreviewLabel),tr(names[level]),tr(lines[level]));
         }
       }
-      if (settingsRow==20 || settingsRow==24) {  // prévia do estilo da barra: aparece e "pula" a cada troca
+      if (settingsRow==20 || settingsRow==25) {  // prévia do estilo da barra: aparece e "pula" a cada troca
         const K names[]={K::BarClassic,K::BarAndroid,K::BarGlass,K::BarMinimal,K::BarX360,K::BarNeon};
         float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f);
         appear=1-(1-appear)*(1-appear);

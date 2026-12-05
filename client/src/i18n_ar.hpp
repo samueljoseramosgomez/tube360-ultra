@@ -434,6 +434,11 @@ inline const char* arabic(Key key) {
     case Key::BarMinimal: return "بسيط";
     case Key::BarNeon: return "نيون RGB";
     case Key::PreviewLabel: return "معاينة";
+    case Key::SettingSurround: return "الصوت المحيطي";
+    case Key::SurroundStereo: return "ستيريو";
+    case Key::Surround51: return "5.1 (6 سماعات)";
+    case Key::SurroundHelp: return "يوزّع 5.1 صوت الفيديو على 6 سماعات: الأصوات في الوسط والجهير في المضخم والأجواء في الخلف. في Xbox اختر Dolby Digital 5.1 للإخراج الرقمي.";
+    case Key::SurroundOnToast: return "تم تشغيل 5.1 · Xbox: Dolby Digital 5.1";
     case Key::SettingAndroidColor: return "لون شريط Android";
     case Key::ColorPink: return "وردي";
     case Key::ColorRed: return "أحمر";

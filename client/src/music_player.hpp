@@ -220,7 +220,7 @@ struct Player : player::Player {
           SDL_Delay(2); continue;
         }
         SDL_LockAudioStream(audio);
-        bool ok = SDL_PutAudioStreamData(audio,samples->interleaved,int(samples->count*2*sizeof(float)));
+        bool ok = putPcm(samples->interleaved,int(samples->count));
         if (SDL_GetAtomicInt(&audioBaseMs) < 0) SDL_SetAtomicInt(&audioBaseMs,int(std::lround(samples->time*1000)));
         SDL_AddAtomicInt(&pushed,int(samples->count)); SDL_UnlockAudioStream(audio);
         if (!ok) { result = AVERROR(EIO); break; }

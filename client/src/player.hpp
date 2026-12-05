@@ -22,6 +22,7 @@
 #include "yt/console_account.hpp"
 #include "nest.hpp"
 #include "audio_tempo.hpp"
+#include "audio_upmix.hpp"
 #ifdef __XSDK__
 #include "xsdk/thread.h"
 #include "xsdk/audio.h"
@@ -440,7 +441,34 @@ struct Player {
     if (ended && !got) plm_buffer_signal_end(b);
   }
 
-  double audioQueuedSec() { return audio ? SDL_GetAudioStreamQueued(audio) / (44100.0 * 2 * 4) : 0; }
+  double audioQueuedSec() { return audio ? SDL_GetAudioStreamQueued(audio) / (44100.0 * outChannels.load() * 4)
+                                     + (outChannels.load() == 6 ? audio::Upmix::latency() : 0) : 0; }  // o 5.1 segura 11,6 ms
+
+  // Saída 5.1: o PCM segue estéreo por todo o player (decodificação, velocidade, relógio) e só abre em 6 canais aqui,
+  // ao entrar na fila do SDL. Chamada com a fila travada (SDL_LockAudioStream), como o resto da entrega.
+  std::atomic<int> outChannels{2};
+  audio::Upmix upmix;
+  std::vector<float> upmixBuf;
+  bool putPcm(const float* pcm, int frames) {
+    if (outChannels.load() != 6) return SDL_PutAudioStreamData(audio, pcm, frames * 2 * int(sizeof(float)));
+    if (upmixBuf.size() < size_t(frames) * 6) upmixBuf.resize(size_t(frames) * 6);
+    upmix.run(pcm, frames, upmixBuf.data());
+    return SDL_PutAudioStreamData(audio, upmixBuf.data(), frames * 6 * int(sizeof(float)));
+  }
+  // Troca entre estéreo e 5.1 na hora: o que já está na fila toca no formato em que entrou (o SDL guarda o formato
+  // de cada trecho), e o que vier depois entra no novo.
+  void setSurround(bool on) {
+    if (!audio) return;
+    const int channels = on ? 6 : 2;
+    SDL_LockAudioStream(audio);
+    if (outChannels.load() != channels) {
+      SDL_AudioSpec spec{SDL_AUDIO_F32, channels, 44100};
+      if (SDL_SetAudioStreamFormat(audio, &spec, nullptr)) { outChannels = channels; upmix.reset(); }
+      else SDL_Log("áudio %d canais: %s", channels, SDL_GetError());
+    }
+    SDL_UnlockAudioStream(audio);
+    SDL_Log("áudio: saída %s", outChannels.load() == 6 ? "5.1" : "estéreo");
+  }
 
   bool putAudio(const float* pcm, int count, double pts) {
     if (!audio || count < 0 || !std::isfinite(pts)) return false;
@@ -448,7 +476,7 @@ struct Player {
     SDL_LockAudioStream(audio);
     if (SDL_GetAtomicInt(&audioBaseMs)<0) SDL_SetAtomicInt(&audioBaseMs,int(std::lround(pts*1000)));
     auto sink=[&](const float* data, int frames) {
-      if (!SDL_PutAudioStreamData(audio,data,frames*2*sizeof(float))) return false;
+      if (!putPcm(data,frames)) return false;
       SDL_AddAtomicInt(&pushed,frames); return true;
     };
     bool ok=speed==1 ? sink(pcm,count) : tempo.push(pcm,count,sink);
@@ -458,7 +486,7 @@ struct Player {
     if (!audio || speed==1) return true;
     SDL_LockAudioStream(audio);
     bool ok=tempo.push(nullptr,0,[&](const float* pcm,int frames) {
-      if (!SDL_PutAudioStreamData(audio,pcm,frames*2*sizeof(float))) return false;
+      if (!putPcm(pcm,frames)) return false;
       SDL_AddAtomicInt(&pushed,frames); return true;
     },true);
     SDL_UnlockAudioStream(audio); return ok;

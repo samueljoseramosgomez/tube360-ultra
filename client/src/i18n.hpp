@@ -494,6 +494,11 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(BarX360, "Xbox 360", "Xbox 360", "Xbox 360") \
   X(BarNeon, "Neon RGB", "Neon RGB", "Neón RGB") \
   X(PreviewLabel, "Preview", "Prévia", "Vista previa") \
+  X(SettingSurround, "Surround sound", "Som surround", "Sonido envolvente") \
+  X(SurroundStereo, "Stereo", "Estéreo", "Estéreo") \
+  X(Surround51, "5.1 (6 speakers)", "5.1 (6 alto-falantes)", "5.1 (6 parlantes)") \
+  X(SurroundHelp, "5.1 spreads the video's stereo over 6 speakers: voices to the center, bass to the subwoofer and ambience to the rear. On the Xbox, set System Settings > Audio > Digital Output to Dolby Digital 5.1.", "5.1 espalha o estéreo do vídeo por 6 alto-falantes: vozes no centro, graves no subwoofer e ambiente atrás. No Xbox, deixe Configurações do sistema > Áudio > Saída digital em Dolby Digital 5.1.", "5.1 reparte el estéreo del video en 6 parlantes: voces al centro, graves al subwoofer y ambiente atrás. En la Xbox, pon Configuración del sistema > Audio > Salida digital en Dolby Digital 5.1.") \
+  X(SurroundOnToast, "5.1 on · Xbox: Digital Output = Dolby Digital 5.1", "5.1 ligado · Xbox: Saída digital = Dolby Digital 5.1", "5.1 activado · Xbox: Salida digital = Dolby Digital 5.1") \
   X(SettingAndroidColor, "Android bar color", "Cor da barra Android", "Color de la barra Android") \
   X(SettingMonitor, "Performance monitor", "Monitor de desempenho", "Monitor de rendimiento") \
   X(MonitorCompact, "Compact", "Compacto", "Compacto") \
