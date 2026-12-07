@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 50507,
+   "version": "4.5.7",
+   "notes": {
+    "en": "Fixed the \"Thanks for updating\" window: on the console it now always shows the title, version, notes and buttons, and it fits any resolution and text size.",
+    "pt": "Corrigida a janela \"Obrigado por atualizar\": no console agora sempre mostra o título, a versão, as novidades e os botões, e se ajusta a qualquer resolução e tamanho de texto.",
+    "es": "Arreglada la ventana «¡Gracias por actualizar!»: en la consola ahora siempre muestra el título, la versión, las novedades y los botones, y se adapta a cualquier resolución y tamaño de texto."
+   }
+  },
+  {
    "build": 50506,
    "version": "4.5.6",
    "notes": {

@@ -84,6 +84,10 @@
 
 ### Fixed
 
+- "Thanks for updating" window (version 4.5.7, build 50507):
+  - On the console it could stay stuck on its first animation frame (heart and confetti only): the title, version, notes and buttons never appeared, although A closed it. If a frame takes longer than 150 ms, the window now jumps to its final state and drops the heavy effects (rays, ring, glow, stars, confetti); the log records the slow frame.
+  - It fits any resolution and text size: the panel height follows the real font sizes, the notes lose rows (scrollable with ↑/↓) until the panel fits the screen, and the buttons shrink their padding when the labels do not fit.
+  - A note that wraps onto a second line no longer gets a second bullet.
 - Stability fixes from upstream 0.4.1 (version 4.5.4, build 50504):
   - SD TV (480p/576p): Automatic quality no longer opens 720p/1080p sources the console cannot show; the source is capped at 480p (manual qualities unchanged). Live streams fall back to the normal quality if the capped one fails.
   - Video output: SD widescreen uses an 864-wide framebuffer (multiple of 32) instead of 848/852, which crashed; 5:4 monitors stay at 640×480; a kernel viewport that is not a multiple of 32 uses the app's own SD scaler; VGA 1360×768 gets the right aspect. Video keeps its shape on non-square pixels.

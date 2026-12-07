@@ -13,14 +13,17 @@ struct Thanks {
     string version;
     std::vector<Change> changes;  // versões que este reinício trouxe, da mais nova à mais antiga
     std::vector<string> notes;
-    std::vector<char> noteHead;  // 1 = título de versão
+    std::vector<char> noteHead;  // 1 = título de versão, 2 = continuação de uma nota
     int notesTop = 0;
     static constexpr int NOTE_ROWS = 6;
     i18n::Lang language = i18n::Lang::EN;
-    float width = -1;
+    float width = -1, fontH = -1;
     uisound::Player* sound = nullptr;
-    uint64_t openAt = 0, pressAt = 0, bursts[4] = {};
-    int focus = 0, pressed = -1, burstCount = 0;
+    uint64_t openAt = 0, pressAt = 0, bursts[4] = {}, lastDraw = 0;
+    int focus = 0, pressed = -1, burstCount = 0, rowsShown = NOTE_ROWS;
+    // Cuadro lento (la consola tarda en el primer cuadro de la ventana): la animación salta al final y sin efectos, para
+    // que título, notas y botones se vean aunque los cuadros sigan lentos.
+    bool snap = false;
     Sp panel, focusX, focusW;
 
     static uint64_t clock() { return SDL_GetTicks(); }
@@ -69,7 +72,7 @@ struct Thanks {
         }
     }
     void show() {
-        pending = false; open = true; openAt = clock(); focus = 0; pressed = -1; burstCount = 0;
+        pending = false; open = true; openAt = clock(); focus = 0; pressed = -1; burstCount = 0; lastDraw = 0; snap = false;
         burst(); play(uisound::UPD_READY);
     }
     void burst() { bursts[burstCount % 4] = clock(); ++burstCount; }
@@ -84,7 +87,7 @@ struct Thanks {
             if (i == 0) close();
             else { burst(); play(uisound::UPD_READY, 0.9f + 0.05f * float(burstCount % 5)); }
         };
-        const int maxTop = std::max(0, int(notes.size()) - NOTE_ROWS);
+        const int maxTop = std::max(0, int(notes.size()) - rowsShown);
         if (in.hit(Input::UP)) { if (notesTop > 0) { --notesTop; play(uisound::MOVE); } else play(uisound::BUMP); }
         else if (in.hit(Input::DOWN)) { if (notesTop < maxTop) { ++notesTop; play(uisound::MOVE); } else play(uisound::BUMP); }
         else if (in.hit(Input::LEFT)) { if (focus > 0) { --focus; play(uisound::MOVE); } else play(uisound::BUMP); }
@@ -97,8 +100,8 @@ struct Thanks {
     }
 
     void layout(gfx::Gfx& g, i18n::Lang lang) {
-        if (lang == language && width == ui::W) return;
-        language = lang; width = ui::W;
+        if (lang == language && width == ui::W && fontH == g.fonts[ui::F_SMALL].lineH) return;
+        language = lang; width = ui::W; fontH = g.fonts[ui::F_SMALL].lineH;
         notes.clear(); noteHead.clear(); notesTop = 0;
         const float noteW = std::min(780.f, ui::W - 80) - 120;
         for (const auto& c : changes) {
@@ -111,7 +114,10 @@ struct Thanks {
                 end = end == string::npos ? text.size() : end + 1;
                 string item = text.substr(at, end - at);
                 while (!item.empty() && (item[0] == ' ' || item[0] == '-')) item.erase(0, 1);
-                if (!item.empty()) for (auto& l : gfx::wrap(g, ui::F_SMALL, item, noteW, 2)) { notes.push_back(l); noteHead.push_back(0); }
+                if (!item.empty()) {  // 0 = início da nota (com marcador), 2 = continuação da mesma nota
+                    int part = 0;
+                    for (auto& l : gfx::wrap(g, ui::F_SMALL, item, noteW, 2)) { notes.push_back(l); noteHead.push_back(part++ ? 2 : 0); }
+                }
                 at = end + 1;
             }
         }
@@ -128,9 +134,14 @@ struct Thanks {
     void draw(gfx::Gfx& g, i18n::Lang lang) {
         auto tr = [&](K k) { return i18n::get(lang, k); };
         const uint64_t now = clock();
-        const bool calm = ui::reduced(), still = ui::fxOff();
+        if (open) {
+            if (lastDraw && now - lastDraw > 150 && !snap) { snap = true; LOG("gracias: cuadro de %u ms, ventana sin animacion", unsigned(now - lastDraw)); }
+            lastDraw = now;
+        }
+        const bool calm = ui::reduced() || snap, still = ui::fxOff() || snap;
         float t = float(now) / 1000.f, st = float(now - openAt) / 1000.f;
         panel.step(open ? 1.f : 0.f, 0.13f, 0.68f);
+        if (still) panel.x = open ? 1.f : 0.f;
         if (!showing()) return;
         if (still) st = 10;
         layout(g, lang);
@@ -139,9 +150,16 @@ struct Thanks {
         const Color A = rgb(0xff0f3c), B = rgb(0xff8a3d), G = rgb(0x22c55e);
 
         gfx::rect(g, -400, -400, ui::W + 800, ui::H + 800, {0, 0, 0, 0.74f * vis}, 0);
-        const int rows = std::min<int>(int(notes.size()), NOTE_ROWS), top = std::clamp(notesTop, 0, std::max(0, int(notes.size()) - rows));
-        const float lineH = std::max(26.f, g.fonts[ui::F_SMALL].lineH + 2), notesH = notes.empty() ? 0.f : 62 + float(rows) * lineH;
-        const float P = std::min(780.f, ui::W - 80), PH = 420 + notesH, L = (ui::W - P) / 2, T = (720 - PH) / 2 + (1 - k) * 70;
+        // Alto según las fuentes de verdad (texto grande, SD): cabecera + título + versión + notas + botones, y las notas
+        // pierden filas hasta que el panel quepa en la pantalla con margen.
+        const float lineH = std::max(26.f, g.fonts[ui::F_SMALL].lineH + 2), titleH = g.fonts[ui::F_H2].lineH + 10;
+        const float base = 232 + titleH + 46, buttonsH = 16 + 52 + 24, room = 720 - 32;
+        int fitRows = NOTE_ROWS;
+        while (fitRows > 1 && base + 62 + float(fitRows) * lineH + buttonsH > room) --fitRows;
+        rowsShown = fitRows;
+        const int rows = std::min<int>(int(notes.size()), fitRows), top = std::clamp(notesTop, 0, std::max(0, int(notes.size()) - rows));
+        const float notesH = notes.empty() ? 0.f : 62 + float(rows) * lineH;
+        const float P = std::min(780.f, ui::W - 80), PH = base + notesH + buttonsH, L = (ui::W - P) / 2, T = std::max(16.f, (720 - PH) / 2) + (1 - k) * 70;
         if (!calm) gfx::rect(g, L - 30, T - 30, P + 60, PH + 60, ui::alpha(A, (0.12f + 0.05f * std::sin(t * 2)) * vis), 60, 60);
         gfx::shadow(g, L, T + 12, P, PH, 26, 34, 0.6f * vis);
         gfx::rect(g, L, T, P, PH, ui::alpha(ui::SURFACE, vis), 24);
@@ -187,7 +205,7 @@ struct Thanks {
         {
             float a = in(0.35f), off = (1 - a) * 18;
             gfx::text(g, ui::F_H2, tr(K::ThanksTitle), cx, y + off, ui::alpha(ui::TEXT, a), 1);
-            y += g.fonts[ui::F_H2].lineH + 10;
+            y += titleH;
         }
         {
             float a = in(0.5f);
@@ -218,13 +236,13 @@ struct Thanks {
             for (int i = 0; i < rows; ++i) {
                 const size_t idx = size_t(top + i);
                 float c = still ? 1 : UI::clamp01((st - 0.75f - 0.1f * float(i)) / 0.3f) * vis, ly = y + 38 + float(i) * lineH;
-                if (noteHead[idx]) {
+                if (noteHead[idx] == 1) {
                     float tw = gfx::textWidth(g, ui::F_BADGE, notes[idx]) + 20;
                     gfx::rect(g, L + 50 + (1 - c) * 20, ly + 2, tw, 22, ui::alpha(A, 0.25f * c), 11);
                     gfx::text(g, ui::F_BADGE, notes[idx], L + 60 + (1 - c) * 20, ly + 6, ui::alpha(ui::TEXT, c));
                     continue;
                 }
-                gfx::rect(g, L + 54, ly + 9, 6, 6, ui::alpha(G, c), 3);
+                if (!noteHead[idx]) gfx::rect(g, L + 54, ly + 9, 6, 6, ui::alpha(G, c), 3);
                 gfx::text(g, ui::F_SMALL, notes[idx], L + 72 + (1 - c) * 20, ly, ui::alpha(ui::TEXT, 0.9f * c));
             }
         }
@@ -235,7 +253,13 @@ struct Thanks {
         const char* labels[2] = {tr(K::ThanksGo), tr(K::ThanksConfetti)};
         const float bh = 52, byy = T + PH - 76;
         float xs[2], ws[2], total = 0;
-        for (int i = 0; i < 2; ++i) { ws[i] = gfx::textWidth(g, ui::F_SMALL, labels[i]) + 92; total += ws[i]; }
+        float pad = 92;
+        for (int pass = 0; pass < 2; ++pass) {
+            total = 0;
+            for (int i = 0; i < 2; ++i) { ws[i] = gfx::textWidth(g, ui::F_SMALL, labels[i]) + pad; total += ws[i]; }
+            if (total + 14 <= P - 48) break;
+            pad = 64;
+        }
         total += 14;
         xs[0] = cx - total / 2; xs[1] = xs[0] + ws[0] + 14;
         if (open) { focusX.step(xs[focus], 0.2f, 0.68f); focusW.step(ws[focus], 0.2f, 0.68f); }
