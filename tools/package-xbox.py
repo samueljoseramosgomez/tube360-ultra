@@ -98,6 +98,10 @@ def main():
         files[name] = read_file(ROOT / "client/assets" / name)
         name = f"noto-sans-arabic-{weight}.ttf"
         files[name] = read_file(ROOT / "client/assets" / name)
+    # Intros de abertura (Configurações → Intro): MPEG-1 + MP2 pré-renderizados, ao lado das fontes.
+    for n in range(1, 9):
+        name = f"intro-{n}.mpg"
+        files[name] = read_file(ROOT / "client/assets" / name)
     for name in ("nest", "settings"):
         filename = f"{name}.example.txt"
         files[filename] = read_file(ROOT / "deploy/xbox" / filename)
@@ -146,10 +150,12 @@ def main():
         for marker in BENCHMARK_MARKERS:
             if marker in data:
                 raise ValueError(f"{name}: benchmark/mute marker {marker.decode()!r}")
-    production_key = re.search(rb'publicKeyHex = "([0-9a-f]{64})"',
-                               read_file(ROOT / "client/src/update/public_key.hpp"))[1]
-    if not args.test_package and (production_key not in executable or production_key not in launcher):
-        raise ValueError("Public app and launcher must both embed the production public key")
+    # Tube360 Ultra: regras com a chave do projeto original (só no app); versões do app com a chave do fork (app e launcher).
+    keys = read_file(ROOT / "client/src/update/public_key.hpp")
+    production_key = re.search(rb'publicKeyHex = "([0-9a-f]{64})"', keys)[1]
+    app_key = re.search(rb'appKeyHex = "([0-9a-f]{64})"', keys)[1]
+    if not args.test_package and (production_key not in executable or app_key not in executable or app_key not in launcher):
+        raise ValueError("Public app must embed the rules and app keys, and the launcher the app key")
     files["default.xex"] = launcher
     files["tube360.xex"] = executable
     files["START-HERE.txt"] = (

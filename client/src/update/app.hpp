@@ -11,7 +11,7 @@ inline constexpr int buildId=TUBE360_BUILD_ID;
 inline constexpr const char* appVersion=TUBE360_VERSION;
 struct Manifest {
     int build=0, size=0;
-    string version,url,hash,notesEn,notesPt;
+    string version,url,hash,notesEn,notesPt,notesEs;  // es: opcional (Tube360 Ultra)
 };
 bool decodeManifest(const string&,Manifest&);
 class AppUpdate {

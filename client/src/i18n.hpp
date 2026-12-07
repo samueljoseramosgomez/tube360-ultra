@@ -514,6 +514,20 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(UltraWave, "Color wave", "Onda de cores", "Ola de colores") \
   X(UltraGlitch, "Glitch RGB", "Glitch RGB", "Glitch RGB") \
   X(UltraHelp, "The ULTRA badge next to the name on Home. Each style has its own entrance, replayed when you change it.", "O selo ULTRA ao lado do nome na Home. Cada estilo tem sua própria entrada, que se repete ao trocar.", "El sello ULTRA junto al nombre en el Inicio. Cada estilo tiene su propia entrada, que se repite al cambiarlo.") \
+  X(SettingIntro, "Startup intro", "Intro de abertura", "Intro al iniciar") \
+  X(IntroOff, "Off", "Desligada", "Desactivada") \
+  X(IntroSkip, "Skip", "Pular", "Saltar") \
+  X(IntroParticles, "Particle swirl", "Redemoinho de partículas", "Remolino de partículas") \
+  X(IntroRings, "360 rings", "Anéis 360", "Anillos 360") \
+  X(IntroWarp, "Hyperspace", "Hiperespaço", "Hiperespacio") \
+  X(IntroSweep, "Color sweep", "Varredura de cores", "Barrido de colores") \
+  X(IntroOrb, "Green orb", "Orbe verde", "Orbe verde") \
+  X(IntroTv, "TV switch-on", "TV ligando", "Encendido de TV") \
+  X(IntroBounce, "Bouncy button", "Botão saltitante", "Botón rebotón") \
+  X(IntroFireworks, "Fireworks", "Fogos de artifício", "Fuegos artificiales") \
+  X(IntroRandom, "Random", "Aleatória", "Aleatoria") \
+  X(IntroHelp, "A short video when the app opens, with 3D sound for headphones or stereo TV. Press A to skip.", "Um vídeo curto ao abrir o app, com som 3D para fones ou TV estéreo. Aperte A para pular.", "Un video corto al abrir la app, con sonido 3D para audífonos o TV estéreo. Pulsa A para saltarlo.") \
+  X(IntroOffPreview, "The app opens straight to Home", "O app abre direto na Home", "La app abre directo en el Inicio") \
   X(SettingAndroidColor, "Android bar color", "Cor da barra Android", "Color de la barra Android") \
   X(SettingMonitor, "Performance monitor", "Monitor de desempenho", "Monitor de rendimiento") \
   X(MonitorCompact, "Compact", "Compacto", "Compacto") \

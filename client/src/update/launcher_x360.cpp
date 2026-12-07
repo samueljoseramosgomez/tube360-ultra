@@ -159,5 +159,5 @@ int main() {
     host.log(updates::string("imagem=")+(ExLoadedImageName?ExLoadedImageName:"indisponivel"));
     char cwd[1024]{};
     host.log(updates::string("cwd=")+(getcwd(cwd,sizeof(cwd))?cwd:"indisponivel"));
-    return updates::launchApp("",updates::publicKeyHex,host);
+    return updates::launchApp("",updates::appKeyHex,host);
 }

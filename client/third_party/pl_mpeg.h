@@ -2762,6 +2762,8 @@ struct plm_video_t {
 	int has_reference_frame;
 	int assume_no_b_frames;
 	int skipped_b;
+	// Tube360: 1 = decodifica este fluxo sem as fatias paralelas (outro decodificador usa o pool global).
+	int serial;
 };
 
 static inline uint8_t plm_clamp(int n) {
@@ -2853,8 +2855,10 @@ static int plm_video_decode_slices_parallel(plm_video_t *self) {
 		j->codes = codes;
 		j->first = count * k / n;
 		j->last = count * (k + 1) / n;
-		// a faixa termina onde começa a fatia seguinte a ela (ou no fim das fatias do quadro)
-		j->buffer.length = j->last < count ? (pos[j->last] >> 3) - 4 : end;
+		// a faixa termina no código de início seguinte, incluído: o laço de macroblocos espia 23 bits à frente para
+		// saber se há mais um, e sem os zeros do código o último macrobloco curto da fatia (comum em P/B escuros)
+		// ficava sem decodificar.
+		j->buffer.length = j->last < count ? (pos[j->last] >> 3) : (end + 4 <= len ? end + 4 : len);
 		args[k] = j;
 	}
 	plm_video_run_parallel(plm_video_slice_job, args, n);
@@ -3204,7 +3208,7 @@ void plm_video_decode_picture(plm_video_t *self) {
 
 	// Decode all slices
 	if (
-		PLM_START_IS_SLICE(self->start_code) && plm_video_run_parallel && plm_video_parallel_jobs > 1 &&
+		PLM_START_IS_SLICE(self->start_code) && !self->serial && plm_video_run_parallel && plm_video_parallel_jobs > 1 &&
 		plm_video_decode_slices_parallel(self)
 	) {
 		self->start_code = -1;

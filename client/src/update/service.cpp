@@ -20,8 +20,9 @@ static std::unique_ptr<yt::Transport> transport(const std::atomic_bool* cancel) 
 Service::Service(string directory):dir(std::move(directory)) {
     bases={"https://raw.githubusercontent.com/revive360/tube360/rules/",
            "https://raw.githubusercontent.com/PedroHenrique0713/tube360/rules/"};
+    appBases={"https://raw.githubusercontent.com/samueljoseramosgomez/tube360-ultra/main/updates/"};
 #ifdef TUBE360_UPDATE_TEST_CONFIG
-    bases={TUBE360_UPDATE_TEST_BASE};
+    bases={TUBE360_UPDATE_TEST_BASE};appBases=bases;
     event("TUBE360-DISPOSABLE-UPDATE-TEST");
     event("TEST app started build="+std::to_string(buildId)+" version="+appVersion);
     autoUpdate=exists(dir+"update-auto.txt");
@@ -29,7 +30,7 @@ Service::Service(string directory):dir(std::move(directory)) {
 #endif
     auto configured=read(dir+"updates-url.txt",2048);
     while(!configured.empty() && (configured.back()=='\n' || configured.back()=='\r'))configured.pop_back();
-    if(!configured.empty() && configured.back()=='/' && updateUrl(configured))bases={configured};
+    if(!configured.empty() && configured.back()=='/' && updateUrl(configured)){bases={configured};appBases=bases;}
     store=std::make_shared<RuleStore>(dir,publicKeyHex);setRuleStore(store);
     net=transport(&stop);
     thread=yt::worker(run,"atualizações",this);
@@ -58,7 +59,7 @@ yt::Response Service::fetch(const string& original,size_t limit) {
 }
 void Service::check() {
     Status before;{std::lock_guard<std::mutex> l(mu);before=state;}
-    AppUpdate cached(dir,publicKeyHex);Manifest pending;
+    AppUpdate cached(dir,appKeyHex);Manifest pending;
     bool staged=cached.stagedManifest(pending);
     if(staged){Status s;s.state=State::READY;s.app=pending;publish(s);}
     else {Status s;s.state=State::CHECKING;publish(s);}
@@ -72,19 +73,16 @@ void Service::check() {
         if(stop)return;
     }
     if(stop || staged)return;
-#ifndef TUBE360_UPDATE_TEST_CONFIG
-    // Fork comunitário: as regras assinadas acima (dados de acesso ao YouTube) continuam vindo do projeto original,
-    // mas as versões do app de lá substituiriam esta. Novas versões do fork saem nas Releases do fork.
-    {Status st;publish(st);event("check fim: fork sem atualizacao do app");return;}
-#endif
-    Manifest m;AppUpdate app(dir,publicKeyHex);
+    // Tube360 Ultra: as regras acima vêm do projeto original; o app vem do manifesto assinado do fork
+    // (updates/app.json no repositório tube360-ultra), nunca das versões originais, que substituiriam esta.
+    Manifest m;AppUpdate app(dir,appKeyHex);
     bool authenticated=false,missing=true;
     string candidateBytes,candidateSig;
-    for(const auto& base:bases) {
+    for(const auto& base:appBases) {
         auto r=fetch(base+"app.json"),s=fetch(base+"app.json.sig",129);
         missing=missing && r.status==404 && r.error.empty();
         authenticated=r.status==200 && r.error.empty() && s.status==200 && s.error.empty() &&
-            verify(r.body,s.body,publicKeyHex) && decodeManifest(r.body,m);
+            verify(r.body,s.body,appKeyHex) && decodeManifest(r.body,m);
         if(authenticated){candidateBytes=std::move(r.body);candidateSig=std::move(s.body);break;}
         if(stop)return;
     }
@@ -102,10 +100,10 @@ void Service::install() {
     Status st;{std::lock_guard<std::mutex> l(mu);st=state;}
     if(st.state!=State::AVAILABLE && st.state!=State::ERROR)return;
     Manifest m;
-    if(!verify(manifestBytes,manifestSig,publicKeyHex) || !decodeManifest(manifestBytes,m))return;
+    if(!verify(manifestBytes,manifestSig,appKeyHex) || !decodeManifest(manifestBytes,m))return;
     st.state=State::DOWNLOADING;st.error.clear();st.progress=0;publish(st);
     event("download inicio build="+std::to_string(m.build));
-    AppUpdate app(dir,publicKeyHex);
+    AppUpdate app(dir,appKeyHex);
     if(!exists(app.executable())){st.state=State::ERROR;st.error="setup";publish(st);return;}
     // Um candidato já rejeitado não precisa ocupar uma quarta cópia no próximo download.
     std::remove((dir+"tube360.failed.xex").c_str());
@@ -158,7 +156,7 @@ void Service::work() {
 #if defined(TUBE360_UPDATE_TEST_CONFIG) && defined(TUBE360_UPDATE_TEST_FAIL_BOOT)
             event("TEST boot confirmation intentionally withheld build="+std::to_string(buildId));
 #else
-            AppUpdate app(dir,publicKeyHex,[&](const string& s){event(s);});
+            AppUpdate app(dir,appKeyHex,[&](const string& s){event(s);});
             if(app.confirm(buildId))event("boot confirmed build="+std::to_string(buildId));
 #endif
 #ifdef TUBE360_UPDATE_TEST_CONFIG

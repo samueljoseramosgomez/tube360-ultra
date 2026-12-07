@@ -23,7 +23,7 @@ struct UI {
             title=gfx::ellipsize(g,ui::F_H2,full,content);
             auto notice=status.state==State::READY?string(i18n::get(lang,K::UpdateReady)):full;
             banner=gfx::ellipsize(g,ui::F_SMALL,notice,392);
-            notes=gfx::wrap(g,ui::F_BODY,lang==i18n::Lang::PT?status.app.notesPt:status.app.notesEn,content,2);
+            notes=gfx::wrap(g,ui::F_BODY,lang==i18n::Lang::PT?status.app.notesPt:lang==i18n::Lang::ES && !status.app.notesEs.empty()?status.app.notesEs:status.app.notesEn,content,2);
             K key=status.state==State::IDLE?K::UpdateCurrent:status.state==State::CHECK_FAILED?K::UpdateCheckFailed:status.state==State::CHECKING?K::UpdateChecking:status.state==State::READY?K::UpdateReady:status.state==State::ERROR?(status.error=="setup"?K::UpdateSetup:K::UpdateFailed):status.state==State::DOWNLOADING?K::UpdateDownloading:K::UpdateNextStart;
             messages=gfx::wrap(g,ui::F_SMALL,i18n::get(lang,key),content,3);
         }

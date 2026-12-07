@@ -61,8 +61,9 @@ bool updateUrl(const string& u) {
     auto path=u.substr(0,u.find('?'));
     if(path.find("/../")!=string::npos || path.find("/./")!=string::npos || path.find('%')!=string::npos)return false;
     if (h=="raw.githubusercontent.com" || h=="github.com") {
-        for(const auto* owner:{"revive360","PedroHenrique0713"}) {
-            auto prefix="https://"+h+"/"+owner+"/tube360/"+(h=="github.com"?"releases/":"");
+        // projeto original (regras) e o fork Tube360 Ultra (manifesto e .xex das Releases)
+        for(const auto* repo:{"revive360/tube360/","PedroHenrique0713/tube360/","samueljoseramosgomez/tube360-ultra/"}) {
+            auto prefix="https://"+h+"/"+repo+(h=="github.com"?"releases/":"");
             if(u.compare(0,prefix.size(),prefix)==0)return true;
         }
         return false;

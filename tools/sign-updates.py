@@ -23,9 +23,10 @@ def public_url(url):
     if (parsed.scheme != 'https' or parsed.username or parsed.password or parsed.port
             or parsed.fragment or any(c in url for c in ('%', '\\', '/./', '/../'))):
         return False
-    return any(url.startswith(prefix) for owner in ('revive360', 'PedroHenrique0713')
-               for prefix in (f'https://raw.githubusercontent.com/{owner}/tube360/',
-                              f'https://github.com/{owner}/tube360/releases/'))
+    return any(url.startswith(prefix) for repo in ('revive360/tube360', 'PedroHenrique0713/tube360',
+                                                    'samueljoseramosgomez/tube360-ultra')
+               for prefix in (f'https://raw.githubusercontent.com/{repo}/',
+                              f'https://github.com/{repo}/releases/'))
 
 
 def test_url(url):
@@ -69,6 +70,7 @@ def main():
     manifest.add_argument('--allow-test-url', action='store_true', help='Só bancada descartável HTTP na LAN')
     manifest.add_argument('--notes-en', required=True)
     manifest.add_argument('--notes-pt', required=True)
+    manifest.add_argument('--notes-es', help='Opcional: notas em espanhol (Tube360 Ultra)')
     manifest.add_argument('--output', type=Path, required=True)
     a = p.parse_args()
     os.umask(0o077)
@@ -97,12 +99,12 @@ def main():
             p.error('build/versão fora do schema do app')
         if not public_url(a.url) and not (a.allow_test_url and test_url(a.url)):
             p.error('URL fora do repositório público; HTTP local exige --allow-test-url')
-        for note in (a.notes_en, a.notes_pt):
+        for note in (a.notes_en, a.notes_pt) + ((a.notes_es,) if a.notes_es else ()):
             if not 1 <= len(note.encode()) <= 1200 or any(ord(c) < 32 or ord(c) == 127 for c in note):
                 p.error('notas devem ter 1–1200 bytes sem controles')
         data = (json.dumps(dict(schema=1, kind='tube360-app', build=a.build,
             version=a.version, url=a.url, size=len(raw), sha256=hashlib.sha256(raw).hexdigest(),
-            notes=dict(en=a.notes_en, pt=a.notes_pt)), ensure_ascii=False, indent=2)+'\n').encode()
+            notes=dict(en=a.notes_en, pt=a.notes_pt, **({'es': a.notes_es} if a.notes_es else {}))), ensure_ascii=False, indent=2)+'\n').encode()
         target = a.output
     else:
         target, data = a.file, a.file.read_bytes()

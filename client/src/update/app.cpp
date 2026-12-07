@@ -7,12 +7,13 @@ namespace updates {
 bool decodeManifest(const string& raw,Manifest& m) {
     J j; m={};
     if(raw.size()>maxDocument || !parse(raw,j) || !fields(j,{"schema","kind","build","version","url","size","sha256","notes"}) ||
-        number(get(j,"schema"),1,1)!=1 || text(j,"kind")!="tube360-app" || !fields(get(j,"notes"),{"en","pt"})) return false;
+        number(get(j,"schema"),1,1)!=1 || text(j,"kind")!="tube360-app" || (!fields(get(j,"notes"),{"en","pt"}) && !fields(get(j,"notes"),{"en","pt","es"}))) return false;
     m.build=number(get(j,"build"),1,INT_MAX); m.size=number(get(j,"size"),4,64*1024*1024);
     m.version=text(j,"version");m.url=text(j,"url");m.hash=text(j,"sha256");m.notesEn=text(get(j,"notes"),"en");m.notesPt=text(get(j,"notes"),"pt");
+    if(get(j,"notes").contains("es"))m.notesEs=text(get(j,"notes"),"es");
     auto note=[](const string& s){return !s.empty() && s.size()<=1200 && std::none_of(s.begin(),s.end(),[](unsigned char c){return c<32 || c==127;});};
     return m.build>0 && m.size>=4 && ascii(m.version,40) && m.version.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-+")==string::npos &&
-        updateUrl(m.url) && m.hash.size()==64 && m.hash.find_first_not_of("0123456789abcdef")==string::npos && note(m.notesEn) && note(m.notesPt);
+        updateUrl(m.url) && m.hash.size()==64 && m.hash.find_first_not_of("0123456789abcdef")==string::npos && note(m.notesEn) && note(m.notesPt) && (m.notesEs.empty() || note(m.notesEs));
 }
 AppUpdate::AppUpdate(string directory,string pub,Trace observer):dir(std::move(directory)),key(std::move(pub)),trace(std::move(observer)) {
     if(trace)trace("journal leitura: "+dir+"update-app-state.json");
