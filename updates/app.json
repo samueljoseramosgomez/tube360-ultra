@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 50500,
-  "version": "4.5.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5/tube360.xex",
-  "size": 12169216,
-  "sha256": "3fb764cf9a1bcbcaa9867ac9aac50b124b7770d8f3ebef0a26a5d799ebc41ce1",
+  "build": 50501,
+  "version": "4.5.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.1/tube360.xex",
+  "size": 12173312,
+  "sha256": "89fe286b00105cc840e84104a2734af689b862f039204b8b2d3c7f5196ba8dbf",
   "notes": {
-    "en": "Animated update menu with an illustration for each state, release notes, progress steps and big buttons. Update sounds follow your sound mode: stereo, wide, 3D headphones or 5.1.",
-    "pt": "Menu de atualização animado com ilustração para cada estado, novidades, etapas de progresso e botões grandes. Os sons da atualização seguem o seu modo de som: estéreo, amplo, fones 3D ou 5.1.",
-    "es": "Menú de actualización animado con una ilustración para cada estado, novedades, pasos de progreso y botones grandes. Los sonidos de la actualización siguen tu modo de sonido: estéreo, amplio, auriculares 3D o 5.1."
+    "en": "Choose your frame rate: 30, 45 or 60 FPS in Settings, Display. 30 frees the console for video and runs cooler.",
+    "pt": "Escolha os quadros por segundo: 30, 45 ou 60 FPS em Configurações, Tela. 30 libera o console para o vídeo e esquenta menos.",
+    "es": "Elige los fotogramas por segundo: 30, 45 o 60 FPS en Configuración, Pantalla. 30 libera la consola para el video y se calienta menos."
   }
 }

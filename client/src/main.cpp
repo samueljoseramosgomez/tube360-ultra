@@ -2370,7 +2370,7 @@ static void sponsorPreview(gfx::Gfx& g, int mode, float px, float py, float pw, 
 // núcleo), GPU exata (marcas de tempo da própria GPU), RAM e dica. Os números mudam 2x por segundo; o desenho é
 // barato (algumas linhas de texto e barras).
 struct MonitorStats {
-  float fps = 0, frameMs = 0, gpuPct = -1, gpuMs = 0, cpuVideo = 0, cpuUi = 0;
+  float fps = 0, target = 60, frameMs = 0, gpuPct = -1, gpuMs = 0, cpuVideo = 0, cpuUi = 0;
   long long ramUsed = 0, ramTotal = 0, thumbs = 0, text = 0;
   bool ramApp = false;  // PC: só a memória do próprio app
   int dropped = 0;
@@ -2393,7 +2393,7 @@ static void drawMonitor(gfx::Gfx& g, const MonitorStats& m, bool full, i18n::Lan
   gfx::rect(g, x + pad, cy + lh / 2 - 4, 8, 8, monitorColor(worst), 4);
   gfx::text(g, ui::F_SMALL, tr(K::MonitorTitle), x + pad + 16, cy, ui::TEXT);
   char b[96]; std::snprintf(b, sizeof b, "%.0f fps · %.0f ms", m.fps, m.frameMs);
-  gfx::text(g, ui::F_SMALL, b, x + w - pad, cy, m.fps < 45 ? monitorColor(90) : ui::TEXT, 2);
+  gfx::text(g, ui::F_SMALL, b, x + w - pad, cy, m.fps < m.target * 0.75f ? monitorColor(90) : ui::TEXT, 2);
   cy += lh + 10;
   auto rowHead = [&](const char* name, const std::string& value, Color c, const std::string& sub) {
     gfx::text(g, ui::F_SMALL, name, x + pad, cy, ui::TEXT);
@@ -2927,7 +2927,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 7 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,5,14,8},{2,12,10,15,6},{24,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,23},{22,16,17}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,5,14,8},{2,12,10,15,6},{24,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23},{22,16,17}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) if (i != 27 || settings.playerBar == barstyle::ANDROID) rows.push_back(i);
     return rows;
@@ -3237,6 +3237,16 @@ int run(int argc, char** argv) {
 #ifndef __XSDK__
     searchFrames.tick(screen==SEARCH);
 #endif
+    // Configurações → Fotogramas por segundo: espera até o prazo do próximo quadro (30 = um a cada dois retraços
+    // de 60 Hz; 45 alterna um e dois). Prazo fixo, não "dormir o que sobrou": o ritmo não deriva. Atrasou mais de
+    // um quadro (carga, vídeo)? Recomeça do agora, sem tentar recuperar com quadros seguidos.
+    if (settings.fps < 60) {
+      static uint64_t nextFrameNs = 0;
+      const uint64_t interval = 1000000000ULL / uint64_t(std::clamp(settings.fps, 30, 60)), at = SDL_GetTicksNS();
+      if (nextFrameNs > at && nextFrameNs - at <= interval) SDL_Delay(uint32_t((nextFrameNs - at + 500000) / 1000000));
+      const uint64_t after = SDL_GetTicksNS();
+      nextFrameNs = nextFrameNs + interval > after && nextFrameNs + interval - after <= interval ? nextFrameNs + interval : after + interval;
+    }
     uint64_t now = SDL_GetTicks();
     {
       static uint64_t lastFrameNs = SDL_GetTicksNS();
@@ -3253,8 +3263,8 @@ int run(int argc, char** argv) {
       // Tela a 60 Hz já dá 16,7 ms por quadro: lento = abaixo de ~40 fps por 2 s; volta acima de ~50 fps por 3 s.
       // Os primeiros 8 s (fontes, primeira Home) não contam.
       if (now - runStart < 8000) { slowSince = fastSince = 0; }
-      else if (frameAvg > 25) { fastSince = 0; if (!slowSince) slowSince = now; if (now - slowSince > 2000) slowFrames = true; }
-      else if (frameAvg < 20) { slowSince = 0; if (!fastSince) fastSince = now; if (now - fastSince > 3000) slowFrames = false; }
+      else if (frameAvg > 25 * 60.f / float(std::clamp(settings.fps, 30, 60))) { fastSince = 0; if (!slowSince) slowSince = now; if (now - slowSince > 2000) slowFrames = true; }
+      else if (frameAvg < 20 * 60.f / float(std::clamp(settings.fps, 30, 60))) { slowSince = 0; if (!fastSince) fastSince = now; if (now - fastSince > 3000) slowFrames = false; }
       bool videoRunning = screen == PLAYER && pl.state == player::PLAYING && !pl.paused;
       ui::fxAuto = slowFrames || videoRunning;
       if (now >= statAt) {
@@ -4065,6 +4075,11 @@ int run(int argc, char** argv) {
         diskcache::thumbs.clear(); diskcache::media.clear(); std::remove(homeCachePath().c_str());
         toast = tr(K::CacheCleared); toastUntil = now + 3000; LOG("cache: esvaziado pelo usuario");
       }
+      if (settingsRow==29 && (direction || in.hit(Input::A))) {  // fotogramas por segundo: 30, 45, 60
+        static const int rates[3] = {30, 45, 60};
+        int at = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : 2;
+        settings.fps = rates[(at + (direction < 0 ? 2 : 1)) % 3]; playerBarAt = now; saveSettings(); LOG("fps: %d", settings.fps);
+      }
       if (settingsRow==23 && (direction || in.hit(Input::A))) {
         settings.monitor=(settings.monitor+(direction<0 ? 2 : 1))%3; saveSettings(); LOG("monitor: %d",settings.monitor);
       }
@@ -4804,7 +4819,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -4828,6 +4843,7 @@ int run(int argc, char** argv) {
       auto valueOf=[&](int i) -> std::string {
         std::string value;
         if (i==28) { const K names[]={K::LayoutTabs,K::LayoutCategories,K::LayoutTiles}; return tr(names[std::clamp(settings.settingsLayout,0,2)]); }
+        if (i==29) return std::to_string(settings.fps) + " fps";
         if (i==0) value=accountFailed ? tr(K::AccountUnavailable) : !accountKnown && accountBusy ? tr(K::Loading) : account.signedIn() ? tr(K::SignedInAs)+account.name : account.state==Account::PENDING ? tr(K::Pending) : tr(K::SignInAction);
         else if (i==1) value=tr(ui::columns(settings.cols)==2 ? K::Two : ui::columns(settings.cols)==3 ? K::Three : K::Four);
         else if (i==2) value=tr(videoModeLabel(settings.videoMode));
@@ -5082,7 +5098,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? K::FpsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -5102,8 +5118,8 @@ int run(int argc, char** argv) {
 
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
-      static const bool hasPreview[29] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0};
-      if (listActive && settingsRow >= 0 && settingsRow < 29 && !hasPreview[settingsRow]) {
+      static const bool hasPreview[30] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0};
+      if (listActive && settingsRow >= 0 && settingsRow < 30 && !hasPreview[settingsRow]) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -5133,6 +5149,37 @@ int run(int argc, char** argv) {
           }
           gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 28, ui::alpha(ui::MUTED, e));
           gfx::text(g, ui::F_SMALL, valueOf(28), PX + PW - 16, py + ph - 28, ui::alpha(ui::TEXT, e), 2);
+        } else if (settingsRow == 29) {
+          // Fotogramas por segundo: as três opções, uma bola que anda no ritmo escolhido e a fita dos retraços de
+          // 60 Hz da TV com os que recebem quadro novo aceso (60: todos; 45: dois de cada três; 30: um sim, um não).
+          static const int rates[3] = {30, 45, 60};
+          const int sel = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : 2;
+          float mx = PX + 30, mw = PW - 60, k = since(playerBarAt, 0, 300);
+          static float pill = -1; if (pill < 0) pill = float(sel);
+          pill += (float(sel) - pill) * ui::ease(0.2f);
+          float cw = (mw - 20) / 3, cy = py + 24;
+          gfx::rect(g, mx + pill * (cw + 10), cy, cw, 40, ui::alpha(gc, e), 20);
+          for (int r = 0; r < 3; ++r) {
+            char s[16]; std::snprintf(s, sizeof s, "%d fps", rates[r]);
+            gfx::text(g, ui::F_SMALL, s, mx + r * (cw + 10) + cw / 2, cy + 9, ui::alpha(r == sel ? ui::INK : ui::MUTED, e), 1);
+          }
+          // bola: a posição avança em degraus do ritmo escolhido (na tela já é esse o ritmo real)
+          float lane = py + 96, period = 1.6f, tt = float(std::fmod(t, double(period * 2)));
+          float u = tt < period ? tt / period : 2 - tt / period; u = u * u * (3 - 2 * u);
+          gfx::rect(g, mx, lane - 2, mw, 4, ui::alpha(rgb(0x27272a), e), 2);
+          gfx::rect(g, mx + u * (mw - 28), lane - 14, 28, 28, ui::alpha(ui::A1, e), 14);
+          // fita de retraços: 24 marcas rolando
+          float ty = py + 140, step = mw / 24, scroll = ui::reduced() ? 0.f : float(std::fmod(t * 6.0, 1.0));
+          for (int i = 0; i < 25; ++i) {
+            long long n = (long long)(t * 6.0) + i;
+            bool lit = sel == 2 || (sel == 0 ? n % 2 == 0 : n % 3 != 2);
+            float x = mx + (i - scroll) * step;
+            if (x < mx - 1 || x > mx + mw - step * 0.6f) continue;
+            gfx::rect(g, x, ty + (1 - k) * 10, step * 0.6f, 22, ui::alpha(lit ? gc : rgb(0x27272a), e), 4);
+          }
+          char ms[48]; std::snprintf(ms, sizeof ms, "%.1f ms", 1000.f / float(rates[sel]));
+          gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 28, ui::alpha(ui::MUTED, e));
+          gfx::text(g, ui::F_SMALL, ms, PX + PW - 16, py + ph - 28, ui::alpha(ui::TEXT, e), 2);
         } else {
           groupIcon(setGroup, PX + PW / 2, py + 78, 56 * (1 + .06f * press), ui::alpha(gc, e), true);
           gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, tr(labels[settingsRow]), PW - 40), PX + PW / 2, py + 132, ui::alpha(ui::TEXT, e), 1);
@@ -5934,7 +5981,7 @@ int run(int argc, char** argv) {
                         mon.fps, mon.cpuVideo, mon.cpuUi, mon.gpuMs, mon.gpuPct, mon.ramUsed >> 20, mon.ramTotal >> 20, mon.dropped);
         uiBusyMs = frameSumMs = gpuSumMs = 0; frames = gpuFrames = 0;
       }
-      drawMonitor(g, mon, settings.monitor == 2, settings.lang);
+      mon.target = float(settings.fps); drawMonitor(g, mon, settings.monitor == 2, settings.lang);
     }
     if (introMode == 1) {  // tela cheia por cima da Home; some em 0,4 s no fim (ou ao pular)
       gfx::rect(g, -400, -400, ui::W + 800, ui::H + 800, ui::alpha(rgb(0x0a0a0d), std::clamp(introAlpha, 0.f, 1.f)), 0);

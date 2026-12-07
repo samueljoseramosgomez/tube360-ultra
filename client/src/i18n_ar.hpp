@@ -131,6 +131,8 @@ inline const char* arabic(Key key) {
     case Key::UpdateDownload: return "تحديث";
     case Key::UpdateDownloading: return "جارٍ التنزيل والتحقق…";
     case Key::UpdateNextStart: return "سيُثبّت التحديث عند فتح Tube360 مجددًا.";
+    case Key::SettingFps: return "معدل الإطارات";
+    case Key::FpsHelp: return "عدد الإطارات التي ترسمها الواجهة في الثانية. 60 هو الأكثر سلاسة؛ 45 حل وسط (على تلفاز 60 هرتز يبدّل الإطارات فتكون الحركة أقل انتظامًا)؛ 30 يترك الجهاز للفيديو ويقلل الحرارة.";
     case Key::UpdateLater: return "ليس الآن";
     case Key::UpdateNews: return "الجديد";
     case Key::UpdateSeeAll: return "عرض الكل";
