@@ -18,14 +18,14 @@ struct Settings {
   bool server = false, nest = false, sleepNotebook = false, captions = false;
   bool hideShorts = false, errorReports = true;
   int monitor = 0;  // monitor de rendimento: 0 desligado, 1 compacto, 2 completo
-  int animations = 1;  // 0 completas (sempre), 1 automáticas, 2 reduzidas, 3 desligadas (ui::fxSetting)
-  int uiSounds = 1;  // 0 desligado, 1 clássico, 2 bolha (uisound::Theme)
+  int animations = 0;  // 0 completas (sempre), 1 automáticas, 2 reduzidas, 3 desligadas (ui::fxSetting)
+  int uiSounds = 2;  // 0 desligado, 1 clássico, 2 bolha (uisound::Theme)
   bool rgbSelector = true;  // seletor de cartões/categorias: RGB animado ou branco clássico
-  int playerBar = 0;  // estilo da barra do player: 0 clássico, 1 android, 2 vidro, 3 mínimo, 4 x360, 5 neon
-  int androidColor = 0;  // cor do estilo Android: 0 rosado, 1 vermelho, 2 azul, 3 roxo, 4 rgb
-  int ultraStyle = 0;  // selo ULTRA ao lado do nome: 0 arco-íris, 1 vermelho, 2 máquina, 3 dourado, 4 Xbox, 5 ola, 6 glitch
-  int intro = 1;  // intro de abertura: 0 desligada, 1..8 vídeo (intro::), 9 aleatória
-  int surround = 0;  // modo de som: 0 estéreo, 1 estéreo amplo, 2 fones 3D, 3 5.1 (audio::Mode)
+  int playerBar = 1;  // estilo da barra do player: 0 clássico, 1 android, 2 vidro, 3 mínimo, 4 x360, 5 neon
+  int androidColor = 1;  // cor do estilo Android: 0 rosado, 1 vermelho, 2 azul, 3 roxo, 4 rgb
+  int ultraStyle = 3;  // selo ULTRA ao lado do nome: 0 arco-íris, 1 vermelho, 2 máquina, 3 dourado, 4 Xbox, 5 ola, 6 glitch
+  int intro = 4;  // intro de abertura: 0 desligada, 1..8 vídeo (intro::), 9 aleatória
+  int surround = 1;  // modo de som: 0 estéreo, 1 estéreo amplo, 2 fones 3D, 3 5.1 (audio::Mode)
   std::string captionLang;
 
   void load(const std::string& dir) {

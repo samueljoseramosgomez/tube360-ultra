@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 50404,
-  "version": "4.4.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.4/tube360.xex",
+  "build": 50405,
+  "version": "4.4.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.4.1/tube360.xex",
   "size": 12087296,
-  "sha256": "d0317fa48e20c16017bebf4135c7530d0d65c9003b2b234b07108cfbf7667435",
+  "sha256": "23ca6f2ec01453ca6092bb5a0ef3e04af6f9eda8208334b930beedfffe8da027",
   "notes": {
-    "en": "Tube360 Ultra 4.4: animated startup intros with 3D sound, and updates straight from the console.",
-    "pt": "Tube360 Ultra 4.4: intros animadas na abertura com som 3D e atualizações direto do console.",
-    "es": "Tube360 Ultra 4.4: intros animadas al iniciar con sonido 3D y actualizaciones desde la propia consola."
+    "en": "Tube360 Ultra 4.4.1: new defaults for fresh installs (Color sweep intro, Gold Ultra, Wide stereo, Full animations, red Android bar, Bubble sounds). Your current settings are kept.",
+    "pt": "Tube360 Ultra 4.4.1: novos padrões para instalações novas (intro Varredura de cores, Ultra dourado, estéreo amplo, animações completas, barra Android vermelha, sons Bolha). Suas configurações atuais são mantidas.",
+    "es": "Tube360 Ultra 4.4.1: nuevos predeterminados para instalaciones nuevas (intro Barrido de colores, Ultra dorado, estéreo amplio, animaciones completas, barra Android roja, sonidos Burbuja). Tus ajustes actuales se mantienen."
   }
 }
