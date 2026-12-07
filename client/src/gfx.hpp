@@ -45,6 +45,8 @@ inline void (*failureScreen)(const char*)=nullptr;
 [[noreturn]] inline void fail(const char* reason) { if(failureScreen)failureScreen(reason);std::exit(1); }
 }
 #define VK(x) do { VkResult r_ = (x); if (r_ != VK_SUCCESS) { LOG("Vulkan falhou (%d): %s", (int)r_, #x); char detail_[256];std::snprintf(detail_,sizeof(detail_),"%d: %s",(int)r_,#x);boot_event("error","gpu.vulkan","%s",detail_);gfx::fail(detail_); } } while (0)
+// Mesma falha de VK(), para um resultado que a chamada já guardou (makeSwapchain no Xbox).
+#define VK_FAIL(r_,text_) do { LOG("Vulkan falhou (%d): %s", (int)(r_), text_); char detail_[256];std::snprintf(detail_,sizeof(detail_),"%d: %s",(int)(r_),text_);boot_event("error","gpu.vulkan","%s",detail_);gfx::fail(detail_); } while (0)
 
 namespace gfx {
 
@@ -94,6 +96,7 @@ struct Gfx {
   uint64_t fontRevision = 0;
   Video* video = nullptr;
   float videoFilter[2] = {};
+  float pixelAspect = 1; // largura/altura física de um pixel do framebuffer; != 1 em 5:4 e em 16:9 anamórfico (outputAspect)
   SDL_Window* win = nullptr;
   float clip[4] = {-1e9f, -1e9f, 1e9f, 1e9f};
   int videoMetrics = 0;
@@ -765,7 +768,7 @@ inline float textGrad(Gfx& g, int font, const std::string& s, float x, float y, 
 
 inline void videoQuad(Gfx& g, float x, float y, float w, float h, float alpha = 1, bool fill = false) {
   if (!g.video || !g.video->ready) return;
-  auto r = display::videoRect(w,h,g.video->w,g.video->h,fill);
+  auto r = display::videoRect(w,h,g.video->w,g.video->h,fill,g.pixelAspect);
   x += r.x; y += r.y; w = r.w; h = r.h;
   bool hd = g.video->bt709, full = g.video->fullRange;
   float c = full ? 1.f : 255.f / 224.f;
@@ -773,8 +776,11 @@ inline void videoQuad(Gfx& g, float x, float y, float w, float h, float alpha = 
                 full ? 1.f : 255.f / 219.f, full ? 0.f : 16.f / 255.f};
   // Os dois coeficientes do verde usam a cor constante dos vértices. A matriz já chega pronta ao Xenos.
   // Quatro amostras bilineares só na luma ao reduzir; a crominância 4:2:0 já tem resolução menor que a saída.
-  g.videoFilter[0] = g.video->w > w * g.scaleX + 1 ? .375f / g.video->w : 0;
-  g.videoFilter[1] = g.video->h > h * g.scale + 1 ? .375f / g.video->h : 0;
+  // O afastamento acompanha a razão fonte/saída de cada eixo (display::downscaleTap): 1080p em 720p serrilhava.
+  // No modo preencher só a parte visível da fonte (u0..u1, v0..v1) entra na razão.
+  float ratioX = g.video->w * (r.u1 - r.u0) / std::max(1.f, w * g.scaleX), ratioY = g.video->h * (r.v1 - r.v0) / std::max(1.f, h * g.scale);
+  g.videoFilter[0] = g.video->w > w * g.scaleX + 1 ? display::downscaleTap(ratioX) / g.video->w : 0;
+  g.videoFilter[1] = g.video->h > h * g.scale + 1 ? display::downscaleTap(ratioY) / g.video->h : 0;
   quad(g, VIDEO, g.video->set, p, x, y, w, h, {(hd ? .187324f : .344136f) * c, (hd ? .468124f : .714136f) * c, 0, alpha},r.u0,r.v0,r.u1,r.v1);
 }
 
@@ -801,6 +807,21 @@ inline void playerIsland(Gfx& g, float x, float w) {
   rect(g, x, y, w, h, {0,0,0,160.f/255}, h / 2);
 }
 
+// Onde Cb e Cr começam no staging. O V4X só copia buffer para imagem em offsets múltiplos de 4 e o YUV chega colado: numa fonte 854x468
+// o Cr cairia no byte 499590 e o vkEndCommandBuffer falharia no primeiro quadro (caminho safe).
+struct VideoPlanes { size_t cb, cr, bytes; };
+inline VideoPlanes videoPlanes(int w, int h) {
+  size_t y = (size_t)w * h, c = (size_t)((w + 1) / 2) * ((h + 1) / 2);
+  size_t cb = (y + 3) & ~size_t(3), cr = (cb + c + 3) & ~size_t(3);
+  return {cb, cr, cr + c};
+}
+// Y, Cb e Cr colados (como o decodificador entrega) para os offsets alinhados do staging; false se `size` não é um quadro w x h inteiro.
+inline bool videoCopyPlanes(uint8_t* to, const uint8_t* from, size_t size, int w, int h) {
+  VideoPlanes planes = videoPlanes(w, h); size_t ySize = (size_t)w * h, cSize = planes.bytes - planes.cr;
+  if (size != ySize + 2 * cSize) return false;
+  std::memcpy(to, from, ySize); std::memcpy(to + planes.cb, from + ySize, cSize); std::memcpy(to + planes.cr, from + ySize + cSize, cSize);
+  return true;
+}
 inline void videoCreate(Gfx& g, Video& v, int w, int h) {
   v.w = w; v.h = h;
   v.y = makeImage(g, w, h, VK_FORMAT_R8_UNORM, false);
@@ -808,7 +829,7 @@ inline void videoCreate(Gfx& g, Video& v, int w, int h) {
   v.cr = makeImage(g, (w + 1) / 2, (h + 1) / 2, VK_FORMAT_R8_UNORM, false);
   v.set = allocSet(g, g.vidLayout);
   bindImage(g, v.set, 0, v.y.view); bindImage(g, v.set, 1, v.cb.view); bindImage(g, v.set, 2, v.cr.view);
-  size_t bytes = (size_t)w * h + 2 * (size_t)((w + 1) / 2) * ((h + 1) / 2);
+  size_t bytes = videoPlanes(w, h).bytes;
   for (auto& s : v.staging) { s = makeBuf(g, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); std::memset(s.map, 0, bytes); }
   v.ready = false;
 }
@@ -829,7 +850,7 @@ inline uint8_t* videoStaging(Gfx& g, Video& v) { return (uint8_t*)v.staging[g.fi
 inline void videoCommit(Gfx& g, Video& v) { v.pending[g.fi] = true; v.ready = true; }
 inline void videoUpload(Gfx& g, Video& v, const void* bytes, size_t size, double pts) {
   uint64_t began = SDL_GetTicksNS();
-  std::memcpy(videoStaging(g,v), bytes, size);
+  if (!videoCopyPlanes(videoStaging(g,v), static_cast<const uint8_t*>(bytes), size, v.w, v.h)) std::memcpy(videoStaging(g,v), bytes, size);
   v.copiedNs = SDL_GetTicksNS() - began; v.pts = pts;
   ++g.uploadCount; g.uploadBytes += size; g.uploadNs += v.copiedNs; g.uploadMaxNs = std::max(g.uploadMaxNs,v.copiedNs);
   uint64_t now = SDL_GetTicks();
@@ -852,7 +873,23 @@ inline void makeSwapchain(Gfx& g, int w, int h) {
   si.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR; si.imageExtent = g.extent; si.imageArrayLayers = 1;
   si.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (g.readback ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0);
   si.preTransform = caps.currentTransform; si.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR; si.presentMode = VK_PRESENT_MODE_FIFO_KHR; si.clipped = VK_TRUE;
+#ifdef __XSDK__
+  // O kernel pode mudar o viewport entre a escolha da saída e a abertura do display: o V4X então fecha o display,
+  // reescolhe a saída e devolve OUT_OF_DATE; superfície e extensão são refeitas uma vez em vez de falhar a partida.
+  VkResult created = vkCreateSwapchainKHR(g.dev, &si, nullptr, &g.swap);
+  if (created == VK_ERROR_OUT_OF_DATE_KHR) {
+    boot_event("begin","gpu.swapchain-retry","display opened at another extent than the chosen %ux%u",g.extent.width,g.extent.height);
+    vkDestroySurfaceKHR(g.inst, g.surface, nullptr); g.surface = displaySurface(g);
+    VK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g.phys, g.surface, &caps));
+    g.extent = caps.currentExtent; g.scaleX = g.scale = g.extent.height / 720.f;
+    si.surface = g.surface; si.imageExtent = g.extent;
+    boot_event("end","gpu.swapchain-retry","extent=%ux%u",g.extent.width,g.extent.height);
+    created = vkCreateSwapchainKHR(g.dev, &si, nullptr, &g.swap);
+  }
+  if (created != VK_SUCCESS) VK_FAIL(created, "vkCreateSwapchainKHR(g.dev, &si, nullptr, &g.swap)");
+#else
   VK(vkCreateSwapchainKHR(g.dev, &si, nullptr, &g.swap));
+#endif
   vkGetSwapchainImagesKHR(g.dev, g.swap, &n, nullptr); g.images.resize(n); vkGetSwapchainImagesKHR(g.dev, g.swap, &n, g.images.data());
   VkAttachmentDescription at{}; at.format = g.format; at.samples = VK_SAMPLE_COUNT_1_BIT; at.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; at.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
   at.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; at.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; at.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED; at.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
@@ -872,6 +909,12 @@ inline void makeSwapchain(Gfx& g, int w, int h) {
   }
 }
 
+inline float outputAspect();
+inline void updatePixelAspect(Gfx& g) {
+  float aspect = outputAspect();
+  g.pixelAspect = aspect > 0 && g.extent.height ? aspect * g.extent.height / g.extent.width : 1.f;
+  if (std::fabs(g.pixelAspect - 1.f) > .01f) LOG("saida: pixel %.3f:1 (aspecto fisico %.3f, framebuffer %ux%u)",g.pixelAspect,aspect,g.extent.width,g.extent.height);
+}
 inline bool init(Gfx& g, int W, int H, const char* title) {
   tube360_video_policy_init();
   g.simFrameDelay=tube360_board_sim_frame_delay();
@@ -935,6 +978,7 @@ inline bool init(Gfx& g, int W, int H, const char* title) {
     LOG("sonda GPU: %s, periodo %.3f ns; comparar com sonda desligada",g.videoQueries ? "ativa" : "indisponivel",g.timestampNs);
   }
   makeSwapchain(g, W, H);
+  updatePixelAspect(g);
   boot_event("end","gpu.swapchain","extent=%ux%u buffers=%u",g.extent.width,g.extent.height,unsigned(g.images.size()));
   boot_event("begin","gpu.resources","descriptors, command buffers and pipelines");
   LOG("tela %ux%u", g.extent.width, g.extent.height);
@@ -1020,6 +1064,7 @@ inline bool output(Gfx& g, int height) {
     width,
 #endif
     height);
+  updatePixelAspect(g);
   for (int p=0;p<PIPE_COUNT;++p) g.pipes[p]=makePipeline(g,(Pipe)p);
   for (auto& sample : g.samples) sample.pending=false;
   g.bootFrame=true;
@@ -1098,13 +1143,14 @@ inline void end(Gfx& g, const char* shotPath = nullptr) {
                 VK_PIPELINE_STAGE_HOST_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
       v.surface->submitted = true;
     } else {
+    VideoPlanes planes = videoPlanes(v.w, v.h);
     VkDeviceSize off = 0;
     for (Tex* t : {&v.y, &v.cb, &v.cr}) {
+      off = t == &v.y ? 0 : t == &v.cb ? planes.cb : planes.cr;
       barrier(c, t->img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
       VkBufferImageCopy r{}; r.bufferOffset = off; r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; r.imageExtent = {(uint32_t)t->w, (uint32_t)t->h, 1};
       vkCmdCopyBufferToImage(c, v.staging[g.fi].b, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
       barrier(c, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
-      off += (VkDeviceSize)t->w * t->h;
     }
     }
   }

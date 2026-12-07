@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 50503,
-  "version": "4.5.3",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.3/tube360.xex",
-  "size": 12251136,
-  "sha256": "79e4ab6d3e28f7e61b93d3725afa61b6fac17eec767c0f12eac1e2df8899ad06",
+  "build": 50504,
+  "version": "4.5.4",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.4/tube360.xex",
+  "size": 12255232,
+  "sha256": "c73d2691260375bf720dc607c4f55b013f580ac1771fe0508585ab00fe61b508",
   "notes": {
-    "en": "When you update from an older version you now see the changes of every version in between. SponsorBlock skips automatically by default.",
-    "pt": "Ao atualizar de uma versão antiga agora você vê as novidades de todas as versões intermediárias. O SponsorBlock pula sozinho por padrão.",
-    "es": "Al actualizar desde una versión antigua ahora ves los cambios de todas las versiones intermedias. SponsorBlock salta automáticamente por defecto."
+    "en": "Stability fixes: no more crashes on SD TVs, widescreen SD, 5:4 and VGA monitors, or with some video sizes; music queue keeps going; channel tabs load again.",
+    "pt": "Correções de estabilidade: sem travamentos em TVs SD, SD widescreen, monitores 5:4 e VGA ou com alguns tamanhos de vídeo; a fila de música continua; as abas de canal voltam a carregar.",
+    "es": "Arreglos de estabilidad: sin cierres en TV SD, SD panorámica, monitores 5:4 y VGA ni con algunos tamaños de vídeo; la cola de música sigue; las pestañas de canal vuelven a cargar."
   }
 }

@@ -34,6 +34,7 @@ public:
 struct Player : player::Player {
   bool audioOnly = false, playingAudio = false, serverAudio = false;
   uint64_t drainAt = 0;
+  double stuckQueued = -1; uint64_t stuckAt = 0;   // resto da fila de áudio que não anda depois do fim do arquivo
   std::atomic<bool> audioDone{false};
   std::atomic<int> audioFailure{0};
   std::atomic<double> audioTail{0};
@@ -54,7 +55,7 @@ struct Player : player::Player {
     speakerRequested = speaker; nest = false; nestFailed = false; renew = retryConverted = mediaReady = false;
     castMediaReady = false; decEnded = false;
     validUntil = 0; cachedQuality = 0;
-    actualHeight = 0; error.clear(); audioDone = false; audioFailure = 0; audioTail = 0; hasAudio = false; drainAt = 0;
+    actualHeight = 0; error.clear(); audioDone = false; audioFailure = 0; audioTail = 0; hasAudio = false; drainAt = 0; stuckQueued = -1; stuckAt = 0;
     firstPts = -1; wallStart = pausedAt = pausedTotal = 0; refill = reservePaused = false; deviceDrained();
     openedMs = SDL_GetTicks(); droppedFrames = shownFrames = 0;
     output = speaker || !directSpeaker.sample().quiet ? CAST : LOCAL;
@@ -298,6 +299,11 @@ struct Player : player::Player {
         SDL_SetAudioStreamFrequencyRatio(audio,float(speakerRequested && !on ? 1+std::clamp((screenSec-tv)*1.2,-.35,.08) : 1));
       }
       lastPos = startAt+std::min(audioTail.load(),screenSec);
+    }
+    // O SDL do console pode guardar um resto do reamostrador que nunca sai da fila: parada por 1,5 s depois do fim do arquivo, conta como drenada
+    if (audioDone && firstPts >= 0 && queued > 0) {
+      if (std::fabs(queued-stuckQueued) > 1e-4) { stuckQueued = queued; stuckAt = now; }
+      else if (now-stuckAt >= 1500) { if (!drainAt) LOG("musica: fila de audio parada em %.1f ms depois do fim, conta como drenada",queued*1000); queued = 0; }
     }
     if (audioDone && queued <= 0 && firstPts >= 0 && (!speakerRequested || screenSec >= audioTail.load()-.02)) {
       if (!drainAt) drainAt = SDL_GetTicks();

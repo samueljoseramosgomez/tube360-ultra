@@ -63,6 +63,14 @@
 
 ### Fixed
 
+- Stability fixes from upstream 0.4.1 (version 4.5.4, build 50504):
+  - SD TV (480p/576p): Automatic quality no longer opens 720p/1080p sources the console cannot show; the source is capped at 480p (manual qualities unchanged). Live streams fall back to the normal quality if the capped one fails.
+  - Video output: SD widescreen uses an 864-wide framebuffer (multiple of 32) instead of 848/852, which crashed; 5:4 monitors stay at 640×480; a kernel viewport that is not a multiple of 32 uses the app's own SD scaler; VGA 1360×768 gets the right aspect. Video keeps its shape on non-square pixels.
+  - Startup: if the kernel moves the viewport between choosing the output and opening it, the swapchain is rebuilt once instead of failing after the Vulkan logo.
+  - Video sizes such as 854×468 no longer fail on the first frame (safe path): the Cb/Cr planes start at 4-byte aligned offsets in the staging buffer. Downscaling 1080p to 720p uses a wider luma tap and aliases less.
+  - Exit: the Library writer thread finishes before `SDL_Quit`, so its mutex/condition are never destroyed while it waits.
+  - Music: the queue moves on when the audio queue stalls after the end of a song (1.5 s), and a failed track skips to the next after 2 s (up to 3 in a row).
+  - Channel tabs: an HTTP 400 to the TV token is retried without it, and public requests stop sending it for the session.
 - Settings: A on "App updates" did not open the update menu, and A on SponsorBlock did not open its settings (also Account, Find speakers and Storage rows): the row highlight read A with `hit()`, which consumed the press before the row could see it.
 - Settings: RB switched to the previous group instead of the next one (RB was read twice; the second read was always empty).
 - The update notice on Home now closes by itself after 15 seconds, with a countdown bar; LB opens the menu only while it is visible.

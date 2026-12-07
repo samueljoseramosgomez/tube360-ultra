@@ -87,6 +87,7 @@ struct Player {
   bool loop = false;
   audio::Tempo tempo;
   int quality = 720;
+  std::atomic<int> outputHeight{0};  // altura do framebuffer, gravada pela thread principal antes de start(); 0 = desconhecida
   int videoMode = playback::AUTO, cachedVideoMode = -1;
   std::string audioSelection = "original", cachedAudio;
   std::vector<yt::AudioTrack> audioTracks;

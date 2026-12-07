@@ -2979,6 +2979,7 @@ int run(int argc, char** argv) {
   uint64_t commentsPrefetchAt = 0;
   QualityView qualityView; SpeedView speedView;  // painéis Calidad e Velocidad animados  // destaque + outras sugestões do "a seguir"
   std::string likeState; Video upNext; bool ratePanel = false; int rateSel = 0; uint64_t nextAt = 0; bool endedSent = false; uint64_t nextDeadline = 0; bool nextPending = false;
+  uint64_t musicFailAt = 0; int musicFailStreak = 0;
   bool livePaused = false;
   int& quality = settings.quality;
   quality=720;
@@ -3125,6 +3126,7 @@ int run(int argc, char** argv) {
     DownloadEntry offline; bool fromDisk = downloads.complete(v.id, offline);
     pl.localVideo = fromDisk ? downloads.videoPath(v.id) : ""; pl.localAudio = fromDisk && !offline.muxed ? downloads.audioPath(v.id) : "";
     pl.localHeight = offline.height; pl.localFps = offline.fps; pl.localItag = offline.itag; pl.localDuration = offline.duration;
+    pl.outputHeight = (int)g.extent.height;  // saída SD: o Automático para em 480p (player_h264.hpp)
     pl.start(srv, v.id, t, v.title, v.dur > 0 ? v.dur : fromDisk ? offline.duration : v.dur, quality, !fromDisk && nestOut && nestAvailable && !nestSkip,
              fromDisk || !fromRemote || !net::serverEnabled || phonePlaybackSerial != 0,false,settings.videoMode,track,v.members != yt::Membership::None);
     if (screen != PLAYER) { backTo = screen; nav.musicNow = nav.musicSession; }
@@ -4484,6 +4486,20 @@ int run(int argc, char** argv) {
       if (nav.queueIndex+1 < nav.queue.size() && !(sleep.active && sleep.end)) {
         ++nav.queueIndex; startVideo(nav.queue[nav.queueIndex].video(),0,false);
       } else { endTimerPending = sleep.active && sleep.end; stopVideo(); }
+    }
+    // Faixa da fila do Music que falhou (rede cortou, áudio menor que a duração): segue para a próxima em 2 s; 3 seguidas param
+    if (screen == PLAYER && nav.localQueue && pl.state == player::FAILED) {
+      if (!musicFailAt) musicFailAt = now;
+      else if (now - musicFailAt >= 2000 && musicFailStreak < 3) {
+        musicFailAt = 0;
+        if (nav.queueIndex+1 < nav.queue.size() && !(sleep.active && sleep.end)) {
+          ++musicFailStreak; LOG("musica: faixa falhou, segue para a proxima (%d seguidas)", musicFailStreak);
+          ++nav.queueIndex; startVideo(nav.queue[nav.queueIndex].video(),0,false);
+        } else musicFailStreak = 3;
+      }
+    } else {
+      musicFailAt = 0;
+      if (pl.state == player::PLAYING && pl.position() > 5) musicFailStreak = 0;
     }
     if (screen == PLAYER && pl.state == player::ENDED && !nextDeadline) nextDeadline = now + 8000;
     if (screen == PLAYER && pl.state == player::ENDED && !shutdownAt && (playerFromRemote || !nextPending || now >= nextDeadline)) {
@@ -6123,6 +6139,7 @@ int run(int argc, char** argv) {
   if (restartAfterExit) gfx::closeForEmergency();  // devolve a GPU ao XAM antes do relançamento
   boot_event("end","app.exit","normal shutdown frames=%llu run_ms=%llu simulated_frame_delay_ms=%u",(unsigned long long)frame,(unsigned long long)(SDL_GetTicks()-runStart),g.simFrameDelay);
   boot_close();
+  localUI.shutdown();  // o gravador da Biblioteca termina antes de SDL_Quit e da destruição de mutex/condição
   SDL_Quit();
   return 0;
 }

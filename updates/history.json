@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 50504,
+   "version": "4.5.4",
+   "notes": {
+    "en": "Stability fixes: no more crashes on SD TVs, widescreen SD, 5:4 and VGA monitors, or with some video sizes; music queue keeps going; channel tabs load again.",
+    "pt": "Correções de estabilidade: sem travamentos em TVs SD, SD widescreen, monitores 5:4 e VGA ou com alguns tamanhos de vídeo; a fila de música continua; as abas de canal voltam a carregar.",
+    "es": "Arreglos de estabilidad: sin cierres en TV SD, SD panorámica, monitores 5:4 y VGA ni con algunos tamaños de vídeo; la cola de música sigue; las pestañas de canal vuelven a cargar."
+   }
+  },
+  {
    "build": 50503,
    "version": "4.5.3",
    "notes": {

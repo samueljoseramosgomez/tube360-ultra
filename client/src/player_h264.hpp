@@ -74,6 +74,19 @@ inline void Player::decodeOriginal() {
     file.aheadEnabled=true;
     return result;
   };
+  // Saída SD: o Automático para em 480p (Revive360 0.4.1, #79). A escada vem com o teto normal e é cortada na
+  // primeira fonte cujo lado menor cabe; vídeo sem nenhuma fonte até o teto toca a escada inteira.
+  const int sourceLimit = playback::sourceCeiling(quality, videoMode, outputHeight);
+  auto capSource = [&]() {
+    if (sourceLimit >= quality || media.status != "OK" || media.muxed || media.videoLadder.empty()) return;
+    auto& ladder = media.videoLadder;
+    auto first = std::find_if(ladder.begin(), ladder.end(), [&](const yt::Format& f) { return playback::withinCeiling(f.width, f.height, sourceLimit); });
+    if (first == ladder.end()) { LOG("qualidade: saida %dp sem fonte ate %dp neste video; teto %dp", outputHeight.load(), sourceLimit, quality); return; }
+    ladder.erase(ladder.begin(), first);
+    media.video = ladder.front();
+    media.lowerVideo.assign(ladder.begin() + 1, ladder.end());
+    media.fallbackVideo = media.lowerVideo.empty() ? yt::Format{} : media.lowerVideo.front();
+  };
   if (direct) {
     if (!youtube) {
       transport = yt::https(&stop);
@@ -88,7 +101,7 @@ inline void Player::decodeOriginal() {
       validUntil = UINT64_MAX; cachedQuality = quality; cachedVideoMode = videoMode; cachedAudio = audioSelection;
       LOG("console: %s tocando do disco (%dp itag %d)", id.c_str(), localHeight, localItag);
     } else
-    if (media.id != id || quality != cachedQuality || videoMode != cachedVideoMode || cachedAudio != audioSelection || SDL_GetTicks() >= validUntil ||
+    if (media.id != id || sourceLimit != cachedQuality || videoMode != cachedVideoMode || cachedAudio != audioSelection || SDL_GetTicks() >= validUntil ||
         media.video.url.rfind("file://", 0) == 0) {  // saindo do arquivo baixado: pede as URLs de novo
       youtube->setLanguage(requestLanguage);
       uint64_t memoUntil = 0;
@@ -99,7 +112,8 @@ inline void Player::decodeOriginal() {
       media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse());
       validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
       }
-      cachedQuality = quality;
+      capSource();
+      cachedQuality = sourceLimit;
       cachedVideoMode=videoMode; cachedAudio=audioSelection;
     }
     if (stop) return;
@@ -111,9 +125,11 @@ inline void Player::decodeOriginal() {
       youtube = std::make_unique<yt::Client>(*transport, cacheBase);
       youtube->setLanguage(requestLanguage);
       media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse());
+      capSource();
       validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
     }
     if (stop) return;
+    if (sourceLimit < quality) LOG("qualidade: saida SD %dp, teto automatico da fonte %dp (sem subir acima)", outputHeight.load(), sourceLimit);
     qualityAvailable=media.qualityModes;qualityModesReady=true;
     if (media.status != "OK") {
       LOG("console: player %s, classe %s, cliente %s, %u pedidos: %s", media.status.c_str(), yt::failureName(media.failure),
@@ -137,8 +153,12 @@ inline void Player::decodeOriginal() {
     if (live) {
       liveTransport = yt::https(&endLiveReader);
       playlistTransport = yt::https(&endLiveReader);
-      broadcast = std::make_unique<yt::LiveFile>(*playlistTransport, *liveTransport, endLiveReader);
-      bool opened=broadcast->open(media.hls,playback::manual(videoMode)?playback::fixedHeight(videoMode):quality,videoMode==playback::FAST,media.selectedAudio.empty() ? audioSelection : media.selectedAudio,playback::manual(videoMode));
+      auto openBroadcast=[&](int ceiling) {
+        broadcast = std::make_unique<yt::LiveFile>(*playlistTransport, *liveTransport, endLiveReader);
+        return broadcast->open(media.hls,playback::manual(videoMode)?playback::fixedHeight(videoMode):ceiling,videoMode==playback::FAST,media.selectedAudio.empty() ? audioSelection : media.selectedAudio,playback::manual(videoMode));
+      };
+      bool opened=openBroadcast(sourceLimit);
+      if (!opened && sourceLimit<quality && !stop && broadcast->status!=403) opened=openBroadcast(quality);  // ao vivo sem variante até o teto da saída SD
       qualityAvailable=broadcast->qualityModes;qualityModesReady=true;
       if (!opened) {r = AVERROR_INVALIDDATA;if(playback::manual(videoMode) && broadcast->status!=403){error="manual_quality_unavailable";state=FAILED;return;}}
       else {

@@ -309,6 +309,7 @@ class Client {
   enum class MusicSource { Auto, Web, TV, Public };
   string token, language = "en";
   bool tokenRejected = false, musicTokenRejected = false;
+  bool bearerRefused = false; // o WEB devolveu 400 ao Bearer: o resto da sessão vai sem token (conteúdo público)
   std::function<void(const string&)> logger = [](const string& line) { std::fprintf(stderr,"%s\n",line.c_str()); };
   long lastHttp = 0;
 public:
@@ -357,7 +358,7 @@ private:
   }
   void bindRules() {
     auto next=updates::rules();
-    if(next->version!=policy->version){policy=next;web={};music={};accountMusic={};tvMusic={};lists.clear();tokenRejected=musicTokenRejected=false;}
+    if(next->version!=policy->version){policy=next;web={};music={};accountMusic={};tvMusic={};lists.clear();tokenRejected=musicTokenRejected=bearerRefused=false;}
   }
   string bootstrap(bool isMusic) {
     auto& c = isMusic ? music : web;
@@ -465,12 +466,15 @@ private:
     if (!c.visitor.empty() && c.visitor.find_first_of("\r\n") == string::npos) r.headers.push_back(policy->s("visitorHeader")+": " + c.visitor);
     // Busca WEB é pública, inclusive sem filtros e nas continuações. O grant TV
     // permanece nas rotas de conta existentes; nunca condiciona uma busca pública.
-    bool authorized=!isMusic && route!="search" && !token.empty() && !tokenRejected;
+    bool authorized=!isMusic && route!="search" && !token.empty() && !tokenRejected && !bearerRefused;
     if (authorized) r.headers.push_back("Authorization: Bearer "+token);
     auto res = net.send(r);
     auto result=error(res,out,string(isMusic ? "WEB_REMIX/" : "WEB/")+route);
-    if (authorized && (res.status==401 || res.status==403)) {
-      tokenRejected=true; authError=route+" HTTP "+std::to_string(res.status);
+    if (authorized && (res.status==401 || res.status==403 || res.status==400)) {
+      // 400 também: o WEB recusa o Bearer da TV com HTTP 400 em browse. O conteúdo é público:
+      // refaz sem o token e deixa de mandá-lo nesta sessão, sem marcar a conta como rejeitada.
+      if (res.status==400) bearerRefused=true; else tokenRejected=true;
+      authError=route+" HTTP "+std::to_string(res.status);
       r.headers.pop_back(); res=net.send(r);
       result=error(res,out,"WEB/"+route);
     }
@@ -509,7 +513,7 @@ public:
   // Chamar no worker de navegação ao receber/renovar/remover o token da F11.
   bool setToken(const string& access) {
     if (access.size() > 8192 || !std::all_of(access.begin(),access.end(),[](unsigned char c) { return c > 32 && c < 127; })) return false;
-    if (token != access) { token = access; tokenRejected = musicTokenRejected = false; authError.clear(); musicSource.clear(); lists.clear(); web = {}; music = {}; accountMusic = {}; tvMusic = {}; }
+    if (token != access) { token = access; tokenRejected = musicTokenRejected = bearerRefused = false; authError.clear(); musicSource.clear(); lists.clear(); web = {}; music = {}; accountMusic = {}; tvMusic = {}; }
     return true;
   }
   Page browse(const std::map<string,string>& q) {
