@@ -85,7 +85,7 @@ inline bool Transport::backoff(unsigned ms) {
 }
 std::unique_ptr<Transport> https(const std::atomic_bool* cancel = nullptr);
 
-struct Card { string id, title; Membership members = Membership::None; bool shortForm = false; };
+struct Card { string id, title; Membership members = Membership::None; bool shortForm = false; string channel, views, date; int duration = -1; };  // duration: -1 desconhecida
 struct Track { string url, language, name; };
 struct Cue { int startMs, durationMs; string text; };
 struct Format { string url; int itag = 0, height = 0; double fps = 0; int bitrate = 0, width = 0; };
@@ -115,6 +115,7 @@ struct Video {
     std::vector<AudioTrack> audioTracks;
     string selectedAudio;
     bool muxed = false;
+    bool nsigSolved = false;  // havia `n` nos links de conta e o serviço o resolveu
     std::vector<Track> captions;
 };
 struct Page { std::vector<Card> cards; string error; Failure failure = Failure::NONE; };
@@ -140,6 +141,8 @@ public:
     Page next(const string& id);
     Video player(const string& id, int height = 720, MediaOffers* offers = nullptr, int mode = 0, const string& audio = "original", const string& accountPlayer = {});
     bool captions(const Track&, std::vector<Cue>&, string& error);
+    // signatureTimestamp do player TV (para o /player da conta), 0 se o serviço `n` não carregou.
+    int nsigTimestamp();
 };
 
 // Tempos em segundos de um relógio monotônico do chamador. Uma chamada poll faz no máximo um POST.

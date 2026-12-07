@@ -51,6 +51,8 @@
     "libraryId": "FEplaylist_aggregation",
     "historyId": "FEhistory",
     "laterId": "VLWL",
+    "myVideosId": "FEmy_videos",
+    "tvPlayerPath": "/s/player/{id}/tv-player-ias.vflset/tv-player-ias.js",
     "channelsId": "FEchannels",
     "subscribeParams": "EgIIAhgA",
     "unsubscribeParams": "CgIIAhgA",
@@ -76,7 +78,8 @@
     "queueItems": 256,
     "catalogItems": 240,
     "parserDepth": 80,
-    "parserNodes": 160000
+    "parserNodes": 160000,
+    "nsig": 1
   },
   "timestampMarkers": [
     "signatureTimestamp:",

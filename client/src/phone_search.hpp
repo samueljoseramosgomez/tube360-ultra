@@ -37,6 +37,7 @@ struct PhoneSearch {
     void start() {
         static const char alphabet[] = "abcdefghijkmnpqrstuvwxyz23456789";
         for (int i = 0; i < 6; ++i) token += alphabet[SDL_rand(int(sizeof(alphabet) - 1))];
+        if (const char* fixed = SDL_getenv("XT_PHONE_TOKEN")) if (*fixed) token = fixed;  // pruebas automáticas
         thread = yt::worker([](void* p) { static_cast<PhoneSearch*>(p)->run(); return 0; }, "phone-search", this);
     }
     void close() {
@@ -134,6 +135,10 @@ input:focus{border-color:#ff0f3c}
 .row{display:flex;justify-content:center;margin-top:18px}
 .back{border:0;border-radius:999px;padding:.8rem 2.2rem;background:#24242b;color:#f5f5f7;font-size:1.05rem;font-weight:600}
 .back.on{background:#3a3a44;transform:scale(.95)}
+.media{display:flex;justify-content:center;gap:14px;margin-top:16px}
+.media button{width:64px;height:64px;border:0;border-radius:50%;background:#24242b;color:#f5f5f7;display:flex;align-items:center;justify-content:center}
+.media svg{width:28px;height:28px;fill:currentColor}.media .pp{background:#ff0f3c;color:#fff}
+.media button.on{transform:scale(.9);background:#3a3a44}.media .pp.on{background:#d40c32}
 )CSS";
         out += "</style></head><body><main><h1>" + t(i18n::Key::PhonePageTitle) + "</h1><p>" + t(i18n::Key::PhonePageHint) + "</p>"
             "<form id=\"f\"><input id=\"q\" type=\"search\" enterkeyhint=\"search\" autocomplete=\"off\" maxlength=\"200\">"
@@ -145,6 +150,11 @@ input:focus{border-color:#ff0f3c}
             "<button class=\"a r\" data-k=\"right\" data-r=\"1\" aria-label=\"right\"><svg viewBox=\"0 0 24 24\"><path d=\"M18 12l-8 7V5z\"/></svg></button>"
             "<button class=\"a d\" data-k=\"down\" data-r=\"1\" aria-label=\"down\"><svg viewBox=\"0 0 24 24\"><path d=\"M12 18l-7-8h14z\"/></svg></button>"
             "</div><div class=\"row\"><button class=\"back\" data-k=\"back\">" + t(i18n::Key::PhonePageBack) + "</button></div>"
+            "<div class=\"media\">"
+            "<button class=\"vd\" data-k=\"voldown\" data-r=\"1\" aria-label=\"volume down\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 9h4l5-4v14l-5-4H4zM15 11h6v2h-6z\"/></svg></button>"
+            "<button class=\"pp\" data-k=\"playpause\" aria-label=\"play/pause\"><svg viewBox=\"0 0 24 24\"><path d=\"M5 5l8 7-8 7zM14 5h2v14h-2zM18 5h2v14h-2z\"/></svg></button>"
+            "<button class=\"vu\" data-k=\"volup\" data-r=\"1\" aria-label=\"volume up\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 9h4l5-4v14l-5-4H4zM17 8h2v3h3v2h-3v3h-2v-3h-3v-2h3z\"/></svg></button>"
+            "</div>"
             "</main><script>";
         out += "var EXP='" + j(i18n::Key::PhonePageExpired) + "',ERR='" + j(i18n::Key::PhonePageError) + "',SENT='" + j(i18n::Key::PhonePageSent) + "';";
         out += R"JS(
@@ -224,7 +234,7 @@ document.querySelectorAll('[data-k]').forEach(function(b){var wait,rep;
         if (method == "POST" && path == "/k") {
             if (key != token) { reply(fd, 403, "Forbidden", "text/plain", "expired"); return; }
             std::string button = clean(req.substr(headerEnd + 4, length));
-            static const char* const allowed[] = {"up", "down", "left", "right", "ok", "back"};
+            static const char* const allowed[] = {"up", "down", "left", "right", "ok", "back", "playpause", "volup", "voldown"};
             bool known = false;
             for (const char* a : allowed) known = known || button == a;
             if (!known) { reply(fd, 400, "Bad Request", "text/plain", "key"); return; }

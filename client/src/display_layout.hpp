@@ -5,14 +5,26 @@ namespace display {
 struct Layout {
   float width = 1280, scale = 1, scaleX = 1, insetX = 0, insetY = 0;
   bool sd = false, narrow = false, large = false;
+  int textSize = 0;       // tamanho de texto em uso: 0 Normal, 1 Grande, 2 Mais grande (a TV SD nunca fica em Normal)
+  float fontScale = 1;    // multiplicador das fontes de leitura (as de marca e título grande ficam fora)
   int columns(int preferred) const { return narrow ? 2 : large ? std::min(3, preferred) : preferred; }
 };
-inline Layout layout(unsigned width, unsigned height, bool largeText = false,float outputAspect = 0) {
+// Normal 1x; Grande é o texto grande de antes (1,3x; 1,6x na TV SD) e Mais grande sobe um passo. Na TV SD o mínimo é Grande.
+inline float fontScale(int textSize, bool sd) {
+  static constexpr float wide[] = {1.f, 1.3f, 1.55f}, narrowScale[] = {1.6f, 1.6f, 1.85f};
+  textSize = std::clamp(textSize, 0, 2);
+  return sd ? narrowScale[textSize] : wide[textSize];
+}
+// `textSize` aceita bool (false/true = Normal/Grande) como antes.
+inline Layout layout(unsigned width, unsigned height, int textSize = 0,float outputAspect = 0) {
   Layout out;
   if (!width || !height) return out;
   // PAL/NTSC podem usar pixels não quadrados; o painel informa o aspecto físico.
   out.width = outputAspect>0 ? outputAspect*720 : float(width)*720/height;
-  out.sd = height <= 576; out.narrow = out.width < 1100; out.large = largeText || out.sd;
+  out.sd = height <= 576; out.narrow = out.width < 1100;
+  out.textSize = std::clamp(textSize, 0, 2);
+  if (out.sd) out.textSize = std::max(out.textSize, 1);
+  out.large = out.textSize > 0; out.fontScale = fontScale(out.textSize, out.sd);
   out.scale = height / 720.f;
   out.scaleX = width/out.width;
   // 5% em cada borda protege texto e foco do overscan; vídeo continua usando a tela inteira.

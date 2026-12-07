@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 50505,
+   "version": "4.5.5",
+   "notes": {
+    "en": "Members-only videos play; phone remote with pause and volume; video volume; three text sizes; channel, views and date on cards; history by day and Your videos; exit confirmation.",
+    "pt": "Vídeos de membros tocam; controle no celular com pausa e volume; volume do vídeo; três tamanhos de texto; canal, visualizações e data nos cards; histórico por dia e Seus vídeos; confirmação ao sair.",
+    "es": "Los vídeos para miembros se reproducen; mando en el móvil con pausa y volumen; volumen del vídeo; tres tamaños de texto; canal, vistas y fecha en las tarjetas; historial por día y Tus vídeos; confirmación al salir."
+   }
+  },
+  {
    "build": 50504,
    "version": "4.5.4",
    "notes": {

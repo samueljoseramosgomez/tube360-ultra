@@ -2,6 +2,7 @@
 #include "membership_json.hpp"
 #include "locale.hpp"
 #include "../playback_mode.hpp"
+#include "nsig_service.hpp"
 #include "update/rules.hpp"
 #include "picojson.h"
 #include <algorithm>
@@ -116,8 +117,25 @@ void collect(const J& j, Page& out, std::set<string>& seen, size_t limit) {
                     id = str(v,"contentId");
                     title = str(field(field(field(v,"metadata"),"lockupMetadataViewModel"),"title"),"content");
                 }
-                if (!id.empty() && !title.empty() && seen.insert(id).second && out.cards.size()<limit)
-                    out.cards.push_back({id,title,membership(v),shortForm});
+                if (!id.empty() && !title.empty() && seen.insert(id).second && out.cards.size()<limit) {
+                    Card card{id,title,membership(v),shortForm};
+                    // Canal, visualizações, data e duração do videoRenderer (o lockupViewModel e os Shorts não os trazem do mesmo jeito).
+                    if (!shortForm && kv.first!="lockupViewModel") {
+                        for (auto k : {"shortBylineText","longBylineText","ownerText"}) if (card.channel.empty()) card.channel = label(field(v,k));
+                        card.views = label(field(v,"shortViewCountText"));
+                        if (card.views.empty()) card.views = label(field(v,"viewCountText"));
+                        card.date = label(field(v,"publishedTimeText"));
+                        string length = label(field(v,"lengthText"));
+                        if (length.empty()) for (const auto& overlay : array(field(v,"thumbnailOverlays")))
+                            if (length.empty()) length = label(field(field(overlay,"thumbnailOverlayTimeStatusRenderer"),"text"));
+                        if (!length.empty()) {
+                            long long total = 0, part = 0; bool valid = true;
+                            for (char c : length) { if (c==':') { total = total*60+part; part = 0; } else if (c>='0' && c<='9') part = part*10+(c-'0'); else valid = false; }
+                            if (valid && length.find(':')!=string::npos) card.duration = int(std::min<long long>(total*60+part,86400LL*7));
+                        }
+                    }
+                    out.cards.push_back(std::move(card));
+                }
             } else collect(v,out,seen,limit);
         }
     }
@@ -296,6 +314,11 @@ bool Client::session(const string& id, string& error, bool fresh) {
         }
     }
     return true;
+}
+
+int Client::nsigTimestamp() {
+    bindRules();
+    return nsig::timestamp(net,*policy,cacheBase);
 }
 
 Video Client::player(const string& id, int height, MediaOffers* offers, int mode, const string& wantedAudio, const string& accountPlayer) {
@@ -499,7 +522,23 @@ Video Client::player(const string& id, int height, MediaOffers* offers, int mode
     }
     out.speakerAudio = out.audio;
     if (out.muxed) out.audio={};
-    if (out.hls.empty()) {
+    if (!accountPlayer.empty()) {
+        // Links do TVHTML5: o `n` precisa passar pelo JS do player, senão a googlevideo responde 403.
+        std::vector<string*> urls{&out.video.url,&out.audio.url,&out.fallbackVideo.url,&out.speakerAudio.url};
+        for (auto& f : out.lowerVideo) urls.push_back(&f.url);
+        for (auto& f : out.videoLadder) urls.push_back(&f.url);
+        for (auto& t : out.audioTracks) urls.push_back(&t.format.url);
+        const bool hadN=std::any_of(urls.begin(),urls.end(),[](const string* u){ return !nsig::nValue(*u).empty(); });
+        auto failed=nsig::rewrite(net,*policy,cacheBase,urls);
+        out.nsigSolved=hadN && failed.empty();
+        if (!failed.empty()) {
+            // Sem `n` resolvido o vídeo não toca: o player mostra a mensagem de membros.
+            out.reason="nsig:"+failed;
+            out.video={}; out.audio={}; out.fallbackVideo={}; out.speakerAudio={}; out.lowerVideo.clear(); out.videoLadder.clear(); out.audioTracks.clear();
+            out.hls.clear(); out.qualityModes=1; out.muxed=false;
+        }
+    }
+    if (out.hls.empty() && out.reason.compare(0,5,"nsig:")!=0) {
         if (out.video.url.empty()) out.reason=playback::manual(mode)?"manual_quality_unavailable":"no_direct_avc";
         else if (!out.muxed && out.audio.url.empty()) out.reason=playback::manual(mode)?"manual_quality_unavailable":"no_direct_aac";
     }

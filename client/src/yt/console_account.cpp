@@ -178,7 +178,7 @@ public:
 };
 
 struct Item {
-    string type, id, title, byline, image, channelId, section;
+    string type, id, title, byline, image, channelId, section, views, date;
     int duration=0, pos=0;
     Membership members=Membership::None;
     bool shortForm=false;
@@ -235,15 +235,26 @@ void render(const J& v, const string& key, const string& section, Parsed& out) {
     if (item.byline.empty()) item.byline=text(get(v,"subtitle"));
     item.channelId=channelId(get(v,"shortBylineText"));
     if (item.channelId.empty()) item.channelId=channelId(get(meta,"lines"));
+    // Cartão de TV: linha 0 = canal [• data], linha 1 = visualizações • data (itens vazios são ícones e selos); "Séries recomendadas" só traz título e canal.
+    std::vector<std::vector<string>> lines;
     for (auto& line:arr(get(meta,"lines"))) {
-        string words;
+        lines.emplace_back();
         for (auto& part:arr(get(get(line,"lineRenderer"),"items"))) {
             auto s=text(get(get(part,"lineItemRenderer"),"text"));
-            if (!s.empty()) words+=(words.empty()?"":" ")+s;
+            if (!s.empty() && s!="\xE2\x80\xA2") lines.back().push_back(s);
         }
-        if (!words.empty() && item.byline.empty()) item.byline=words;
+    }
+    if (item.byline.empty() && !lines.empty() && !lines[0].empty()) {
+        item.byline=lines[0][0];
+        if (lines[0].size()>1) item.date=lines[0].back();
+        for (size_t l=1;l<lines.size();++l) if (lines[l].size()>=2) { item.views=lines[l][0]; if (item.date.empty()) item.date=lines[l][1]; }
     }
     item.image=image(v);
+    // Cartão de vídeo da TV: a miniatura estática do cabeçalho, sem a animada (movingThumbnail), que o decodificador não lê.
+    if (type=="TILE_CONTENT_TYPE_VIDEO") {
+        auto still=image(get(get(get(v,"header"),"tileHeaderRenderer"),"thumbnail"));
+        if (!still.empty()) item.image=still;
+    }
     item.duration=seconds(text(get(v,"lengthText")));
     const auto& overlays=key=="tileRenderer" ? get(get(get(v,"header"),"tileHeaderRenderer"),"thumbnailOverlays") : get(v,"thumbnailOverlays");
     bool hidden=flag(v,"isUpcoming") || v.contains("upcomingEventData");
@@ -526,8 +537,12 @@ struct ConsoleAccount::Impl {
         auto key="~yt"+std::to_string(++imageSerial);
         images[key]=url; return key;
     }
-    string itemImage(const Item& item) {
-        if (item.type=="video") return item.id;
+    // `own`: vídeos do próprio canal. Os privados não têm miniatura pública pelo id; a URL do próprio cartão serve ao dono.
+    string itemImage(const Item& item, bool own=false) {
+        if (item.type=="video") {
+            if (own) { auto key=registerImage(item.image); if (!key.empty()) return key; }
+            return item.id;
+        }
         return registerImage(item.image);
     }
     string fetch(List& list, const string& kind, const string& itemId, const string& tab) {
@@ -606,7 +621,7 @@ struct ConsoleAccount::Impl {
         auto value=[&](const char* k) { auto it=p.find(k); return it==p.end() ? string{} : it->second; };
         auto kind=value("kind"), itemId=value("id"), tab=value("tab");
         if (kind=="subs") kind="subscriptions";
-        bool privateList=kind=="subscriptions" || kind=="library" || kind=="history" || kind=="later" || itemId=="WL" || itemId=="VLWL";
+        bool privateList=kind=="subscriptions" || kind=="library" || kind=="history" || kind=="later" || kind=="uploads" || itemId=="WL" || itemId=="VLWL";
         if (privateList && tokens.refresh.empty()) return {{}, "signed_out"};
         if (!itemId.empty() && !id(itemId)) return {{}, "invalid_id"};
         int offset=std::atoi(value("offset").c_str());
@@ -616,13 +631,14 @@ struct ConsoleAccount::Impl {
         auto existing=lists.find(key);
         if (existing==lists.end() || (!offset && (value("fresh")=="1" || wall-existing->second.created>=300))) {
             if (lists.size()>=8) lists.erase(lists.begin());
-            List list; list.created=wall; list.videosOnly=feed;
+            List list; list.created=wall; list.videosOnly=feed || kind=="uploads";
             string browseId;
             if (kind=="home") browseId=policy->s("homeBrowseId");
             else if (kind=="subscriptions") browseId=policy->s("subscriptionsId");
             else if (kind=="library") browseId=policy->s("libraryId");
             else if (kind=="history") browseId=policy->s("historyId");
             else if (kind=="later") browseId=policy->s("laterId");
+            else if (kind=="uploads") browseId=policy->s("myVideosId");  // "Tus vídeos": envios do canal da conta, privados e não listados inclusive
             else if (kind=="channel") { if (!channel(itemId)) return {{}, "invalid_channel"}; browseId=itemId; }
             else if (kind=="playlist") {
                 if (itemId.compare(0,2,"RD")==0) {
@@ -643,8 +659,8 @@ struct ConsoleAccount::Impl {
         for (size_t i=size_t(offset); i<end; ++i) {
             const auto& v=list.items[i];
             if (feed) {
-                if (v.type=="video") body+=v.id+"\t"+std::to_string(v.duration)+"\t"+clean(v.byline)+"\t\t"+clean(v.title)+"\t"+std::to_string(v.pos)+"\t"+membershipWire(v.members)+(v.shortForm ? "\tshort" : "")+"\n";
-            } else if (!play || v.type=="video") body+=v.type+"\t"+v.id+"\t"+clean(v.title)+"\t"+clean(v.byline)+"\t"+std::to_string(v.duration)+"\t"+itemImage(v)+"\t"+v.channelId+"\t"+clean(v.section)+"\t"+membershipWire(v.members)+(v.shortForm ? "\tshort" : "")+"\n";
+                if (v.type=="video") body+=v.id+"\t"+std::to_string(v.duration)+"\t"+clean(v.byline)+"\t"+clean(v.views.empty() ? v.date : v.date.empty() ? v.views : v.views+" \xC2\xB7 "+v.date)+"\t"+clean(v.title)+"\t"+std::to_string(v.pos)+"\t"+membershipWire(v.members)+(v.shortForm ? "\tshort" : "")+"\n";
+            } else if (!play || v.type=="video") body+=v.type+"\t"+v.id+"\t"+clean(v.title)+"\t"+clean(v.byline)+"\t"+std::to_string(v.duration)+"\t"+itemImage(v,kind=="uploads")+"\t"+v.channelId+"\t"+clean(v.section)+"\t"+membershipWire(v.members)+(v.shortForm ? "\tshort" : "")+"\n";
         }
         return {body,{}};
     }
@@ -746,7 +762,7 @@ bool ConsoleAccount::supports(const string& path) {
     if (route!="/api/nav" && route!="/api/feed" && route!="/api/nav/play") return false;
     auto p=params(q==string::npos ? "" : path.substr(q+1));
     auto k=p["kind"];
-    return k=="home" || k=="subs" || k=="subscriptions" || k=="library" || k=="history" || k=="later" || k=="playlist" || k=="channel";
+    return k=="home" || k=="subs" || k=="subscriptions" || k=="library" || k=="history" || k=="later" || (k=="uploads" && route=="/api/nav") || k=="playlist" || k=="channel";
 }
 AccountReply ConsoleAccount::request(const string& path,int64_t wall,int64_t monotonic) {
     std::lock_guard<std::mutex> lock(impl->mutex);
@@ -812,7 +828,12 @@ AccountReply ConsoleAccount::request(const string& path,int64_t wall,int64_t mon
         if (!id(videoId,11)) return {{}, "invalid_video"};
         if (route.substr(22)=="/player") {
             if (s.tokens.refresh.empty()) return {{}, "signed_out"};
-            J j; auto e=s.call("player","\"videoId\":"+J(videoId).serialize()+",\"contentCheckOk\":true,\"racyCheckOk\":true",j,true);
+            // O TVHTML5 só devolve links tocáveis (sem UNPLAYABLE) com o signatureTimestamp do player TV (membros).
+            string playback;
+            const string sts=p["sts"];
+            if (!sts.empty() && sts.size()<=9 && sts.find_first_not_of("0123456789")==string::npos)
+                playback=",\"playbackContext\":{\"contentPlaybackContext\":{\"html5Preference\":\"HTML5_PREF_WANTS\",\"signatureTimestamp\":"+sts+"}}";
+            J j; auto e=s.call("player","\"videoId\":"+J(videoId).serialize()+playback+",\"contentCheckOk\":true,\"racyCheckOk\":true",j,true);
             return e.empty() ? AccountReply{j.serialize(),{}} : AccountReply{{},e};
         }
         if (route.substr(22)=="/next") return s.next(videoId);

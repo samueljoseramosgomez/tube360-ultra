@@ -106,14 +106,14 @@ inline Color mix(Color a, Color b, float t) { return {a.r + (b.r - a.r) * t, a.g
 }  // namespace ui
 
 struct ItemGrid {
-  struct GridRow { std::vector<int> items; bool shorts = false; };
+  struct GridRow { std::vector<int> items; bool shorts = false; std::string heading; };  // heading: título do grupo (Histórico por dia), só na 1ª fileira do grupo
   std::vector<GridRow> rows;
   std::vector<int> itemRows;
   int gridSize = -1, gridCols = 0, gridColumn = 0, shortColumn = 0;
-  bool gridHide = false;
-  template<class Item> void build(const std::vector<Item>& items, int& sel, int cols, bool hide) {
-    if (gridSize != (int)items.size() || gridCols != cols || gridHide != hide) {
-      gridSize = (int)items.size(); gridCols = cols; gridHide = hide;
+  bool gridHide = false, gridGrouped = false;
+  template<class Item> void build(const std::vector<Item>& items, int& sel, int cols, bool hide, bool grouped = false) {
+    if (gridSize != (int)items.size() || gridCols != cols || gridHide != hide || gridGrouped != grouped) {
+      gridSize = (int)items.size(); gridCols = cols; gridHide = hide; gridGrouped = grouped;
       rows.clear(); itemRows.assign(items.size(), -1);
       int shortRow = -1;
       for (int i = 0; i < gridSize; ++i) {
@@ -122,7 +122,12 @@ struct ItemGrid {
           if (shortRow < 0) { shortRow = (int)rows.size(); rows.push_back({{},true}); }
           rows[shortRow].items.push_back(i); itemRows[i] = shortRow;
         } else {
-          if (rows.empty() || rows.back().shorts || (int)rows.back().items.size() == cols) rows.push_back({});
+          bool newGroup = false;
+          if constexpr (requires { items[i].section; }) newGroup = grouped && !items[i].section.empty() && (i == 0 || items[i].section != items[i-1].section);
+          if (rows.empty() || rows.back().shorts || (int)rows.back().items.size() == cols || newGroup) {
+            rows.push_back({});
+            if constexpr (requires { items[i].section; }) if (grouped && (newGroup || rows.size() == 1)) rows.back().heading = items[i].section;
+          }
           rows.back().items.push_back(i); itemRows[i] = (int)rows.size()-1;
         }
       }
@@ -299,6 +304,8 @@ struct Worker {
           r.feed.direct = true;
           for (auto& card : page.cards) {
             Video v; v.id = std::move(card.id); v.title = std::move(card.title); v.members = card.members; v.shortForm = card.shortForm;
+            v.channel = std::move(card.channel); v.dur = card.duration;
+            v.views = card.views.empty() ? card.date : card.date.empty() ? card.views : card.views + "  \xC2\xB7  " + card.date;
             r.feed.items.push_back(std::move(v));
           }
           r.feed.title = j.kind == 6 ? j.query : j.a;
@@ -2707,9 +2714,9 @@ int run(int argc, char** argv) {
                                   {"inter-400.ttf", 18.2f}, {"inter-700.ttf", 11}};
   auto loadDisplay = [&]() {
     // Reconfigurar também pode travar: o diagnóstico precisa sobreviver fora do primeiro frame.
-    boot_event("begin","display.fonts","extent=%ux%u large_text=%d",g.extent.width,g.extent.height,settings.largeText);
-    boot_event("begin","settings.layout","extent=%ux%u large=%d",g.extent.width,g.extent.height,settings.largeText);
-    auto layout = display::layout(g.extent.width,g.extent.height,settings.largeText,gfx::outputAspect());
+    boot_event("begin","display.fonts","extent=%ux%u large_text=%d",g.extent.width,g.extent.height,settings.textSize);
+    boot_event("begin","settings.layout","extent=%ux%u large=%d",g.extent.width,g.extent.height,settings.textSize);
+    auto layout = display::layout(g.extent.width,g.extent.height,settings.textSize,gfx::outputAspect());
     ui::W = layout.width; ui::large = layout.large; ui::narrow = layout.narrow;
     g.rtlText = i18n::rtl(settings.lang);
     g.scale = layout.scale; g.scaleX = layout.scaleX; g.insetX = layout.insetX; g.insetY = layout.insetY;
@@ -2717,13 +2724,13 @@ int run(int argc, char** argv) {
     if (ui::large) {
       for (size_t i=0;i<specs.size();++i) {
         if (i==ui::F_LOGO || i==ui::F_LOGOL || i==ui::F_CODE || i==ui::F_HERO || i==ui::F_BIG || i==ui::F_BADGE) continue;
-        specs[i].px = std::max(layout.sd ? 28.f : 22.f,specs[i].px*(layout.sd ? 1.6f : 1.3f));
+        specs[i].px = std::max(layout.sd ? 28.f : 22.f,specs[i].px*layout.fontScale);
       }
     }
-    LOG("layout: %.0fx720, %s, texto %s, margem %.0fx%.0f",ui::W,ui::narrow ? "4:3" : "wide",ui::large ? "grande" : "normal",g.insetX,g.insetY);
+    LOG("layout: %.0fx720, %s, texto %s, margem %.0fx%.0f",ui::W,ui::narrow ? "4:3" : "wide",layout.textSize==2 ? "mais grande" : ui::large ? "grande" : "normal",g.insetX,g.insetY);
     bool loaded=gfx::loadFonts(g,assets,specs);
     boot_event(loaded?"end":"error","settings.layout","font atlas loaded=%d",loaded);
-    boot_event(loaded?"end":"error","display.fonts","extent=%ux%u large_text=%d loaded=%d",g.extent.width,g.extent.height,settings.largeText,loaded);
+    boot_event(loaded?"end":"error","display.fonts","extent=%ux%u large_text=%d loaded=%d",g.extent.width,g.extent.height,settings.textSize,loaded);
     return loaded;
   };
   boot_event("begin","fonts.atlas","load and upload Inter");
@@ -2746,7 +2753,7 @@ int run(int argc, char** argv) {
       diskcache::media.ready() ? "ok" : "falhou", diskcache::media.used() >> 20);
   Prefetch prefetch; prefetch.cacheBase = assets + "yt-base"; prefetch.start();
   unsigned downloadsSeen = 0;
-  music::Player pl; pl.cacheBase = assets + "yt-base"; pl.init(); if(!pl.mu || !pl.cv || !pl.nmu || !pl.audio)return startup::fail(K::StartupSDL,SDL_GetError()); pl.setAudioMode(settings.surround); pl.videoMetrics = g.videoMetrics; pl.directSpeaker.init(assets);
+  music::Player pl; pl.cacheBase = assets + "yt-base"; pl.init(); if(!pl.mu || !pl.cv || !pl.nmu || !pl.audio)return startup::fail(K::StartupSDL,SDL_GetError()); pl.setAudioMode(settings.surround); pl.setVolumePercent(settings.volume); pl.videoMetrics = g.videoMetrics; pl.directSpeaker.init(assets);
   pl.videoBuffers = videoPool.enabled ? &videoPool : nullptr;
   pl.h264FullFilter=settings.h264FullFilter;
   if (FILE* f = std::fopen((assets + "decode-config.txt").c_str(),"r")) {
@@ -2938,7 +2945,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 7 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,5,14,8},{2,12,10,15,6},{24,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23},{22,16,17}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,5,14,8},{2,12,10,15,6},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23},{22,16,17}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) if (i != 27 || settings.playerBar == barstyle::ANDROID) rows.push_back(i);
     return rows;
@@ -3058,7 +3065,7 @@ int run(int argc, char** argv) {
 
   bool latinKeyboard=false;
   Input in; SDL_Gamepad* pad = nullptr;
-  bool quit = false; uint64_t frame = 0, runStart = SDL_GetTicks(); int shotFrame = std::getenv("XT_SHOT_FRAME") ? std::atoi(std::getenv("XT_SHOT_FRAME")) : 90;
+  bool quit = false, quitPanel = false; uint64_t frame = 0, runStart = SDL_GetTicks(); int shotFrame = std::getenv("XT_SHOT_FRAME") ? std::atoi(std::getenv("XT_SHOT_FRAME")) : 90;
 #ifndef __XSDK__
   if (const char* s = std::getenv("XT_SCREEN")) {
     if (!std::strcmp(s, "search")) { screen = SEARCH; query = "flamengo 0x3 palmeiras"; recent = {"palmeiras 4x1 corinthians", "reações dos corintianos", "flamengo 0x3 palmeiras"}; }
@@ -3663,7 +3670,20 @@ int run(int argc, char** argv) {
     // Mini controle do celular: entra antes de tudo para valer como o controle (sons, pulso, navegação).
     {
       std::string remoteKey;
-      if (phoneSearch.takeKey(remoteKey)) {
+      if (phoneSearch.takeKey(remoteKey) && (remoteKey == "playpause" || remoteKey == "volup" || remoteKey == "voldown")) {
+        // Pausa y volumen del móvil: actúan sobre lo que suena, en cualquier pantalla.
+        if (remoteKey == "playpause") {
+          if (pl.state != player::IDLE && pl.state != player::ENDED && pl.state != player::FAILED && (!pl.waiting() || pl.paused)) {
+            if (pl.live && pl.paused) resumeLive(); else pl.setPaused(!pl.paused);
+            if (screen == PLAYER) playerUI.touch(now);
+            LOG("remoto-celular: %s", pl.paused ? "pausa" : "reanuda");
+          }
+        } else {
+          settings.volume = pl.setVolumePercent(settings.volume + (remoteKey == "voldown" ? -5 : 5)); saveSettings();
+          toast = std::string(tr(K::SettingVolume)) + ": " + std::to_string(settings.volume) + "%"; toastUntil = now + 1500;
+          LOG("remoto-celular: volume %d", settings.volume);
+        }
+      } else if (!remoteKey.empty()) {
         int b = remoteKey == "up" ? Input::UP : remoteKey == "down" ? Input::DOWN : remoteKey == "left" ? Input::LEFT :
                 remoteKey == "right" ? Input::RIGHT : remoteKey == "ok" ? Input::A : Input::B;
         in.fired[b] = true;
@@ -3698,7 +3718,7 @@ int run(int argc, char** argv) {
       if (!nav.pages.empty()) { const auto& p = nav.page(); mixIn(p.sel); mixIn(p.zone); mixIn(p.tabSel); mixIn(p.channelSel); mixIn(p.shelf); }
       // Valores de Configuração: mudar um valor com esquerda/direita conta como movimento, não como borda.
       mixIn(settings.cols); mixIn(settings.videoMode); mixIn(int(settings.lang)); mixIn(settings.hideShorts); mixIn(settings.errorReports);
-      mixIn(settings.outputHeight); mixIn(settings.originalAudio); mixIn(settings.largeText); mixIn(settings.videoFill);
+      mixIn(settings.outputHeight); mixIn(settings.originalAudio); mixIn(settings.textSize); mixIn(settings.videoFill);
       mixIn(settings.uiSounds); mixIn(settings.animations); mixIn(settings.rgbSelector); mixIn(settings.playerBar); mixIn(settings.androidColor); mixIn(settings.sponsorBlock); mixIn(long(settings.sponsorCategories)); mixIn(nestOut); mixIn(nestOffsetMs); mixIn(sleepChoice);
       return h;
     };
@@ -3901,6 +3921,9 @@ int run(int argc, char** argv) {
     } else if (logoutPanel) {
       if (in.hit(Input::B) && !accountBusy) logoutPanel = false;
       if (in.hit(Input::A) && !accountBusy) requestAccount("/api/account/logout");
+    } else if (quitPanel) {
+      if (in.hit(Input::B)) quitPanel = false;
+      else if (in.hit(Input::A)) { quitPanel = false; quit = true; LOG("sair: confirmado"); }
     } else if (phonePanel) {
       if (in.hit(Input::A) || in.hit(Input::B)) phonePanel = false;
     } else if (searchUI.filterOpen) {
@@ -4015,7 +4038,7 @@ int run(int argc, char** argv) {
             } else if (p.music) { openNav("radio", item.id, "", true); nav.page().zone = 0; }
             else requestVideo(item.video());
           } else if (item.type == "mixes") openNav("music", "", "mixes", true);
-          else if (item.type == "history" || item.type == "later") openNav(item.type, "", "", p.music);
+          else if (item.type == "history" || item.type == "later" || item.type == "uploads") openNav(item.type, "", "", p.music);
           else openNav(item.type == "playlist" && p.music ? "music_playlist" : item.type, item.id, "", p.music);
         }
         if (screen == NAV && nav.page().stamp == currentPage && in.hit(Input::START) && hasItems && p.items[(size_t)p.sel].type == "video") { nav.menuItem = p.items[(size_t)p.sel]; nav.menuSel = 0; nav.menu = true; }
@@ -4108,6 +4131,9 @@ int run(int argc, char** argv) {
         diskcache::thumbs.clear(); diskcache::media.clear(); std::remove(homeCachePath().c_str());
         toast = tr(K::CacheCleared); toastUntil = now + 3000; LOG("cache: esvaziado pelo usuario");
       }
+      if (settingsRow==30 && direction) {  // volume: passos de 5, sem dar a volta
+        settings.volume = pl.setVolumePercent(settings.volume + (direction < 0 ? -5 : 5)); saveSettings(); LOG("volume: %d", settings.volume);
+      }
       if (settingsRow==29 && (direction || in.hit(Input::A))) {  // fotogramas por segundo: 30, 45, 60, 75 (beta)
         static const int rates[4] = {30, 45, 60, 75};
         int at = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : settings.fps == 75 ? 3 : 2;
@@ -4191,7 +4217,11 @@ int run(int argc, char** argv) {
         }
         else if (settingsRow == 10) settings.originalAudio=!settings.originalAudio;
         else if (settingsRow == 11) {
-          settings.largeText=!settings.largeText;
+          {  // Normal -> Grande -> Mais grande; na TV SD só Grande e Mais grande
+            const bool sdOut = g.extent.height <= 576; int lo = sdOut ? 1 : 0, cur = std::max(settings.textSize, lo);
+            settings.textSize = lo + ((cur - lo) + (direction < 0 ? 2 - lo : 1)) % (3 - lo);
+            LOG("texto: tamanho %d", settings.textSize);
+          }
           pl.resetQualityMeasurements();
           if (!loadDisplay()) return startup::fail(K::StartupFonts,"font atlas",K::StartupCopy);
           pl.resetQualityMeasurements();
@@ -4220,7 +4250,7 @@ int run(int argc, char** argv) {
         else if (railSel == 4) openNav("music", "", "", true);
         else if (railSel == 5) { phonePanel = true; }
         else if (railSel == 6) { screen = SETTINGS; railFocus = false; nestInfoAt = 0; accountAt = 0; }
-        else quit = true;
+        else quitPanel = true;  // sair pede confirmação
       }
     } else if (screen == HOME) {
       Shelf& cur = inResults ? results : cats[(size_t)cat];
@@ -4263,7 +4293,7 @@ int run(int argc, char** argv) {
         cur.sel = 0; scroll = 0; zone = 0; toast = tr(K::Refreshing); toastUntil = now + 2500;
       }
       if (in.hit(Input::B)) { if (inResults) goHome(); else if (zone == 0) zone = 1; }
-      if (in.hit(Input::BACK)) quit = true;
+      if (in.hit(Input::BACK)) quitPanel = true;
     } else if (screen == SEARCH) {
       if (settings.lang==i18n::Lang::AR && in.hit(Input::RB)) latinKeyboard=!latinKeyboard;
       if (!searchMusic && in.hit(Input::LB)) searchUI.beginFilters(searchUI.filters);
@@ -4867,7 +4897,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -4891,6 +4921,7 @@ int run(int argc, char** argv) {
       auto valueOf=[&](int i) -> std::string {
         std::string value;
         if (i==28) { const K names[]={K::LayoutTabs,K::LayoutCategories,K::LayoutTiles}; return tr(names[std::clamp(settings.settingsLayout,0,2)]); }
+        if (i==30) return std::to_string(settings.volume) + " %";
         if (i==29) return std::to_string(settings.fps) + (settings.fps == 75 ? " fps · beta" : " fps");
         if (i==0) value=accountFailed ? tr(K::AccountUnavailable) : !accountKnown && accountBusy ? tr(K::Loading) : account.signedIn() ? tr(K::SignedInAs)+account.name : account.state==Account::PENDING ? tr(K::Pending) : tr(K::SignInAction);
         else if (i==1) value=tr(ui::columns(settings.cols)==2 ? K::Two : ui::columns(settings.cols)==3 ? K::Three : K::Four);
@@ -4903,7 +4934,7 @@ int run(int argc, char** argv) {
         else if (i==8) value=tr(K::SettingOff);  // fork: relatórios desligados (update/launcher_reports.hpp)
         else if (i==9) value=std::to_string(g.extent.width)+"×"+std::to_string(g.extent.height);
         else if (i==10) value=tr(settings.originalAudio ? K::AudioAlwaysOriginal : K::AudioInterface);
-        else if (i==11) value=tr(ui::large ? K::Enabled : K::SleepOff);
+        else if (i==11) { const K sizes[]={K::TextNormal,K::TextLarge,K::TextLarger}; value=tr(sizes[std::clamp(std::max(settings.textSize, g.extent.height<=576 ? 1 : 0),0,2)]); }
         else if (i==13) value=tr(K::Open);
         else if (i==14) value=updateUI.settingsValue(settings.lang);
         else if(i==21){const K names[]={K::AnimationsFull,K::AnimationsAuto,K::AnimationsReduced,K::AnimationsOff};value=tr(names[std::clamp(settings.animations,0,3)]);}
@@ -5146,7 +5177,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? K::FpsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? K::FpsHelp : settingsRow==30 ? K::VolumeHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -5166,8 +5197,8 @@ int run(int argc, char** argv) {
 
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
-      static const bool hasPreview[30] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0};
-      if (listActive && settingsRow >= 0 && settingsRow < 30 && !hasPreview[settingsRow]) {
+      static const bool hasPreview[31] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0};
+      if (listActive && settingsRow >= 0 && settingsRow < 31 && !hasPreview[settingsRow]) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -5292,7 +5323,7 @@ int run(int argc, char** argv) {
         float pw=PW, px=ui::W-64-pw, py=listY;
         static float fitShown=-1; static AnimPreview animState; if (fitShown<0) fitShown=settings.videoFill ? 1.f : 0.f;
         if (settingsRow==1) gridPreview(g,ui::columns(settings.cols),px,py,pw,appear,now,playerBarAt,tr(K::PreviewLabel),std::to_string(settings.cols).c_str());
-        else if (settingsRow==11) textPreview(g,ui::large,px,py,pw,appear,now,playerBarAt,tr(K::PreviewLabel),tr(ui::large ? K::Enabled : K::SleepOff),
+        else if (settingsRow==11) textPreview(g,ui::large,px,py,pw,appear,now,playerBarAt,tr(K::PreviewLabel),tr(std::max(settings.textSize, g.extent.height<=576 ? 1 : 0)==2 ? K::TextLarger : ui::large ? K::TextLarge : K::TextNormal),
                                               tr(K::PreviewSampleTitle),tr(K::PreviewSampleMeta),tr(K::Home),tr(K::Search),tr(K::Settings));
         else if (settingsRow==12) fitPreview(g,settings.videoFill,fitShown,px,py,pw,appear,tr(K::PreviewLabel),tr(settings.videoFill ? K::VideoFitFill : K::VideoFitLetterbox),tr(K::PreviewCut));
         else {
@@ -5916,6 +5947,15 @@ int run(int argc, char** argv) {
       nav.drawMenu(g, settings.lang);
     }
     localUI.draw(g,settings.lang);
+    if (quitPanel) {
+      gfx::rect(g, 0, 0, ui::W, 720, {0, 0, 0, 0.78f});
+      float pw = 780, ph = 196, px = (ui::W - pw) / 2, py = (720 - ph) / 2;
+      gfx::rect(g, px, py, pw, ph, ui::SURFACE, 28);
+      gfx::hgrad(g, px + 48, py + 24, 56, 4, ui::A1, ui::A2, 2);
+      gfx::text(g, ui::F_BIG, tr(K::QuitTitle), px + 48, py + 52, ui::TEXT);
+      float hx = hint(g, px + 48, py + ph - 62, "A", XA, tr(K::AnswerYes));
+      hint(g, hx, py + ph - 62, "B", XB, tr(K::AnswerNo));
+    }
     if (nav.unsubscribe) {
       gfx::rect(g, 0, 0, ui::W, 720, {0,0,0,0.8f}); gfx::rect(g, (ui::W-780)/2, 250, 780, 210, ui::SURFACE, 24);
       gfx::text(g, ui::F_H2, tr(K::SubscribeConfirm), (ui::W-700)/2, 290, ui::TEXT);

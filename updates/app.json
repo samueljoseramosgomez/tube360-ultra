@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 50504,
-  "version": "4.5.4",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.4/tube360.xex",
-  "size": 12255232,
-  "sha256": "c73d2691260375bf720dc607c4f55b013f580ac1771fe0508585ab00fe61b508",
+  "build": 50505,
+  "version": "4.5.5",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.5/tube360.xex",
+  "size": 13438976,
+  "sha256": "9b7b69ea1aea4943d4abcc20823982c931d5831e836acdaa88da23fbe08bd38b",
   "notes": {
-    "en": "Stability fixes: no more crashes on SD TVs, widescreen SD, 5:4 and VGA monitors, or with some video sizes; music queue keeps going; channel tabs load again.",
-    "pt": "Correções de estabilidade: sem travamentos em TVs SD, SD widescreen, monitores 5:4 e VGA ou com alguns tamanhos de vídeo; a fila de música continua; as abas de canal voltam a carregar.",
-    "es": "Arreglos de estabilidad: sin cierres en TV SD, SD panorámica, monitores 5:4 y VGA ni con algunos tamaños de vídeo; la cola de música sigue; las pestañas de canal vuelven a cargar."
+    "en": "Members-only videos play; phone remote with pause and volume; video volume; three text sizes; channel, views and date on cards; history by day and Your videos; exit confirmation.",
+    "pt": "Vídeos de membros tocam; controle no celular com pausa e volume; volume do vídeo; três tamanhos de texto; canal, visualizações e data nos cards; histórico por dia e Seus vídeos; confirmação ao sair.",
+    "es": "Los vídeos para miembros se reproducen; mando en el móvil con pausa y volumen; volumen del vídeo; tres tamaños de texto; canal, vistas y fecha en las tarjetas; historial por día y Tus vídeos; confirmación al salir."
   }
 }

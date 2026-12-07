@@ -13,7 +13,8 @@ struct Settings {
   int videoMode = playback::AUTO, outputHeight = 720;
   int sponsorBlock = sponsorblock::AUTO;  // padrão: pular sozinho
   unsigned sponsorCategories = yt::sponsorblock::defaultCategories;
-  bool originalAudio = true, largeText = false, videoFill = false;
+  bool originalAudio = true, videoFill = false;
+  int textSize = 0;  // tamanho do texto: 0 Normal, 1 Grande, 2 Mais grande; a TV SD usa no mínimo Grande
   bool h264FullFilter = false;
   bool server = false, nest = false, sleepNotebook = false, captions = false;
   bool hideShorts = false, errorReports = true;
@@ -26,6 +27,7 @@ struct Settings {
   int ultraStyle = 3;  // selo ULTRA ao lado do nome: 0 arco-íris, 1 vermelho, 2 máquina, 3 dourado, 4 Xbox, 5 ola, 6 glitch
   int intro = 4;  // intro de abertura: 0 desligada, 1..8 vídeo (intro::), 9 aleatória
   int settingsLayout = 2;  // tela de Configurações: 0 abas LB/RB, 1 categorias + detalhe, 2 mosaico de cartões
+  int volume = 100;  // volume do app na TV, 0 a 100 em passos de 5
   int fps = 60;  // limite de quadros da interface: 30, 45, 60 ou 75 (beta, sem vsync)
   unsigned seenBuild = 0;  // última versão aberta; menor que a atual = acabou de atualizar
   bool existed = false;  // settings.txt já existia (instalação nova não mostra o "obrigado")
@@ -55,7 +57,8 @@ struct Settings {
           }
           if (mask || val == "none") sponsorCategories = mask;
         }
-        else if (key == "large_text") largeText = val == "on";
+        else if (key == "large_text") { if (val == "on" && textSize == 0) textSize = 1; }  // versões antigas: liga/desliga
+        else if (key == "text_size" && (val == "0" || val == "1" || val == "2")) textSize = val[0] - '0';
         else if (key == "video_fit") videoFill = val == "fill";
         else if (key == "h264_loop_filter") h264FullFilter = val == "full";
         else if (key == "server") server = false;
@@ -95,6 +98,7 @@ struct Settings {
           if (key == "cols" && (n == 3 || n == 4)) cols = (int)n;
           if (key == "quality" && (n == 720 || n == 480 || n == 360)) quality = (int)n;
           if (key == "sync_ms") syncMs = (int)std::clamp(n, -2000L, 2000L);
+          if (key == "volume" && n >= 0 && n <= 100) volume = (int)(n / 5 * 5);
           if (key == "fps" && (n == 30 || n == 45 || n == 60 || n == 75)) fps = (int)n;
           if (key == "seen_build" && n > 0) seenBuild = (unsigned)n;
           if (key == "output_height" && (n == 480 || n == 720 || n == 1080)) outputHeight = (int)n;
@@ -121,7 +125,7 @@ struct Settings {
     FILE* f = std::fopen(tmp.c_str(), "w"); if (!f) return false;
     bool ok = std::fprintf(f, "lang=%s\ncols=%d\nquality=%d\nsound=%s\nsync_ms=%d\nsleep_what=xbox\ncaptions=%s\ncaption_lang=%s\nserver=off\n", i18n::code(lang), cols, quality, nest ? "nest" : "tv", syncMs, captions ? "on" : "off", captionLang.c_str()) > 0;
     ok = ok && std::fprintf(f,"video_mode=%s\noutput_height=%d\naudio_preference=%s\n",playback::modeName(videoMode),outputHeight,originalAudio ? "original" : "interface") > 0;
-    ok = ok && std::fprintf(f,"large_text=%s\nvideo_fit=%s\n",largeText ? "on" : "off",videoFill ? "fill" : "fit") > 0;
+    ok = ok && std::fprintf(f,"text_size=%d\nlarge_text=%s\nvideo_fit=%s\n",textSize,textSize > 0 ? "on" : "off",videoFill ? "fill" : "fit") > 0;
     ok = ok && std::fprintf(f,"sponsorblock=%s\n",sponsorBlock == sponsorblock::OFF ? "off" : sponsorBlock == sponsorblock::AUTO ? "auto" : "button") > 0;
     std::string categories;
     for (unsigned c = 0; c < yt::sponsorblock::CATEGORY_COUNT; ++c)
@@ -138,7 +142,7 @@ struct Settings {
     }
     ok = ok && std::fprintf(f,"settings_layout=%s\n",settingsLayout == 0 ? "tabs" : settingsLayout == 1 ? "categories" : "tiles") > 0;
     ok = ok && std::fprintf(f,"audio_channels=%s\n",surround == 3 ? "5.1" : surround == 2 ? "3d" : surround == 1 ? "wide" : "stereo") > 0;
-    ok = ok && std::fprintf(f,"fps=%d\nseen_build=%u\n",fps,seenBuild) > 0;
+    ok = ok && std::fprintf(f,"volume=%d\nfps=%d\nseen_build=%u\n",volume,fps,seenBuild) > 0;
     ok = ok && std::fprintf(f,"monitor=%s\n",monitor == 2 ? "full" : monitor == 1 ? "compact" : "off") > 0;
     ok = ok && std::fprintf(f,"animations=%s\n",animations == 0 ? "always" : animations == 2 ? "reduced" : animations == 3 ? "off" : "auto") > 0;
     ok = ok && std::fprintf(f,"shorts=%s\nerror_reports=%s\nui_sounds=%s\nselector=%s\nplayer_bar=%s\nandroid_color=%s\n",hideShorts ? "hide" : "row",errorReports ? "on" : "off",uiSounds == 0 ? "off" : uiSounds == 2 ? "bubble" : "classic",rgbSelector ? "rgb" : "classic",barNames[std::clamp(playerBar,0,5)],colorNames[std::clamp(androidColor,0,4)]) > 0;

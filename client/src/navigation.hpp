@@ -22,7 +22,7 @@ struct NavPage : ItemGrid {
   std::vector<Shelf> shelves;
   int shelf = 0;
   bool musicHome() const { return kind == "music"; }
-  void grid(int cols, bool hide) { ItemGrid::build(items,sel,cols,hide && !(kind == "channel" && tab == "shorts")); }
+  void grid(int cols, bool hide) { ItemGrid::build(items,sel,cols,hide && !(kind == "channel" && tab == "shorts"),kind == "history"); }
   int gridRow() const { return ItemGrid::gridRow(sel); }
   int gridPosition() const { return ItemGrid::gridPosition(sel); }
   bool moveGrid(int horizontal, int vertical) { return ItemGrid::moveGrid(sel,horizontal,vertical); }
@@ -125,10 +125,11 @@ struct Navigation {
       if (first && p.kind == "library" && p.error.empty()) {
         NavItem history; history.type = "history"; history.id = "HISTORY"; history.title = i18n::get(lang, K::History);
         NavItem later; later.type = "later"; later.id = "WL"; later.title = i18n::get(lang, K::WatchLater);
+        NavItem uploads; uploads.type = "uploads"; uploads.id = "UPLOADS"; uploads.title = i18n::get(lang, K::YourVideos); uploads.image = "local:uploads";
         NavItem mixes; mixes.type = "mixes"; mixes.id = "MIXES"; mixes.title = i18n::get(lang, K::Mixes);
         history.image = p.historyVideo; later.image = p.laterVideo;
         for (const auto& item : p.items) if (item.id.starts_with("RD") || item.id.starts_with("VLRD")) { mixes.image = item.image; break; }
-        p.items.insert(p.items.begin(), {history, later, mixes});
+        p.items.insert(p.items.begin(), {history, later, uploads, mixes});
       }
       format(p,g,lang,start);
       return;
@@ -156,7 +157,7 @@ struct Navigation {
       }
       for (auto& item : p.channels) item.byline = gfx::ellipsize(g, ui::F_CHAN, item.title, 142);
       int font = p.music && !p.musicHome() ? ui::F_HERO : ui::F_BIG;
-      std::string title = p.kind == "music" || p.kind == "library" || p.kind == "subscriptions" || p.kind == "later" || p.kind == "history" || p.title.empty() ? i18n::get(lang, titleKey(p)) : p.title;
+      std::string title = p.kind == "music" || p.kind == "library" || p.kind == "subscriptions" || p.kind == "later" || p.kind == "history" || p.kind == "uploads" || p.title.empty() ? i18n::get(lang, titleKey(p)) : p.title;
       p.displayTitle = gfx::ellipsize(g, font, title, ui::W-200-(p.kind=="channel" || p.kind=="playlist" || p.kind=="album" || p.kind=="music_playlist" ? 280 : 0)-(p.image.empty() ? 0 : p.music ? 110 : 96));
       std::string sub = p.subtitle;
       if (p.kind == "playlist" || p.kind == "music_playlist" || p.kind == "album" || p.kind == "later" || p.kind == "radio")
@@ -209,6 +210,7 @@ struct Navigation {
     if (p.kind == "subscriptions") return K::Subscriptions;
     if (p.kind == "history") return K::History;
     if (p.kind == "later") return K::WatchLater;
+    if (p.kind == "uploads") return K::YourVideos;
     if (p.kind == "music") return K::Music;
     if (p.kind == "music_recent") return K::MusicRecent;
     if (p.kind == "music_library") return K::Playlists;
@@ -285,8 +287,10 @@ struct Navigation {
     int cols=ui::columns(4); float cw=std::floor((ui::W-200-(cols-1)*24)/cols), art=p.music ? std::min(cw,246.f) : cw, h=p.music ? art : cw*9/16, rowH=h+(p.kind=="library" ? 28 : ui::large ? 114 : 100);
     p.grid(cols,hideShorts);
     float shortW=std::min(cw*.5f,112.f), shortH=shortW*16/9, shortHeading=std::max(30.f,g.fonts[ui::F_KEY].lineH+8), shortRowH=shortHeading+shortH+(ui::large ? 124 : 100);
+    const float groupH = g.fonts[ui::F_KEY].lineH + 14;  // título do dia no Histórico
+    auto rowHeight = [&](const ItemGrid::GridRow& r) { return (r.shorts ? shortRowH : rowH) + (r.heading.empty() ? 0.f : groupH); };
     float want = 0;
-    if (p.zone == 3) for (int row=0; row<p.gridRow(); ++row) want += p.rows[row].shorts ? shortRowH : rowH;
+    if (p.zone == 3) for (int row=0; row<p.gridRow(); ++row) want += rowHeight(p.rows[row]);
     p.scroll += (want - p.scroll) * ui::ease(0.24f);
     if (home) {
       int shelfCount=ui::large ? 2 : 3, shelfColumns=ui::narrow ? 4 : ui::large ? 5 : 7;
@@ -310,8 +314,12 @@ struct Navigation {
     float rowY = top-p.scroll;
     for (const auto& row : p.rows) {
       float y=rowY, artW=row.shorts ? shortW : art, artH=row.shorts ? shortH : h;
-      rowY += row.shorts ? shortRowH : rowH;
+      rowY += rowHeight(row);
       if (y < top-2 || y >= 646) continue;
+      if (!row.heading.empty()) {
+        if (y+g.fonts[ui::F_KEY].lineH <= 646) gfx::textBox(g,ui::F_KEY,gfx::ellipsize(g,ui::F_KEY,row.heading,ui::W-200),136,y,ui::W-200,ui::TEXT);
+        y += groupH;
+      }
       if (p.kind == "library" && !row.shorts && y+h > 656) continue;
       int first=0, visible=(int)row.items.size();
       if (row.shorts) {
@@ -339,7 +347,7 @@ struct Navigation {
         continue;
       }
       if (item.image.empty()) {
-        K k = item.type == "history" ? K::History : item.type == "later" ? K::WatchLater : item.type == "mixes" ? K::Mixes : K::Playlists;
+        K k = item.type == "history" ? K::History : item.type == "later" ? K::WatchLater : item.type == "mixes" ? K::Mixes : item.type == "uploads" ? K::YourVideos : K::Playlists;
         if (y+h/2-12+g.fonts[ui::F_H2].lineH <= 646) gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, tr(k), art - 32), x + 16, y + h / 2 - 12, ui::MUTED);
       }
       float ty = y + artH + 16, textW=row.shorts ? shortW : cw;
@@ -353,7 +361,7 @@ struct Navigation {
     }
     }
     if ((home ? p.items.empty() : p.rows.empty()) && !p.loading && !p.more) {
-      std::string msg = !p.error.empty() ? p.error : tr(channel && p.tab == "live" ? K::NoLive : K::Empty);
+      std::string msg = !p.error.empty() ? p.error : tr(channel && p.tab == "live" ? K::NoLive : p.kind == "uploads" ? K::NoUploads : K::Empty);
       float y = top + 42;
       for (const auto& line : gfx::wrap(g, ui::F_H2, msg, ui::W-200, 3)) { gfx::textBox(g, ui::F_H2, line, 136, y, ui::W-200, ui::MUTED); y += 34; }
     }

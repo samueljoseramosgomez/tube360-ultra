@@ -22,6 +22,21 @@ configure_file("${root}/bench/standalone/roots.hpp.in" roots.hpp @ONLY)
 add_library(tube360-yt STATIC "${root}/client/src/yt/https.cpp" "${root}/client/src/yt/client.cpp"
   "${root}/client/src/yt/console_account.cpp" "${root}/client/src/yt/account_transport.cpp" "${root}/client/src/yt/cast.cpp"
   "${root}/client/src/yt/sponsorblock.cpp")
+# Desafio `n` dos links de membros: QuickJS-ng sem modificação, mais o redutor e o serviço (nsig_service.cpp).
+set(qjs "${root}/client/third_party/quickjs-ng")
+# OBJECT: os objetos entram no libtube360-yt.a, que o kit de relink do console já liga (sem biblioteca nova para o relink.sh).
+add_library(quickjs-ng OBJECT "${qjs}/quickjs.c" "${qjs}/libregexp.c" "${qjs}/libunicode.c" "${qjs}/dtoa.c")
+target_compile_definitions(quickjs-ng PRIVATE _GNU_SOURCE QUICKJS_NG_BUILD)
+target_include_directories(quickjs-ng PUBLIC "${qjs}")
+target_compile_options(quickjs-ng PRIVATE -O2 -w)
+set_target_properties(quickjs-ng PROPERTIES C_STANDARD 11)
+if(XSDK)
+  target_compile_definitions(quickjs-ng PRIVATE __STDC_NO_ATOMICS__=1)
+endif()
+target_sources(tube360-yt PRIVATE "${root}/client/src/yt/nsig.cpp" "${root}/client/src/yt/nsig_service.cpp" $<TARGET_OBJECTS:quickjs-ng>)
+if(NOT XSDK)
+  target_link_libraries(tube360-yt PUBLIC m)
+endif()
 target_compile_features(tube360-yt PUBLIC cxx_std_17)
 target_include_directories(tube360-yt PUBLIC "${root}/client/src" PRIVATE "${root}/client/third_party" "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_definitions(tube360-yt PRIVATE PICOJSON_USE_LOCALE=0)

@@ -121,9 +121,13 @@ struct Player {
   std::atomic<float> statVideoCpu{0};
   std::shared_ptr<yt::ConsoleAccount> memberAccount;
   bool memberVideo = false;
+  bool sameUrlRetry = false;  // vídeo de membros: o 403 foi passageiro, a renovação reaproveita a mesma URL
   std::string memberResponse() {
     if (!memberVideo || !memberAccount || !memberAccount->active()) return {};
-    auto reply = memberAccount->request("/api/video/" + id + "/player?lang=" + requestLanguage);
+    // O TVHTML5 só entrega links tocáveis com o signatureTimestamp do player TV (o mesmo programa que resolve o `n`).
+    std::string path = "/api/video/" + id + "/player?lang=" + requestLanguage;
+    if (youtube) if (int sts = youtube->nsigTimestamp()) path += "&sts=" + std::to_string(sts);
+    auto reply = memberAccount->request(path);
     return reply.ok() ? std::move(reply.body) : std::string{};
   }
   std::unique_ptr<yt::Transport> transport;
@@ -152,6 +156,15 @@ struct Player {
   // áudio
   SDL_AudioStream* audio = nullptr; std::atomic<bool> hasAudio{false};
   float normalGain = 1, fadeGain = 1;
+  // Volume escolhido em Configurações (0..1), por cima do fade do timer e do volume do celular. Gravado em settings.txt (`volume`).
+  float userVolume = 1;
+  int volumePercent() const { return (int)std::lround(userVolume * 100); }
+  int setVolumePercent(int percent) {
+    percent = std::clamp(percent, 0, 100) / 5 * 5;
+    userVolume = percent / 100.f;
+    if (audio && audible) SDL_SetAudioStreamGain(audio, normalGain * fadeGain * userVolume);
+    return percent;
+  }
   std::atomic<bool> audible{true};
   uint64_t tvMutedSince = 0;
 #ifdef __XSDK__
@@ -173,11 +186,11 @@ struct Player {
   void sleepGain(float gain) {
     if (gain == fadeGain) return;
     fadeGain = gain;
-    if (audio && audible) SDL_SetAudioStreamGain(audio, normalGain * gain);
+    if (audio && audible) SDL_SetAudioStreamGain(audio, normalGain * gain * userVolume);
   }
   void tvSound(bool on) {
     if (audible == on) return;
-    if (audio && !SDL_SetAudioStreamGain(audio, on ? normalGain * fadeGain : 0.0f)) return;
+    if (audio && !SDL_SetAudioStreamGain(audio, on ? normalGain * fadeGain * userVolume : 0.0f)) return;
 #ifdef __XSDK__
     if (!on && audio && firstPts >= 0) {
       XsdkAudioStats stats{};
@@ -271,7 +284,8 @@ struct Player {
     qualityAvailable=1;qualityModesReady=false;manualQualityWarning=false;
     castMediaReady = false;
     endLiveReader = false; refreshed = renewing; renew = mediaReady = directReserveReady = false; actualHeight = actualFps = 0;
-    if (renewing) validUntil = 0;
+    if (renewing && !sameUrlRetry) validUntil = 0;
+    sameUrlRetry = false;
     SDL_SetAtomicInt(&netBytes, 0);
     original = retryConverted = false; originalWatch = 0; maxFrames = 10; startupFrames = 6; queueMin = maxFrames;
     speakerRequested = speaker; nest = false;

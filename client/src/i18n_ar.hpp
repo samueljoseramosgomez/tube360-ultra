@@ -131,6 +131,16 @@ inline const char* arabic(Key key) {
     case Key::UpdateDownload: return "تحديث";
     case Key::UpdateDownloading: return "جارٍ التنزيل والتحقق…";
     case Key::UpdateNextStart: return "سيُثبّت التحديث عند فتح Tube360 مجددًا.";
+    case Key::YourVideos: return "فيديوهاتك";
+    case Key::NoUploads: return "لا توجد فيديوهات مرفوعة بعد. تظهر هنا الفيديوهات التي ترفعها إلى قناتك، بما فيها الخاصة وغير المدرجة.";
+    case Key::TextNormal: return "عادي";
+    case Key::TextLarge: return "كبير";
+    case Key::TextLarger: return "أكبر";
+    case Key::SettingVolume: return "مستوى صوت الفيديو";
+    case Key::VolumeHelp: return "مستوى صوت الفيديوهات والموسيقى على التلفاز، بخطوات من 5. اليسار واليمين لتغييره. 100% هو الصوت الأصلي للفيديو.";
+    case Key::QuitTitle: return "الخروج من Tube360؟";
+    case Key::AnswerYes: return "نعم، خروج";
+    case Key::AnswerNo: return "لا";
     case Key::SettingFps: return "معدل الإطارات";
     case Key::FpsHelp: return "عدد الإطارات التي ترسمها الواجهة في الثانية. 60 هو الأكثر سلاسة؛ 45 حل وسط (على تلفاز 60 هرتز يبدّل الإطارات فتكون الحركة أقل انتظامًا)؛ 30 يترك الجهاز للفيديو ويقلل الحرارة. 75 تجريبي وغير معتمد.";
     case Key::UpdateLater: return "ليس الآن";
@@ -362,9 +372,9 @@ inline const char* arabic(Key key) {
     case Key::PlayerTimerOn: return "نشط";
     case Key::CaptionsLiveClock: return "ترجمة هذا البث غير متاحة في المشغّل";
     case Key::Spanish: return "Español";
-    case Key::LargeText: return "نص كبير";
+    case Key::LargeText: return "حجم النص";
     case Key::Enabled: return "مفعّل";
-    case Key::LargeTextHelp: return "نص أكبر وأعمدة أقل. مفعّل دائمًا على شاشات SD.";
+    case Key::LargeTextHelp: return "عادي أو كبير أو أكبر. الكبير والأكبر يعرضان أعمدة أقل. شاشات SD تستخدم الكبير على الأقل.";
     case Key::VideoFit: return "حجم الصورة";
     case Key::VideoFitLetterbox: return "ملاءمة (أشرطة)";
     case Key::VideoFitFill: return "ملء (اقتصاص)";
@@ -607,7 +617,7 @@ inline const char* arabic(Key key) {
     case Key::LocalVideos: return "فيديوهات";
     case Key::LocalPosition: return "موضع";
     case Key::LocalPositions: return "مواضع";
-    case Key::MembersXboxUnavailable: return "لا يمكن تشغيل فيديوهات الأعضاء على Xbox بعد.";
+    case Key::MembersXboxUnavailable: return "تعذّر تشغيل فيديو الأعضاء هذا الآن. حاول لاحقًا.";
     case Key::SettingShowShorts: return "عرض Shorts";
     case Key::SettingShortsRow: return "في صف";
     case Key::SettingShortsHide: return "إخفاء";

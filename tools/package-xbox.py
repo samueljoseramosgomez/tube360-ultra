@@ -113,6 +113,7 @@ def main():
         "OFL-NotoSansArabic.txt": "client/assets/OFL-NotoSansArabic.txt",
         "FriBidi-LGPL-2.1.txt": "client/third_party/fribidi/COPYING",
         "Phosphor-MIT.txt": "client/third_party/phosphor/LICENSE",
+        "QuickJS-ng-MIT.txt": "client/third_party/quickjs-ng/LICENSE",
         "FFmpeg-LGPL-2.1.txt": "tools/ffmpeg-x360/COPYING.LGPLv2.1",
         "MbedTLS-LICENSE.txt": ".work/src/mbedtls-3.6.8/LICENSE",
         "curl-COPYING.txt": ".work/src/curl-xenon-a6b70bd06820e1c625f47fe0e592e08c5daaa6b4/COPYING",

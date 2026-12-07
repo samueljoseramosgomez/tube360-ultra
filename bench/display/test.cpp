@@ -67,11 +67,11 @@ int main(int argc,char** argv) {
   check(i18n::shortDate("2026-01-24",i18n::Lang::ES)=="24 ene 2026","Spanish dates");
   std::string dir=(std::filesystem::temp_directory_path()/"tube360-display-XXXXXX").string();
   std::vector<char> path(dir.begin(),dir.end()); path.push_back(0); check(mkdtemp(path.data()),"isolated settings directory"); dir=std::string(path.data())+"/";
-  Settings settings; settings.lang=i18n::Lang::ES; settings.outputHeight=480; settings.largeText=true; settings.videoFill=true;
+  Settings settings; settings.lang=i18n::Lang::ES; settings.outputHeight=480; settings.textSize=2; settings.videoFill=true;
   check(settings.save(dir),"save new settings"); Settings loaded; loaded.load(dir);
-  check(loaded.lang==i18n::Lang::ES && loaded.outputHeight==480 && loaded.largeText && loaded.videoFill,"new settings survive restart");
+  check(loaded.lang==i18n::Lang::ES && loaded.outputHeight==480 && loaded.textSize==2 && loaded.videoFill,"new settings survive restart");
   { std::ofstream out(dir+"settings.txt"); out<<"lang=pt\noutput_height=999\nlarge_text=off\nvideo_fit=fit\n"; }
-  loaded.load(dir); check(loaded.outputHeight==720 && !loaded.largeText && !loaded.videoFill && loaded.lang==i18n::Lang::PT,"legacy and invalid settings preserve defaults");
+  loaded.load(dir); check(loaded.outputHeight==720 && loaded.textSize==0 && !loaded.videoFill && loaded.lang==i18n::Lang::PT,"legacy and invalid settings preserve defaults");
   Http h(argv[1]); yt::Client client(h); client.setLanguage("es");
   check(!client.home().cards.empty(),"Spanish public Home uses product client");
   client.setLanguage("pt"); h.language="pt"; h.region="BR"; check(!client.search("fútbol").cards.empty(),"locale changes on reused public context");

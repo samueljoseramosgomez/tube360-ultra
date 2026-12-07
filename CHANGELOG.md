@@ -4,6 +4,14 @@
 
 ### Added
 
+- From upstream 0.4.1, adapted to Ultra (version 4.5.5, build 50505):
+  - Exit confirmation: the power icon in the side menu and View on Home ask "Quit Tube360?" (A quits, B stays).
+  - Video volume (Settings → Sound → Video volume, `volume=0..100` in steps of 5): scales the player's gain, also with the sleep fade and on the TV.
+  - Three text sizes (Settings → Appearance → Text size: Normal, Large, Larger; `text_size=0|1|2`, the old `large_text=on` reads as Large). SD screens start at Large.
+  - Video cards on Home and the public feeds show the channel, views and upload date, and the duration when YouTube sends it.
+  - History grouped by day (Today, Yesterday, …) and a **Your videos** shortcut in the Library for the signed-in account (`myVideosId` rule, optional in older signed rules).
+  - Members-only videos play: the `n` challenge of the TV links is solved with YouTube's own TV player script in an embedded QuickJS-ng engine (MIT, `client/third_party/quickjs-ng`), and the account `/player` call carries the player's `signatureTimestamp`. A 403 first retries the same link, then renews it once; only then the members message appears. Rules gain optional `tvPlayerPath` and `nsig` (0 turns it off). Members-only live streams by segments are not included.
+  - Phone remote: the phone page has Play/Pause, Volume − and Volume + (hold to repeat) besides the D-pad; volume changes are saved and shown as a toast.
 - Changes from every skipped version: updating from an older version (for example 4.4 → 4.5.3) now lists what changed in each version in between, newest first, with the version number as a title. The update menu shows "What's new · N versions" (Y expands, ↑/↓ scroll, with a scroll bar), and so does the thank-you window after restarting. The list comes from `updates/history.json`, signed separately with the app key (`tools/update-history.py add updates/app.json`, then `tools/sign-updates.py sign updates/history.json`); `app.json` is unchanged so older versions keep reading it, and without a valid history the menu shows the manifest notes as before.
 - "Thanks for updating!" window: the first time a newer version opens (`seen_build=` in settings is lower than the build; a fresh install only records it), Home shows a panel that springs in with spinning rays, a beating heart, a self-drawing green check, orbiting sparkles, the new version in a shining chip, the release notes saved when the update finished downloading (`update-notes.txt`, removed after showing) and confetti. A or B closes it, X ("More confetti") fires another burst with a sound, ←/→ move the spring focus.
 - "Restart now" in the update menu once the update is ready (B "Not now" keeps the old behavior): the app shows "Restarting…", closes cleanly, hands the GPU back and launches `default.xex`, which installs the downloaded version and opens it. On PC the app just closes.

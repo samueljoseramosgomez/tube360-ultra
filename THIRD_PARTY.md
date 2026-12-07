@@ -10,6 +10,7 @@ Tube360 is MIT licensed (see `LICENSE`). It ships or depends on:
 | [Noto Sans Arabic 2.012](https://github.com/notofonts/arabic/releases/tag/NotoSansArabic-v2.012) | `client/assets/noto-sans-arabic-*.ttf`, unmodified Light/Regular/SemiBold/Bold | SIL OFL 1.1 (`client/assets/OFL-NotoSansArabic.txt`) |
 | [Inter](https://rsms.me/inter/) typeface by Rasmus Andersson | `client/assets/inter-*.ttf` | SIL Open Font License 1.1 (`client/assets/OFL-Inter.txt`) |
 | [Phosphor Icons](https://phosphoricons.com) (player controls and ratings) | `client/third_party/phosphor/`, rasterized into `client/src/icons.hpp` by `tools/gen-icons.py` | MIT (`client/third_party/phosphor/LICENSE`) |
+| [quickjs-ng 0.18.0](https://github.com/quickjs-ng/quickjs/releases/tag/v0.18.0) | `client/third_party/quickjs-ng/`, JS engine for the YouTube `n` throttling challenge of members videos (`client/src/yt/nsig_service.cpp`, linked into the app; sources unmodified; libc, CLI and tests left out) | MIT (`client/third_party/quickjs-ng/LICENSE`) |
 | [yt-cast-receiver](https://github.com/patrickkfkan/yt-cast-receiver) | `cast/` (npm) | MIT |
 | [YouTube.js](https://github.com/LuanRT/YouTube.js) (`youtubei.js`) | `cast/` (npm), the YouTube account | MIT |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | server (pip) | Unlicense |
