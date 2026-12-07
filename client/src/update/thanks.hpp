@@ -1,0 +1,240 @@
+#pragma once
+#include "ui.hpp"
+// Janela "¡Gracias por actualizar!": aparece uma vez na primeira abertura depois de uma atualização
+// (settings.seenBuild < buildId). Painel com mola, raios girando atrás de um coração que pulsa, check que se
+// desenha, confete com gravidade, versão nova num chip, novidades em cascata (salvas quando a atualização
+// ficou pronta) e botões: A "¡A disfrutar!", X "Más confeti" (cada toque solta outra rajada com som).
+// Com animações reduzidas não há partículas; desligadas, tudo vai direto ao destino.
+
+namespace updates {
+struct Thanks {
+    using Sp = UI::Sp;
+    bool open = false, pending = false;
+    string version, notesRaw[3];
+    std::vector<string> notes;
+    i18n::Lang language = i18n::Lang::EN;
+    float width = -1;
+    uisound::Player* sound = nullptr;
+    uint64_t openAt = 0, pressAt = 0, bursts[4] = {};
+    int focus = 0, pressed = -1, burstCount = 0;
+    Sp panel, focusX, focusW;
+
+    static uint64_t clock() { return SDL_GetTicks(); }
+    void play(uisound::Kind k, float pitch = 1) { if (sound) sound->play(k, pitch); }
+    static string file(const string& dir) { return dir + "update-notes.txt"; }
+
+    // Guarda versão e novidades quando a atualização fica pronta: depois do reinício o manifesto não está à mão.
+    static void save(const string& dir, const Manifest& app) {
+        FILE* f = std::fopen(file(dir).c_str(), "w");
+        if (!f) return;
+        auto line = [&](const char* key, string v) {
+            for (auto& c : v) if (c == '\n' || c == '\r') c = ' ';
+            std::fprintf(f, "%s=%s\n", key, v.c_str());
+        };
+        line("version", app.version); line("en", app.notesEn); line("pt", app.notesPt); line("es", app.notesEs);
+        std::fclose(f);
+    }
+    // Prepara a janela; abre quando a Home estiver livre (depois da intro).
+    void begin(const string& dir, const char* current) {
+        pending = true; version = current;
+        if (FILE* f = std::fopen(file(dir).c_str(), "r")) {
+            char buf[4096];
+            string saved;
+            while (std::fgets(buf, sizeof buf, f)) {
+                string s = buf;
+                while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+                size_t eq = s.find('=');
+                if (eq == string::npos) continue;
+                string k = s.substr(0, eq), v = s.substr(eq + 1);
+                if (k == "version") saved = v;
+                else if (k == "en") notesRaw[0] = v;
+                else if (k == "pt") notesRaw[1] = v;
+                else if (k == "es") notesRaw[2] = v;
+            }
+            std::fclose(f);
+            // Novidades de outra versão (atualização aplicada por fora) não valem para esta.
+            if (saved != version) for (auto& n : notesRaw) n.clear();
+            std::remove(file(dir).c_str());
+        }
+    }
+    void show() {
+        pending = false; open = true; openAt = clock(); focus = 0; pressed = -1; burstCount = 0;
+        burst(); play(uisound::UPD_READY);
+    }
+    void burst() { bursts[burstCount % 4] = clock(); ++burstCount; }
+    void close() { open = false; play(uisound::BACK); }
+    bool showing() const { return open || panel.x > 0.02f; }
+
+    // Botões: 0 = A "¡A disfrutar!" (fecha), 1 = X "Más confeti".
+    bool input(Input& in) {
+        if (!open) return false;
+        auto fire = [&](int i) {
+            pressed = i; pressAt = clock();
+            if (i == 0) close();
+            else { burst(); play(uisound::UPD_READY, 0.9f + 0.05f * float(burstCount % 5)); }
+        };
+        if (in.hit(Input::LEFT)) { if (focus > 0) { --focus; play(uisound::MOVE); } else play(uisound::BUMP); }
+        else if (in.hit(Input::RIGHT)) { if (focus < 1) { ++focus; play(uisound::MOVE); } else play(uisound::BUMP); }
+        else if (in.hit(Input::A)) fire(focus);
+        else if (in.hit(Input::X)) { focus = 1; fire(1); }
+        else if (in.hit(Input::B) || in.hit(Input::START)) close();
+        in.clear();
+        return true;
+    }
+
+    void layout(gfx::Gfx& g, i18n::Lang lang) {
+        if (lang == language && width == ui::W) return;
+        language = lang; width = ui::W;
+        const string& text = lang == i18n::Lang::PT ? notesRaw[1] : lang == i18n::Lang::ES && !notesRaw[2].empty() ? notesRaw[2] : notesRaw[0];
+        notes.clear();
+        const float noteW = std::min(780.f, ui::W - 80) - 120;
+        size_t at = 0;
+        while (at < text.size() && notes.size() < 5) {
+            size_t end = text.find(". ", at);
+            end = end == string::npos ? text.size() : end + 1;
+            string item = text.substr(at, end - at);
+            while (!item.empty() && (item[0] == ' ' || item[0] == '-')) item.erase(0, 1);
+            if (!item.empty()) for (auto& l : gfx::wrap(g, ui::F_SMALL, item, noteW, 2)) if (notes.size() < 5) notes.push_back(l);
+            at = end + 1;
+        }
+    }
+
+    // Coração desenhado com dois círculos e um triângulo.
+    static void heart(gfx::Gfx& g, float cx, float cy, float s, Color c) {
+        float r = s * 0.3f;
+        gfx::rect(g, cx - 2 * r, cy - 1.6f * r, 2 * r, 2 * r, c, r);
+        gfx::rect(g, cx, cy - 1.6f * r, 2 * r, 2 * r, c, r);
+        gfx::triangle(g, cx - 1.93f * r, cy - 0.25f * r, cx + 1.93f * r, cy - 0.25f * r, cx, cy + 1.9f * r, c);
+    }
+
+    void draw(gfx::Gfx& g, i18n::Lang lang) {
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const uint64_t now = clock();
+        const bool calm = ui::reduced(), still = ui::fxOff();
+        float t = float(now) / 1000.f, st = float(now - openAt) / 1000.f;
+        panel.step(open ? 1.f : 0.f, 0.13f, 0.68f);
+        if (!showing()) return;
+        if (still) st = 10;
+        layout(g, lang);
+        const float k = std::clamp(panel.x, 0.f, 1.2f), vis = UI::clamp01(panel.x);
+        auto in = [&](float delay) { return still ? 1.f : UI::clamp01((st - delay) / 0.35f) * vis; };
+        const Color A = rgb(0xff0f3c), B = rgb(0xff8a3d), G = rgb(0x22c55e);
+
+        gfx::rect(g, -400, -400, ui::W + 800, ui::H + 800, {0, 0, 0, 0.74f * vis}, 0);
+        const float lineH = std::max(26.f, g.fonts[ui::F_SMALL].lineH + 2), notesH = notes.empty() ? 0.f : 62 + float(notes.size()) * lineH;
+        const float P = std::min(780.f, ui::W - 80), PH = 420 + notesH, L = (ui::W - P) / 2, T = (720 - PH) / 2 + (1 - k) * 70;
+        if (!calm) gfx::rect(g, L - 30, T - 30, P + 60, PH + 60, ui::alpha(A, (0.12f + 0.05f * std::sin(t * 2)) * vis), 60, 60);
+        gfx::shadow(g, L, T + 12, P, PH, 26, 34, 0.6f * vis);
+        gfx::rect(g, L, T, P, PH, ui::alpha(ui::SURFACE, vis), 24);
+        // Faixa de cor que corre no topo.
+        {
+            float sh = calm ? 0.5f : std::fmod(t * 0.4f, 1.f);
+            gfx::hgrad(g, L + 28, T, P - 56, 5, ui::alpha(ui::mix(A, B, sh), vis), ui::alpha(ui::mix(B, G, sh), vis), 2.5f);
+        }
+        if (vis < 0.05f) return;
+
+        // Herói: raios girando, aro que pulsa, coração que bate e o check verde.
+        const float cx = ui::W / 2, cy = T + 128, R = 70;
+        if (!calm) for (int i = 0; i < 12; ++i) {
+            float a = t * 0.5f + float(i) * 3.14159265f / 6, a2 = a + 0.13f;
+            gfx::triangle(g, cx, cy, cx + std::cos(a) * R * 1.75f, cy + std::sin(a) * R * 1.75f, cx + std::cos(a2) * R * 1.75f,
+                          cy + std::sin(a2) * R * 1.75f, ui::alpha(i % 2 ? B : A, 0.10f * in(0.1f)));
+        }
+        float pop = UI::outBack(st / 0.55f) * vis, beat = calm ? 1 : 1 + 0.06f * std::max(0.f, std::sin(t * 6.3f)) * (std::fmod(t, 1.2f) < 0.5f ? 1 : 0);
+        if (!calm) { float p = std::fmod(t * 0.6f, 1.f); gfx::arc(g, cx, cy, R + p * 30, 3, 1, ui::alpha(A, 0.35f * (1 - p) * vis), ui::alpha(B, 0.35f * (1 - p) * vis)); }
+        float r2 = R * pop * beat;
+        gfx::vgrad(g, cx - r2, cy - r2, 2 * r2, 2 * r2, ui::alpha(A, vis), ui::alpha(rgb(0xb3002a), vis), r2);
+        heart(g, cx, cy - 4, 96 * pop * beat, ui::alpha(ui::TEXT, vis));
+        // Selo verde com o check, no canto do círculo.
+        {
+            float bp = UI::outBack((st - 0.45f) / 0.4f) * vis, bx = cx + R * 0.72f, by = cy + R * 0.72f, br = 24 * bp;
+            if (br > 1) {
+                gfx::rect(g, bx - br - 4, by - br - 4, 2 * br + 8, 2 * br + 8, ui::alpha(ui::SURFACE, vis), br + 4);
+                gfx::vgrad(g, bx - br, by - br, 2 * br, 2 * br, rgb(0x4ade80), rgb(0x16a34a), br);
+                UI::check(g, bx, by, 30 * bp, (st - 0.6f) / 0.5f, 5, ui::TEXT);
+            }
+        }
+        // Estrelinhas orbitando.
+        if (!calm) for (int i = 0; i < 5; ++i) {
+            float a = t * (0.9f + 0.15f * i) + i * 1.256f, rr = R + 34 + 8 * std::sin(t * 2 + i);
+            float sx = cx + std::cos(a) * rr, sy = cy + std::sin(a) * rr * 0.6f, z = 4 + 2 * std::sin(t * 4 + i);
+            Color c = ui::alpha(i % 2 ? rgb(0xffd23f) : rgb(0xffffff), 0.8f * in(0.3f));
+            gfx::rect(g, sx - z, sy - 1.2f, 2 * z, 2.4f, c, 1.2f);
+            gfx::rect(g, sx - 1.2f, sy - z, 2.4f, 2 * z, c, 1.2f);
+        }
+
+        // Título, versão e novidades.
+        float y = T + 232;
+        {
+            float a = in(0.35f), off = (1 - a) * 18;
+            gfx::text(g, ui::F_H2, tr(K::ThanksTitle), cx, y + off, ui::alpha(ui::TEXT, a), 1);
+            y += g.fonts[ui::F_H2].lineH + 10;
+        }
+        {
+            float a = in(0.5f);
+            string label = string(tr(K::ThanksVersion)) + " ";
+            float lw = gfx::textWidth(g, ui::F_SMALL, label), vw = gfx::textWidth(g, ui::F_BADGE, version) + 24, total = lw + vw;
+            float x = cx - total / 2;
+            gfx::text(g, ui::F_SMALL, label, x, y + 2, ui::alpha(ui::MUTED, a));
+            float shine = calm ? 0 : std::fmod(t * 0.5f, 1.f);
+            gfx::hgrad(g, x + lw, y, vw, 28, ui::alpha(ui::mix(A, B, shine), a), ui::alpha(ui::mix(B, A, shine), a), 14);
+            gfx::text(g, ui::F_BADGE, version, x + lw + 12, y + 5, ui::alpha(ui::TEXT, a));
+            y += 46;
+        }
+        if (!notes.empty()) {
+            const float bh = 44 + float(notes.size()) * lineH;
+            float a = in(0.6f);
+            gfx::rect(g, L + 32, y, P - 64, bh, ui::alpha(ui::SURFACE2, 0.7f * a), 16);
+            gfx::text(g, ui::F_TINY, tr(K::UpdateNews), L + 52, y + 12, ui::alpha(B, a));
+            for (size_t i = 0; i < notes.size(); ++i) {
+                float c = still ? 1 : UI::clamp01((st - 0.75f - 0.1f * float(i)) / 0.3f) * vis, ly = y + 38 + float(i) * lineH;
+                gfx::rect(g, L + 54, ly + 9, 6, 6, ui::alpha(G, c), 3);
+                gfx::text(g, ui::F_SMALL, notes[i], L + 72 + (1 - c) * 20, ly, ui::alpha(ui::TEXT, 0.9f * c));
+            }
+        }
+
+        // Botões com foco de mola e onda ao apertar.
+        const char* glyphs[2] = {"A", "X"};
+        Color gcol[2] = {XA, XX};
+        const char* labels[2] = {tr(K::ThanksGo), tr(K::ThanksConfetti)};
+        const float bh = 52, byy = T + PH - 76;
+        float xs[2], ws[2], total = 0;
+        for (int i = 0; i < 2; ++i) { ws[i] = gfx::textWidth(g, ui::F_SMALL, labels[i]) + 92; total += ws[i]; }
+        total += 14;
+        xs[0] = cx - total / 2; xs[1] = xs[0] + ws[0] + 14;
+        if (open) { focusX.step(xs[focus], 0.2f, 0.68f); focusW.step(ws[focus], 0.2f, 0.68f); }
+        if (focusW.x < 1) { focusX.x = xs[focus]; focusW.x = ws[focus]; }
+        for (int i = 0; i < 2; ++i) { float a = in(0.8f + 0.06f * i); gfx::rect(g, xs[i], byy + (1 - a) * 20, ws[i], bh, ui::alpha(ui::SURFACE2, a), bh / 2); }
+        {
+            float breathe = calm ? 0 : 2 * std::sin(t * 3.2f), fx = focusX.x - breathe / 2, fw = focusW.x + breathe, a = in(0.8f);
+            if (!calm) gfx::rect(g, fx - 6, byy - 6, fw + 12, bh + 12, ui::alpha(A, 0.22f * a), bh / 2 + 6, 14);
+            gfx::hgrad(g, fx, byy, fw, bh, ui::alpha(A, a), ui::alpha(B, a), bh / 2);
+        }
+        float pressK = pressed >= 0 ? UI::clamp01(float(now - pressAt) / 450.f) : 1;
+        if (pressed >= 0 && pressK < 1 && !calm) {
+            float bx = xs[pressed] + ws[pressed] / 2, r = 20 + pressK * ws[pressed] * 0.6f;
+            gfx::rect(g, bx - r, byy + bh / 2 - r, 2 * r, 2 * r, {1, 1, 1, 0.3f * (1 - pressK)}, r);
+        }
+        for (int i = 0; i < 2; ++i) {
+            float a = in(0.8f + 0.06f * i), off = (1 - a) * 20;
+            float gw = buttonGlyph(g, xs[i] + 22, byy + 13 + off, glyphs[i], ui::alpha(gcol[i], a));
+            gfx::text(g, ui::F_SMALL, labels[i], xs[i] + 22 + gw + 12, byy + 14 + off, ui::alpha(i == focus ? ui::TEXT : ui::MUTED, a));
+        }
+
+        // Confete: cada rajada sai do coração com velocidade e cor fixas por índice, gravidade e queda de opacidade.
+        if (!calm) {
+            const unsigned colors[6] = {0xff0f3c, 0xffd23f, 0x3ea6ff, 0x22c55e, 0xa78bfa, 0xff8a3d};
+            for (int b = 0; b < std::min(burstCount, 4); ++b) {
+                float bt = float(now - bursts[b]) / 1000.f;
+                if (bt > 3.2f) continue;
+                for (int i = 0; i < 44; ++i) {
+                    float a = float(i) * 2.399963f + float(b), sp = 160 + float((i * 37 + b * 11) % 140);
+                    float x = cx + std::cos(a) * sp * bt, yy = cy + std::sin(a) * sp * bt * 0.8f - 180 * bt + 300 * bt * bt;
+                    float fade = UI::clamp01(1 - (bt - 2.2f)) * vis, z = 4 + float(i % 3), spin = std::sin(bt * 9 + i);
+                    gfx::rect(g, x - z, yy - z * 0.6f * std::fabs(spin), 2 * z, std::max(1.5f, 1.2f * z * std::fabs(spin)), ui::alpha(rgb(colors[i % 6]), fade), 1.5f);
+                }
+            }
+        }
+    }
+};
+}

@@ -26,13 +26,16 @@ struct Settings {
   int ultraStyle = 3;  // selo ULTRA ao lado do nome: 0 arco-íris, 1 vermelho, 2 máquina, 3 dourado, 4 Xbox, 5 ola, 6 glitch
   int intro = 4;  // intro de abertura: 0 desligada, 1..8 vídeo (intro::), 9 aleatória
   int settingsLayout = 2;  // tela de Configurações: 0 abas LB/RB, 1 categorias + detalhe, 2 mosaico de cartões
-  int fps = 60;  // limite de quadros da interface: 30, 45 ou 60 (a tela continua a 60 Hz)
+  int fps = 60;  // limite de quadros da interface: 30, 45, 60 ou 75 (beta, sem vsync)
+  unsigned seenBuild = 0;  // última versão aberta; menor que a atual = acabou de atualizar
+  bool existed = false;  // settings.txt já existia (instalação nova não mostra o "obrigado")
   int surround = 1;  // modo de som: 0 estéreo, 1 estéreo amplo, 2 fones 3D, 3 5.1 (audio::Mode)
   std::string captionLang;
 
   void load(const std::string& dir) {
     *this = Settings{};
     if (FILE* f = std::fopen((dir + "settings.txt").c_str(), "r")) {
+      existed = true;
       char line[256];
       while (std::fgets(line, sizeof(line), f)) {
         std::string s = line;
@@ -92,7 +95,8 @@ struct Settings {
           if (key == "cols" && (n == 3 || n == 4)) cols = (int)n;
           if (key == "quality" && (n == 720 || n == 480 || n == 360)) quality = (int)n;
           if (key == "sync_ms") syncMs = (int)std::clamp(n, -2000L, 2000L);
-          if (key == "fps" && (n == 30 || n == 45 || n == 60)) fps = (int)n;
+          if (key == "fps" && (n == 30 || n == 45 || n == 60 || n == 75)) fps = (int)n;
+          if (key == "seen_build" && n > 0) seenBuild = (unsigned)n;
           if (key == "output_height" && (n == 480 || n == 720 || n == 1080)) outputHeight = (int)n;
         }
       }
@@ -134,7 +138,7 @@ struct Settings {
     }
     ok = ok && std::fprintf(f,"settings_layout=%s\n",settingsLayout == 0 ? "tabs" : settingsLayout == 1 ? "categories" : "tiles") > 0;
     ok = ok && std::fprintf(f,"audio_channels=%s\n",surround == 3 ? "5.1" : surround == 2 ? "3d" : surround == 1 ? "wide" : "stereo") > 0;
-    ok = ok && std::fprintf(f,"fps=%d\n",fps) > 0;
+    ok = ok && std::fprintf(f,"fps=%d\nseen_build=%u\n",fps,seenBuild) > 0;
     ok = ok && std::fprintf(f,"monitor=%s\n",monitor == 2 ? "full" : monitor == 1 ? "compact" : "off") > 0;
     ok = ok && std::fprintf(f,"animations=%s\n",animations == 0 ? "always" : animations == 2 ? "reduced" : animations == 3 ? "off" : "auto") > 0;
     ok = ok && std::fprintf(f,"shorts=%s\nerror_reports=%s\nui_sounds=%s\nselector=%s\nplayer_bar=%s\nandroid_color=%s\n",hideShorts ? "hide" : "row",errorReports ? "on" : "off",uiSounds == 0 ? "off" : uiSounds == 2 ? "bubble" : "classic",rgbSelector ? "rgb" : "classic",barNames[std::clamp(playerBar,0,5)],colorNames[std::clamp(androidColor,0,4)]) > 0;

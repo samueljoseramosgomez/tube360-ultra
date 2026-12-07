@@ -17,7 +17,8 @@ struct UI {
             while (n > 0) { float s = std::min(1.f, n); v = (v + (target - x) * k * s) * std::pow(damp, s); x += v * s; n -= s; }
         }
     };
-    enum Action { DOWNLOAD, NOTES, CLOSE, CHECK, ASK_CANCEL, CANCEL, KEEP };
+    enum Action { DOWNLOAD, NOTES, CLOSE, CHECK, ASK_CANCEL, CANCEL, KEEP, RESTART };
+    static constexpr uint64_t BANNER_MS = 15000;  // o aviso do Início some sozinho depois de 15 s
     struct Button { const char* glyph; Color color; K label; Action action; };
 
     Status status;
@@ -30,7 +31,7 @@ struct UI {
     uisound::Player* sound = nullptr;
 
     State last = State::IDLE;
-    bool seen = false, confirm = false, expanded = false, bannerSeen = false;
+    bool seen = false, confirm = false, expanded = false, bannerSeen = false, restartRequested = false;
     uint64_t openAt = 0, stateAt = 0, pressAt = 0, bannerAt = 0;
     int focus = 0, pressed = -1, tickBucket = -1;
     Sp panel, focusX, focusW, shown, notesH, bannerK;
@@ -114,6 +115,7 @@ struct UI {
     }
     string settingsValue(i18n::Lang) const { return status.app.build ? status.app.version : string(appVersion); }
     bool showing() const { return open || panel.x > 0.02f; }
+    bool bannerVisible() const { return status.app.build && bannerSeen && clock() - bannerAt < BANNER_MS; }
     void openPanel() { open = true; openAt = clock(); focus = 0; confirm = false; expanded = false; pressed = -1; play(uisound::UPD_OPEN); }
     void show(Service& service) { openPanel(); service.requestCheck(); }
     void close(bool sound = true) { open = false; confirm = false; if (sound) play(uisound::BACK); }
@@ -132,8 +134,9 @@ struct UI {
             else b.push_back({"B", XB, K::Cancel, ASK_CANCEL});
             break;
         case State::READY:
-            b.push_back({"A", XA, K::UpdateGotIt, CLOSE});
+            b.push_back({"A", XA, K::UpdateRestartNow, RESTART});
             if (more) b.push_back({"Y", XY, expanded ? K::UpdateSeeLess : K::UpdateSeeAll, NOTES});
+            b.push_back({"B", XB, K::UpdateLater, CLOSE});
             break;
         case State::ERROR:
             b.push_back({"A", XA, K::UpdateRetry, DOWNLOAD});
@@ -158,11 +161,12 @@ struct UI {
         case ASK_CANCEL: confirm = true; focus = 0; play(uisound::BUMP); break;
         case CANCEL: service.cancelDownload(); confirm = false; play(uisound::UPD_CANCEL); break;
         case KEEP: confirm = false; focus = 0; play(uisound::SELECT); break;
+        case RESTART: restartRequested = true; play(uisound::UPD_READY); break;  // o laço principal fecha e relança default.xex
         }
     }
     bool input(Service& service, Input& in, bool onHome, bool inSettings = false) {
         if (!onHome && !inSettings) { open = false; return false; }
-        if (!open && onHome && status.app.build && in.hit(Input::LB)) { openPanel(); return true; }
+        if (!open && onHome && bannerVisible() && in.hit(Input::LB)) { openPanel(); return true; }
         if (!open) return false;
         auto list = buttons();
         int n = int(list.size());
@@ -322,7 +326,7 @@ struct UI {
     }
 
     void drawBanner(gfx::Gfx& g, i18n::Lang lang, double t) {
-        bannerK.step(status.app.build ? 1.f : 0.f, 0.12f, 0.7f);
+        bannerK.step(bannerVisible() ? 1.f : 0.f, 0.12f, 0.7f);
         if (bannerK.x < 0.01f) return;
         const float w = std::min(470.f, ui::W - 160), h = 60, y = 584;
         const float x = ui::W - 40 - w + (1 - bannerK.x) * (w + 60);
@@ -343,6 +347,9 @@ struct UI {
         float gx = x + 70;
         float gw = buttonGlyph(g, gx, by - 15, "LB", ui::alpha(XG, blink));
         gfx::text(g, ui::F_SMALL, banner, gx + gw + 10, by - 13, ui::TEXT);
+        // Cuenta atrás: a barra embaixo encolhe até o aviso sair (15 s).
+        const float left = 1.f - std::clamp(since * 1000.f / float(BANNER_MS), 0.f, 1.f);
+        gfx::rect(g, x + 18, y + h - 7, (w - 36) * left, 3, ui::alpha(col, 0.75f), 1.5f);
         (void)lang;
     }
 

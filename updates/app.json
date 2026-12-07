@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 50501,
-  "version": "4.5.1",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.1/tube360.xex",
-  "size": 12173312,
-  "sha256": "89fe286b00105cc840e84104a2734af689b862f039204b8b2d3c7f5196ba8dbf",
+  "build": 50502,
+  "version": "4.5.2",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.2/tube360.xex",
+  "size": 12197888,
+  "sha256": "e1a8ab0b56f6708ff577e348e8f07c7e352c039c6c257f525437bccbd3d2eacd",
   "notes": {
-    "en": "Choose your frame rate: 30, 45 or 60 FPS in Settings, Display. 30 frees the console for video and runs cooler.",
-    "pt": "Escolha os quadros por segundo: 30, 45 ou 60 FPS em Configurações, Tela. 30 libera o console para o vídeo e esquenta menos.",
-    "es": "Elige los fotogramas por segundo: 30, 45 o 60 FPS en Configuración, Pantalla. 30 libera la consola para el video y se calienta menos."
+    "en": "Fixed: A on App updates opens the update menu again. Fixed: A on SponsorBlock opens its settings again (also Account, Find speakers and Storage). Fixed: RB now goes to the next Settings group and LB to the previous one. The Home update notice closes by itself after 15 seconds. Automatic quality shows the Recommended label. New Restart now button when the update is ready. Animated Thanks for updating window with confetti. 75 fps beta with an overheating warning (not recommended; the TV still shows up to 60).",
+    "pt": "Corrigido: A em Atualizações do app volta a abrir o menu de atualização. Corrigido: A no SponsorBlock volta a abrir as configurações (também Conta, Procurar alto-falantes e Armazenamento). Corrigido: RB agora vai para o próximo grupo das Configurações e LB para o anterior. O aviso de atualização do Início fecha sozinho depois de 15 segundos. A qualidade automática mostra a etiqueta Recomendado. Novo botão Reiniciar agora quando a atualização fica pronta. Janela animada Obrigado por atualizar com confete. 75 fps beta com aviso de superaquecimento (não recomendado; a TV continua mostrando até 60).",
+    "es": "Arreglado: A en Actualizaciones de la app vuelve a abrir el menú de actualización. Arreglado: A en SponsorBlock vuelve a abrir sus configuraciones (también Cuenta, Buscar altavoces y Almacenamiento). Arreglado: RB ahora va al grupo siguiente de Configuración y LB al anterior. El aviso de actualización del Inicio se cierra solo a los 15 segundos. La calidad automática muestra la etiqueta Recomendado. Nuevo botón Reiniciar ahora cuando la actualización está lista. Ventana animada Gracias por actualizar con confeti. 75 fps beta con advertencia de sobrecalentamiento (no recomendable; el televisor sigue mostrando hasta 60)."
   }
 }

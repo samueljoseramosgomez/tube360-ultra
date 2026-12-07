@@ -132,7 +132,7 @@ inline const char* arabic(Key key) {
     case Key::UpdateDownloading: return "جارٍ التنزيل والتحقق…";
     case Key::UpdateNextStart: return "سيُثبّت التحديث عند فتح Tube360 مجددًا.";
     case Key::SettingFps: return "معدل الإطارات";
-    case Key::FpsHelp: return "عدد الإطارات التي ترسمها الواجهة في الثانية. 60 هو الأكثر سلاسة؛ 45 حل وسط (على تلفاز 60 هرتز يبدّل الإطارات فتكون الحركة أقل انتظامًا)؛ 30 يترك الجهاز للفيديو ويقلل الحرارة.";
+    case Key::FpsHelp: return "عدد الإطارات التي ترسمها الواجهة في الثانية. 60 هو الأكثر سلاسة؛ 45 حل وسط (على تلفاز 60 هرتز يبدّل الإطارات فتكون الحركة أقل انتظامًا)؛ 30 يترك الجهاز للفيديو ويقلل الحرارة. 75 تجريبي وغير معتمد.";
     case Key::UpdateLater: return "ليس الآن";
     case Key::UpdateNews: return "الجديد";
     case Key::UpdateSeeAll: return "عرض الكل";
@@ -156,6 +156,16 @@ inline const char* arabic(Key key) {
     case Key::UpdateOfflineTitle: return "لا يوجد اتصال";
     case Key::UpdateCheckingTitle: return "جارٍ البحث عن تحديثات";
     case Key::UpdateDownloadingTitle: return "جارٍ التنزيل";
+    case Key::UpdateRestartNow: return "أعد التشغيل الآن";
+    case Key::UpdateRestartHint: return "سيُغلق Tube360 ويفتح من جديد بالإصدار الجديد.";
+    case Key::UpdateRestarting: return "جارٍ إعادة التشغيل…";
+    case Key::ThanksTitle: return "شكرًا على التحديث!";
+    case Key::ThanksVersion: return "لديك الآن الإصدار";
+    case Key::ThanksGo: return "هيا بنا";
+    case Key::ThanksConfetti: return "مزيد من القصاصات";
+    case Key::Fps75Title: return "تجريبي · غير مستحسن";
+    case Key::Fps75Line: return "غير معتمد، مرحلة تجريبية، غير مستحسن. يرسل Xbox 360 إشارة 60 هرتز إلى التلفاز فلن ترى أكثر من 60؛ ويعمل الجهاز بجهد أكبر وقد ترتفع حرارته كثيرًا.";
+    case Key::Fps75Toast: return "75 إطارًا تجريبي: راقب حرارة الجهاز";
     case Key::UpdateReady: return "التحديث جاهز · أعد فتح Tube360";
     case Key::UpdateFailed: return "تعذّر التحقق أو الحفظ. حاول مجددًا.";
     case Key::UpdateSetup: return "ثبّت حزمة التطبيق كاملة لتفعيل التحديثات.";

@@ -66,6 +66,7 @@
 
 #ifdef __XSDK__
 #include "xsdk/net.h"
+#include "xsdk/xam.h"  // xsdk_launch: "Reiniciar ahora" relança default.xex
 extern "C" void install_player_fault_handler();
 // XAM começa com recepção de 16 KB por socket; 63 KB segura o fluxo de vídeo com folga (xsdk/net.h).
 extern "C" const XsdkNetworkLimits xsdk_network_limits = {32, 8, 63, 16};
@@ -2190,7 +2191,7 @@ static void surroundPreview(gfx::Gfx& g, int mode, float px, float py, float pw,
 }
 // Calidad predeterminada: cena pixelada na altura escolhida e medidores estimados (como o painel de Calidad).
 static void qualityPreview(gfx::Gfx& g, int mode, float px, float py, float pw, float appear, const char* caption, const char* name,
-                           const char* loadLabel, const char* loadValue, const char* dataLabel) {
+                           const char* loadLabel, const char* loadValue, const char* dataLabel, const char* recommended) {
   float k = previewFrame(g, px, py, pw, appear, caption, name);
   int h = playback::ceiling(mode);
   float sx = px + 40 * k, sw = 780 * k, sh = sw * 9 / 16, sy = py + (720 * k - sh) / 2;
@@ -2218,6 +2219,11 @@ static void qualityPreview(gfx::Gfx& g, int mode, float px, float py, float pw, 
   };
   meter(loadLabel, loadValue, cpu, cpu > .7f ? rgb(0xffb800) : rgb(0x7ed957), cpu > .7f ? rgb(0xff5a52) : rgb(0x7ed957));
   meter(dataLabel, gb, data, rgb(0x00c8ff), rgb(0x8b5cff));
+  if (mode == playback::AUTO) {  // pílula "Recomendado": o automático escolhe a qualidade pela rede e pelo console
+    float rw = gfx::textWidth(g, ui::F_BADGE, recommended) + 20;
+    gfx::rect(g, mx, my, rw, 22, ui::alpha(rgb(0x7ed957), .18f * appear), 11);
+    gfx::text(g, ui::F_BADGE, recommended, mx + 10, my + 4, ui::alpha(rgb(0x7ed957), appear));
+  }
 }
 // Saída: telas 480/720/1080 em escala com os pixels por quadro e a carga da GPU; em 1080p, aviso de que pesa e
 // recomendação de 720p (o Xbox amplia para a TV sem custo).
@@ -2607,12 +2613,17 @@ static void spinner(gfx::Gfx& g, float cx, float cy, float r, double t) {
 #include "music_navigation.hpp"
 #include "local_library_ui.hpp"
 #include "update/ui.hpp"
+#include "update/thanks.hpp"
 #include "nest_picker.hpp"
 #include "sponsorblock_ui.hpp"
 #include "search_ui.hpp"
 #ifndef __XSDK__
 #include "../../bench/search/frame_probe.hpp"
 #endif
+
+// "Reiniciar ahora" no menu de atualização: o laço fecha limpo e main() relança default.xex,
+// que troca tube360.next.xex pela versão nova antes de abrir o app.
+static bool restartAfterExit = false;
 
 int run(int argc, char** argv) {
   (void)argc; (void)argv;
@@ -2975,6 +2986,15 @@ int run(int argc, char** argv) {
   auto saveSettings = [&]() {
     if (!settings.save(assets)) { toast = tr(K::SaveFailed); toastUntil = SDL_GetTicks() + 4000; }
   };
+  // "¡Gracias por actualizar!": uma vez, na primeira abertura de uma versão mais nova que a última vista.
+  // Instalação nova (sem settings.txt) só registra a versão. XT_THANKS=1 força a janela para teste.
+  updates::Thanks thanksUI; thanksUI.sound = &uiSound;
+  bool thanksNotesSaved = false;
+  if ((settings.existed && settings.seenBuild < unsigned(updates::buildId)) || std::getenv("XT_THANKS")) {
+    thanksUI.begin(assets, updates::appVersion);
+    LOG("update: versao nova aberta (vista %u, atual %u)", settings.seenBuild, unsigned(updates::buildId));
+  }
+  if (settings.seenBuild != unsigned(updates::buildId)) { settings.seenBuild = unsigned(updates::buildId); saveSettings(); }
   std::string nestName = pl.directSpeaker.configured() ? pl.directSpeaker.settings().name : tr(K::Nest);
   bool nestAvailable = pl.directSpeaker.configured(), nestChecked = nestAvailable;
   SpeakerPicker speakerPicker;
@@ -3334,6 +3354,10 @@ int run(int argc, char** argv) {
     }
 
     updateUI.poll(updater,g,settings.lang);
+    if (!thanksNotesSaved && updateUI.status.state == updates::State::READY && updateUI.status.app.build) {
+      updates::Thanks::save(assets, updateUI.status.app); thanksNotesSaved = true;  // a janela de "obrigado" mostra depois do reinício
+    }
+    if (thanksUI.pending && introMode != 1 && screen == HOME && !updateUI.open) thanksUI.show();
     updater.tick(screen==HOME || screen==SETTINGS,frame>60 && now-runStart>=3000);
 
     // ---------------------------------------------------------------- resultados do trabalho em segundo plano
@@ -3699,6 +3723,7 @@ int run(int argc, char** argv) {
         if (powerDownXbox()) quit = true;
         else { shutdownAt = 0; toast = tr(K::SleepError); toastUntil = now + 6000; }
       }
+    } else if (thanksUI.input(in)) {
     } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel)) {
     } else if (sleepWarning) {
       if (in.hit(Input::A) && !sleepPending) { requestSleep("/api/sleep/add?min=15"); sleepApplied = sleepChoice = 1; uiSound.play(uisound::ON); }
@@ -4043,8 +4068,9 @@ int run(int argc, char** argv) {
         if (in.hit(Input::A) || (layout == 1 && in.hit(Input::RIGHT))) { setInside = true; setIdx = 0; setEnterAt = setPressAt = now; }
         settingsRow = -1;
       } else {
-        if (in.hit(Input::LB) || in.hit(Input::RB)) {  // LB/RB troca de grupo em qualquer layout
-          setDir = in.hit(Input::RB) ? 1 : -1;
+        const bool lbHit = in.hit(Input::LB), rbHit = in.hit(Input::RB);  // lidos uma vez: hit() consome o toque
+        if (lbHit || rbHit) {  // LB/RB troca de grupo em qualquer layout
+          setDir = rbHit ? 1 : -1;
           setGroup = (setGroup + setDir + SET_GROUPS) % SET_GROUPS; setIdx = 0; setEnterAt = now;
         }
         auto rows = settingsGroupRows(setGroup);
@@ -4054,7 +4080,7 @@ int run(int argc, char** argv) {
         settingsRow = rows[setIdx];
         if (in.hit(Input::LEFT)) direction = -1;
         if (in.hit(Input::RIGHT)) direction = 1;
-        if (direction || in.hit(Input::A)) setPressAt = now;  // pulso da linha ao mudar o valor
+        if (direction || in.fired[Input::A]) setPressAt = now;  // só observa o A: as linhas abaixo o consomem; pulso da linha ao mudar o valor
       }
       if (settingsRow==28 && (direction || in.hit(Input::A))) {  // layout das Configurações: abas, categorias, mosaico
         settings.settingsLayout=(settings.settingsLayout+(direction<0 ? 2 : 1))%3; setEnterAt=now; playerBarAt=now; saveSettings();
@@ -4075,10 +4101,11 @@ int run(int argc, char** argv) {
         diskcache::thumbs.clear(); diskcache::media.clear(); std::remove(homeCachePath().c_str());
         toast = tr(K::CacheCleared); toastUntil = now + 3000; LOG("cache: esvaziado pelo usuario");
       }
-      if (settingsRow==29 && (direction || in.hit(Input::A))) {  // fotogramas por segundo: 30, 45, 60
-        static const int rates[3] = {30, 45, 60};
-        int at = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : 2;
-        settings.fps = rates[(at + (direction < 0 ? 2 : 1)) % 3]; playerBarAt = now; saveSettings(); LOG("fps: %d", settings.fps);
+      if (settingsRow==29 && (direction || in.hit(Input::A))) {  // fotogramas por segundo: 30, 45, 60, 75 (beta)
+        static const int rates[4] = {30, 45, 60, 75};
+        int at = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : settings.fps == 75 ? 3 : 2;
+        settings.fps = rates[(at + (direction < 0 ? 3 : 1)) % 4]; playerBarAt = now; saveSettings(); LOG("fps: %d", settings.fps);
+        if (settings.fps == 75) { toast = tr(K::Fps75Toast); toastUntil = now + 5000; uiSound.play(uisound::UPD_ERROR); }
       }
       if (settingsRow==23 && (direction || in.hit(Input::A))) {
         settings.monitor=(settings.monitor+(direction<0 ? 2 : 1))%3; saveSettings(); LOG("monitor: %d",settings.monitor);
@@ -4843,7 +4870,7 @@ int run(int argc, char** argv) {
       auto valueOf=[&](int i) -> std::string {
         std::string value;
         if (i==28) { const K names[]={K::LayoutTabs,K::LayoutCategories,K::LayoutTiles}; return tr(names[std::clamp(settings.settingsLayout,0,2)]); }
-        if (i==29) return std::to_string(settings.fps) + " fps";
+        if (i==29) return std::to_string(settings.fps) + (settings.fps == 75 ? " fps · beta" : " fps");
         if (i==0) value=accountFailed ? tr(K::AccountUnavailable) : !accountKnown && accountBusy ? tr(K::Loading) : account.signedIn() ? tr(K::SignedInAs)+account.name : account.state==Account::PENDING ? tr(K::Pending) : tr(K::SignInAction);
         else if (i==1) value=tr(ui::columns(settings.cols)==2 ? K::Two : ui::columns(settings.cols)==3 ? K::Three : K::Four);
         else if (i==2) value=tr(videoModeLabel(settings.videoMode));
@@ -5152,14 +5179,16 @@ int run(int argc, char** argv) {
         } else if (settingsRow == 29) {
           // Fotogramas por segundo: as três opções, uma bola que anda no ritmo escolhido e a fita dos retraços de
           // 60 Hz da TV com os que recebem quadro novo aceso (60: todos; 45: dois de cada três; 30: um sim, um não).
-          static const int rates[3] = {30, 45, 60};
-          const int sel = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : 2;
+          // 75 (beta): o Xbox só apresenta com vsync a 60 Hz; no lugar da fita, o aviso âmbar pulsando.
+          static const int rates[4] = {30, 45, 60, 75};
+          const int sel = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : settings.fps == 75 ? 3 : 2;
           float mx = PX + 30, mw = PW - 60, k = since(playerBarAt, 0, 300);
           static float pill = -1; if (pill < 0) pill = float(sel);
           pill += (float(sel) - pill) * ui::ease(0.2f);
-          float cw = (mw - 20) / 3, cy = py + 24;
-          gfx::rect(g, mx + pill * (cw + 10), cy, cw, 40, ui::alpha(gc, e), 20);
-          for (int r = 0; r < 3; ++r) {
+          float cw = (mw - 30) / 4, cy = py + 24;
+          const Color amber = rgb(0xffb800);
+          gfx::rect(g, mx + pill * (cw + 10), cy, cw, 40, ui::alpha(sel == 3 ? amber : gc, e), 20);
+          for (int r = 0; r < 4; ++r) {
             char s[16]; std::snprintf(s, sizeof s, "%d fps", rates[r]);
             gfx::text(g, ui::F_SMALL, s, mx + r * (cw + 10) + cw / 2, cy + 9, ui::alpha(r == sel ? ui::INK : ui::MUTED, e), 1);
           }
@@ -5170,9 +5199,20 @@ int run(int argc, char** argv) {
           gfx::rect(g, mx + u * (mw - 28), lane - 14, 28, 28, ui::alpha(ui::A1, e), 14);
           // fita de retraços: 24 marcas rolando
           float ty = py + 140, step = mw / 24, scroll = ui::reduced() ? 0.f : float(std::fmod(t * 6.0, 1.0));
+          if (sel == 3) {
+            float wy = py + 122, wh = ph - 122 - 40, pulse = ui::reduced() ? 0.f : .5f + .5f * std::sin(float(t) * 3.1415926f);
+            gfx::rect(g, mx, wy, mw, wh, ui::alpha(amber, (.12f + .06f * pulse) * e), 12);
+            gfx::rect(g, mx, wy, 5, wh, ui::alpha(amber, e), 2.5f);
+            gfx::triangle(g, mx + 30, wy + 12, mx + 18, wy + 34, mx + 42, wy + 34, ui::alpha(amber, e));
+            gfx::text(g, ui::F_BADGE, "!", mx + 30, wy + 17, ui::alpha(ui::INK, e), 1);
+            gfx::text(g, ui::F_SMALL, tr(K::Fps75Title), mx + 54, wy + 10, ui::alpha(amber, e));
+            auto warn = gfx::wrap(g, ui::F_TINY, tr(K::Fps75Line), mw - 66, 3);
+            float ly = wy + 12 + g.fonts[ui::F_SMALL].lineH;
+            for (auto& l : warn) { gfx::text(g, ui::F_TINY, l, mx + 54, ly, ui::alpha(ui::TEXT, .9f * e)); ly += g.fonts[ui::F_TINY].lineH; }
+          } else
           for (int i = 0; i < 25; ++i) {
             long long n = (long long)(t * 6.0) + i;
-            bool lit = sel == 2 || (sel == 0 ? n % 2 == 0 : n % 3 != 2);
+            bool lit = sel >= 2 || (sel == 0 ? n % 2 == 0 : n % 3 != 2);
             float x = mx + (i - scroll) * step;
             if (x < mx - 1 || x > mx + mw - step * 0.6f) continue;
             gfx::rect(g, x, ty + (1 - k) * 10, step * 0.6f, 22, ui::alpha(lit ? gc : rgb(0x27272a), e), 4);
@@ -5198,7 +5238,7 @@ int run(int argc, char** argv) {
         if (settingsRow==2) {
           int h=playback::ceiling(settings.videoMode);
           qualityPreview(g,settings.videoMode,px,py,pw,appear,tr(K::PreviewLabel),tr(videoModeLabel(settings.videoMode)),tr(K::QualityLoad),
-                         tr(h>=720 ? K::LevelHigh : h>=480 ? K::LevelMedium : K::LevelLow),tr(K::QualityData));
+                         tr(h>=720 ? K::LevelHigh : h>=480 ? K::LevelMedium : K::LevelLow),tr(K::QualityData),tr(K::OutputRecommended));
         } else if (settingsRow==5) {
           languagePreview(g,settings.lang,px,py,pw,appear,now,playerBarAt,tr(K::PreviewLabel),
                           tr(settings.lang==i18n::Lang::AR ? K::Arabic : settings.lang==i18n::Lang::ES ? K::Spanish : settings.lang==i18n::Lang::PT ? K::Portuguese : K::English));
@@ -5938,6 +5978,7 @@ int run(int argc, char** argv) {
     }
 
     if ((screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt) || (screen==SETTINGS && updateUI.showing())) updateUI.draw(g,settings.lang);
+    thanksUI.draw(g,settings.lang);  // por cima de tudo menos da intro
 
     if (g.arabicAttempted && !g.arabicAtlas.img) {
       gfx::rect(g,ui::X0,8,ui::W-ui::X0-32,88,ui::SURFACE2,14);
@@ -6030,6 +6071,11 @@ int run(int argc, char** argv) {
           nav.page().kind.c_str(), nav.page().sel, nav.page().channelSel, nav.page().zone, (unsigned)nav.pages.size(), railFocus, nav.page().shelf);
       quit = true;
     }
+    if (updateUI.restartRequested && !quit) {  // deixa o som de "pronto" tocar e mostra "Reiniciando…" antes de fechar
+      static uint64_t restartAt = 0;
+      if (!restartAt) { restartAt = now; toast = tr(K::UpdateRestarting); toastUntil = now + 5000; LOG("update: reinicio pedido"); }
+      else if (now - restartAt > 900) { quit = true; restartAfterExit = true; }
+    }
     frame++;
 #ifdef TUBE360_F33_BENCH
     if (f33Playback.update(pl,now)) quit=true;
@@ -6069,6 +6115,7 @@ int run(int argc, char** argv) {
   gfx::videoDestroy(g,videoTex);
   LOG("miniaturas: %u bytes GPU, pico de RGBA aguardando upload %u bytes", (unsigned)(thumbs.slots.size() * thumbs.slotBytes + thumbs.bannerBytes), (unsigned)thumbs.peakPending);
   LOG("%s saindo", brandName.c_str());
+  if (restartAfterExit) gfx::closeForEmergency();  // devolve a GPU ao XAM antes do relançamento
   boot_event("end","app.exit","normal shutdown frames=%llu run_ms=%llu simulated_frame_delay_ms=%u",(unsigned long long)frame,(unsigned long long)(SDL_GetTicks()-runStart),g.simFrameDelay);
   boot_close();
   SDL_Quit();
@@ -6089,6 +6136,16 @@ int main(int argc,char** argv) {
   try {
     int result=run(argc,argv);
     if(result==0)boot_session_clean();
+#ifdef __XSDK__
+    if(result==0 && restartAfterExit){
+      // O launcher (default.xex) aplica a atualização baixada e abre a versão nova.
+      boot_event("begin","app.restart","launch game:\\default.xex");
+      int launched=xsdk_launch("game:\\default.xex",nullptr,0);
+      boot_event("error","app.restart","returned=%d errno=%d",launched,errno);
+    }
+#else
+    if(result==0 && restartAfterExit) LOG("update: reinicio pedido (no PC o app só fecha)");
+#endif
     return result;
   }
   catch(const std::exception& error){return startup::fail(K::StartupVideo,error.what());}
