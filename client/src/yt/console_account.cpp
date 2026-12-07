@@ -1,6 +1,7 @@
 #include "locale.hpp"
 #include "console_account.hpp"
 #include "membership_json.hpp"
+#include "live.hpp"
 #include "update/rules.hpp"
 #include "picojson.h"
 #include <algorithm>
@@ -182,6 +183,7 @@ struct Item {
     int duration=0, pos=0;
     Membership members=Membership::None;
     bool shortForm=false;
+    bool live=false;  // en directo ahora (marca LIVE explícita, yt::liveMark)
 };
 struct Parsed {
     std::vector<Item> items;
@@ -276,6 +278,7 @@ void render(const J& v, const string& key, const string& section, Parsed& out) {
         item.shortForm=item.shortForm || style.find("SHORTS")!=string::npos;
     }
     if (hidden || !id(item.id)) return;
+    item.live=!item.duration && !item.shortForm && liveMark(v);
     if (playlist) item.type="playlist";
     else if (channel(item.id) || type.find("CHANNEL")!=string::npos) item.type="channel";
     else if (type=="LOCKUP_CONTENT_TYPE_PLAYLIST" || item.id.compare(0,2,"VL")==0 || item.id.compare(0,2,"PL")==0 || item.id.compare(0,2,"RD")==0) item.type="playlist";
@@ -346,6 +349,7 @@ struct ConsoleAccount::Impl {
         std::set<string> seen, continuations;
         string continuation, title, subtitle, image, banner, historyVideo, laterVideo, channelId, route="browse", fields;
         bool started=false, more=true, subscribed=false, videosOnly=false;
+        bool liveOnly=false;  // kind=live: el feed de Suscripciones filtrado a lo que está en directo ahora
         unsigned pages=0;
         int64_t created=0;
     };
@@ -611,17 +615,19 @@ struct ConsoleAccount::Impl {
             Parsed extra; walk(channels,extra);
             for (auto it=extra.items.rbegin();it!=extra.items.rend();++it) if (it->type=="channel") parsed.items.insert(parsed.items.begin(),*it);
         }
-        for (auto& item:parsed.items) if ((!list.videosOnly || item.type=="video") && list.items.size()<size_t(policy->n("listItems")) && list.seen.insert(item.type+item.id).second) list.items.push_back(std::move(item));
+        for (auto& item:parsed.items) if ((!list.videosOnly || item.type=="video") && (!list.liveOnly || (item.type=="video" && item.live)) && list.items.size()<size_t(policy->n("listItems")) && list.seen.insert(item.type+item.id).second) list.items.push_back(std::move(item));
         list.started=true; list.pages++;
         list.continuation=parsed.token;
-        list.more=!parsed.token.empty() && list.pages<unsigned(policy->n("listPages")) && list.items.size()<size_t(policy->n("listItems")) && list.continuations.insert(parsed.token).second;
+        // En directo: las emisiones vienen al principio del feed; bastan las primeras páginas (cada una es un pedido).
+        const unsigned pageLimit=list.liveOnly ? std::min(4u,unsigned(policy->n("listPages"))) : unsigned(policy->n("listPages"));
+        list.more=!parsed.token.empty() && list.pages<pageLimit && list.items.size()<size_t(policy->n("listItems")) && list.continuations.insert(parsed.token).second;
         return {};
     }
     AccountReply listing(const std::map<string,string>& p, bool feed, bool play=false) {
         auto value=[&](const char* k) { auto it=p.find(k); return it==p.end() ? string{} : it->second; };
         auto kind=value("kind"), itemId=value("id"), tab=value("tab");
         if (kind=="subs") kind="subscriptions";
-        bool privateList=kind=="subscriptions" || kind=="library" || kind=="history" || kind=="later" || kind=="uploads" || itemId=="WL" || itemId=="VLWL";
+        bool privateList=kind=="subscriptions" || kind=="live" || kind=="library" || kind=="history" || kind=="later" || kind=="uploads" || itemId=="WL" || itemId=="VLWL";
         if (privateList && tokens.refresh.empty()) return {{}, "signed_out"};
         if (!itemId.empty() && !id(itemId)) return {{}, "invalid_id"};
         int offset=std::atoi(value("offset").c_str());
@@ -631,10 +637,10 @@ struct ConsoleAccount::Impl {
         auto existing=lists.find(key);
         if (existing==lists.end() || (!offset && (value("fresh")=="1" || wall-existing->second.created>=300))) {
             if (lists.size()>=8) lists.erase(lists.begin());
-            List list; list.created=wall; list.videosOnly=feed || kind=="uploads";
+            List list; list.created=wall; list.videosOnly=feed || kind=="uploads"; list.liveOnly=feed && kind=="live";
             string browseId;
             if (kind=="home") browseId=policy->s("homeBrowseId");
-            else if (kind=="subscriptions") browseId=policy->s("subscriptionsId");
+            else if (kind=="subscriptions" || (feed && kind=="live")) browseId=policy->s("subscriptionsId");
             else if (kind=="library") browseId=policy->s("libraryId");
             else if (kind=="history") browseId=policy->s("historyId");
             else if (kind=="later") browseId=policy->s("laterId");
@@ -671,13 +677,13 @@ struct ConsoleAccount::Impl {
         auto nextId=str(next,"videoId");
         if (!id(nextId,11) || nextId==videoId) nextId.clear();
         string out="ok\t"+like+"\t"+nextId+"\t"+clean(text(get(next,"byline")))+"\t"+clean(text(get(next,"videoTitle")))+"\n";
-        // Outras sugestões para a fila do "a seguir": linhas "v<TAB>id<TAB>segundos<TAB>canal<TAB>título".
+        // Outras sugestões para a fila do "a seguir" (as 4 primeiras) e para a aba Relacionados da estante: linhas "v<TAB>id<TAB>segundos<TAB>canal<TAB>título".
         // Cliente TV: tileRenderer de vídeo no pivot; cliente web: endScreenVideoRenderer da tela final.
         int extra=0;
-        auto add=[&](const string& vid,int seconds,const string& channel,const string& title) {
-            if (extra>=3 || !id(vid,11) || vid==videoId || vid==nextId || title.empty()) return;
+        auto add=[&](const string& vid,int seconds,const string& channel,const string& title,bool shortForm=false) {
+            if (extra>=40 || !id(vid,11) || vid==videoId || vid==nextId || title.empty()) return;
             if (out.find("\t"+vid+"\t")!=string::npos) return;
-            out+="v\t"+vid+"\t"+std::to_string(seconds)+"\t"+clean(channel)+"\t"+clean(title)+"\n"; ++extra;
+            out+="v\t"+vid+"\t"+std::to_string(seconds)+"\t"+clean(channel)+"\t"+clean(title)+(shortForm ? "\tshort" : "")+"\n"; ++extra;
         };
         auto clockSeconds=[](const string& t) {
             int total=0,part=0; bool any=false;
@@ -685,7 +691,7 @@ struct ConsoleAccount::Impl {
             return any && total*60+part<10000000 ? total*60+part : -1;
         };
         std::function<void(const J&,int)> tiles=[&](const J& v,int depth) {
-            if (extra>=3 || depth>24) return;
+            if (extra>=40 || depth>24) return;
             if (v.is<O>()) {
                 const auto& o=v.get<O>();
                 auto t=o.find("tileRenderer");
@@ -695,7 +701,10 @@ struct ConsoleAccount::Impl {
                         const auto& meta=get(get(tile,"metadata"),"tileMetadataRenderer");
                         string channel=text(get(first(get(meta,"lines"),"lineItemRenderer"),"text"));
                         string length=text(get(first(get(get(tile,"header"),"tileHeaderRenderer"),"thumbnailOverlayTimeStatusRenderer"),"text"));
-                        add(str(tile,"contentId"),clockSeconds(length),channel,text(get(meta,"title")));
+                        // Short no pivot da TV: selo/estilo SHORTS ou abre pelo reelWatchEndpoint (6º campo "short": fila do ↑ ↓ dos Shorts).
+                        const string raw=J(tile).serialize();
+                        add(str(tile,"contentId"),clockSeconds(length),channel,text(get(meta,"title")),
+                            raw.find("SHORTS")!=string::npos || raw.find("reelWatchEndpoint")!=string::npos);
                     }
                     return;
                 }
@@ -762,7 +771,7 @@ bool ConsoleAccount::supports(const string& path) {
     if (route!="/api/nav" && route!="/api/feed" && route!="/api/nav/play") return false;
     auto p=params(q==string::npos ? "" : path.substr(q+1));
     auto k=p["kind"];
-    return k=="home" || k=="subs" || k=="subscriptions" || k=="library" || k=="history" || k=="later" || (k=="uploads" && route=="/api/nav") || k=="playlist" || k=="channel";
+    return k=="home" || k=="subs" || k=="subscriptions" || (k=="live" && route=="/api/feed") || k=="library" || k=="history" || k=="later" || (k=="uploads" && route=="/api/nav") || k=="playlist" || k=="channel";
 }
 AccountReply ConsoleAccount::request(const string& path,int64_t wall,int64_t monotonic) {
     std::lock_guard<std::mutex> lock(impl->mutex);

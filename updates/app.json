@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 50505,
-  "version": "4.5.5",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.5/tube360.xex",
-  "size": 13438976,
-  "sha256": "9b7b69ea1aea4943d4abcc20823982c931d5831e836acdaa88da23fbe08bd38b",
+  "build": 50506,
+  "version": "4.5.6",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.6/tube360.xex",
+  "size": 13570048,
+  "sha256": "72575c917f817fe2b318cf3d74f9d53cb421bf9d785d711f76decfc20c89bd90",
   "notes": {
-    "en": "Members-only videos play; phone remote with pause and volume; video volume; three text sizes; channel, views and date on cards; history by day and Your videos; exit confirmation.",
-    "pt": "Vídeos de membros tocam; controle no celular com pausa e volume; volume do vídeo; três tamanhos de texto; canal, visualizações e data nos cards; histórico por dia e Seus vídeos; confirmação ao sair.",
-    "es": "Los vídeos para miembros se reproducen; mando en el móvil con pausa y volumen; volumen del vídeo; tres tamaños de texto; canal, vistas y fecha en las tarjetas; historial por día y Tus vídeos; confirmación al salir."
+    "en": "New YouTube Music: Home, Explore, Library and Search tabs; new Now playing screen with queue, lyrics, related, repeat, shuffle and autoplay; vertical Shorts player; player shelf; Live chip on Home; channel sort and verified badge.",
+    "pt": "Novo YouTube Music: abas Início, Explorar, Biblioteca e Buscar; nova tela Tocando agora com fila, letra, relacionadas, repetir, aleatório e reprodução automática; player vertical de Shorts; prateleira no player; chip Ao vivo no Início; ordem e selo de verificado nos canais.",
+    "es": "Nuevo YouTube Music: pestañas Inicio, Explorar, Biblioteca y Buscar; nueva pantalla Reproduciendo ahora con cola, letra, relacionadas, repetir, aleatorio y reproducción automática; reproductor vertical de Shorts; estante en el reproductor; chip En directo en Inicio; orden e insignia de verificado en canales."
   }
 }

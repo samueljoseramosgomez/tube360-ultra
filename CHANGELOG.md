@@ -4,6 +4,19 @@
 
 ### Added
 
+- From upstream 0.4.1, adapted to Ultra (version 4.5.6, build 50506):
+  - Player shelf: ↓ from the player's icon row opens a shelf over a dimmed video with three tabs (LB/RB): **Up next**, **From the channel** (the channel's latest videos, loaded when the shelf first opens) and **Related** (up to 40 suggestions from the same `next` reply, which now keeps 40 instead of 3). ←/→ choose, A plays, ↑ or B goes back to the icons, Start pauses. Up next falls back to the first suggestions when YouTube sends no autoplay video.
+  - Channel pages: a verified badge next to the channel name, the channel description under "@handle · subscribers · videos", and on Videos and Live a sort row (**Latest**, **Popular**, **Oldest**) switched with LB/RB; it loads the matching chip of YouTube's own channel page and goes back to Latest when the tab changes. The row only appears when YouTube offers the sort.
+  - **Live** chip on Home (after Subscriptions, or after All when signed out): live streams of your subscriptions, read from the first 4 pages of the Subscriptions feed and kept only with YouTube's explicit LIVE mark (`yt/live.hpp`); upcoming premieres and Shorts never count. Signed out, it explains how to get it.
+  - Vertical Shorts player: a Short opens upright in the centre (full height) with the channel and title below, a thin progress line, and side actions like on the phone (**Like**, **Dislike**, **Comments**, **Channel**). ↑/↓ (or LB/RB) go to the previous/next Short; → moves focus to the actions, ↑/↓ choose, A runs one, ← or B goes back to the video. A or Start pauses, LT/RT change the video volume, B leaves. The queue is the Shorts of the page the Short was opened from (Home chip, search, a channel's Shorts tab…) in its order, then any related Shorts YouTube marks as such; at the end of a Short the next one starts, and the last one repeats. Comments open in the usual panel. Arabic mirrors the actions to the left.
+  - YouTube Music rework. Tabs **Home**, **Explore**, **Library** and **Search** (LB/RB switch them from anywhere on the page). Home opens with the mood chips as pills and draws each shelf in its own style: square cards, compact two-line rows for quick picks, wide cards for mixes, and pills. Explore shows new releases, moods and genres and trending songs. Library, when signed out, asks you to sign in. Music search has six filters: All, Songs, Albums, Artists, Videos and Featured playlists. Artwork is requested at the card size. Members-only tracks show a green line under the text.
+  - A single song starts playing right away with its radio as the queue, titled "Mix of …".
+  - New **Now playing** screen, with the side menu over it:
+    - Song/Video switch (View); Video plays the music video in the cover area.
+    - Seek bar: ←/→ jump 10 s. Buttons: previous, −10, play/pause, +30, next, like, dislike, repeat (off/all/one), shuffle and sound output (TV or speaker, like X in the player).
+    - Tabs **Up next**, **Lyrics** and **Related**, switched with LT/RT. In Up next, A jumps to a track and View moves a track. In Related, A plays that song's radio and X adds it to the end of the queue.
+    - **Autoplay** switch: at the end of the queue it continues with the radio of the last song.
+    - LB/RB go to the previous/next track and Start pauses. On a 4:3 screen or with large text the buttons wrap to two rows. Arabic mirrors the layout.
 - From upstream 0.4.1, adapted to Ultra (version 4.5.5, build 50505):
   - Exit confirmation: the power icon in the side menu and View on Home ask "Quit Tube360?" (A quits, B stays).
   - Video volume (Settings → Sound → Video volume, `volume=0..100` in steps of 5): scales the player's gain, also with the sleep fade and on the TV.

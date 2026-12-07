@@ -256,6 +256,12 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(NextPaused, "paused", "pausado", "en pausa") \
   X(NextPausedHint, "Countdown paused · take your time", "Contagem pausada · escolha com calma", "Cuenta pausada · elige con calma") \
   X(NextMore, "Also up next", "Também a seguir", "También a continuación") \
+  X(ShelfChannel, "From the channel", "Do canal", "Del canal") \
+  X(ShelfRelated, "Related", "Relacionados", "Relacionados") \
+  X(ShelfEmpty, "Nothing here yet.", "Nada aqui ainda.", "Nada por aquí todavía.") \
+  X(ShelfTabs, "Tabs", "Abas", "Pestañas") \
+  X(ShelfHide, "Hide", "Ocultar", "Ocultar") \
+  X(ShortsStep, "Previous / next Short", "Short anterior / seguinte", "Short anterior / siguiente") \
   X(NextChoose, "Choose", "Escolher", "Elegir") \
   X(NextReplay, "Replay", "Repetir", "Repetir") \
   X(VideoMembers, "This video is only for channel members", "Este vídeo é só para membros do canal", "Este video es exclusivo para miembros del canal") \
@@ -407,7 +413,6 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(NextTrack, "Next track", "Próxima faixa", "Siguiente pista") \
   X(Lyrics, "Lyrics", "Letra", "Letra") \
   X(NoLyrics, "Lyrics are not available for this track.", "Letra indisponível para esta faixa.", "La letra de esta canción no está disponible.") \
-  X(ShowVideo, "Show video", "Mostrar vídeo", "Mostrar video") \
   X(CardMenu, "Video options", "Opções do vídeo", "Opciones del video") \
   X(AddedLater, "Saved to Watch later", "Salvo em Assistir mais tarde", "Guardado en Ver más tarde") \
   X(AccountRequired, "Sign in to YouTube in Settings to save and subscribe.", "Conecte sua conta em Configurações para salvar e se inscrever.", "Inicia sesión en Configuración para guardar y suscribirte.") \
@@ -432,6 +437,12 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SubscribeConfirm, "Unsubscribe from this channel?", "Cancelar a inscrição neste canal?", "¿Cancelar la suscripción a este canal?") \
   X(GoLive, "Jump to live", "Ir para o ao vivo", "Ir al directo") \
   X(ChannelLive, "Live", "Ao vivo", "En vivo") \
+  X(SortRecent, "Latest", "Mais recentes", "Más recientes") \
+  X(SortPopular, "Popular", "Populares", "Populares") \
+  X(SortOldest, "Oldest", "Mais antigos", "Más antiguos") \
+  X(SortOrder, "Order", "Ordem", "Orden") \
+  X(HomeLiveNone, "No one you follow is live right now.", "Ninguém que você segue está ao vivo agora.", "Nadie a quien sigues está en directo ahora.") \
+  X(HomeLiveSignIn, "Sign in to YouTube in Settings to see who you follow is live.", "Conecte sua conta em Configurações para ver quem você segue ao vivo.", "Inicia sesión en Configuración para ver quién de tus canales está en directo.") \
   X(MusicSpeakerFallback, "Speaker did not respond: sound on the TV.", "A caixa não respondeu: som na TV.", "El altavoz no responde: sonido en la TV.") \
   X(BtnA, "A", "A", "A") X(BtnB, "B", "B", "B") X(BtnX, "X", "X", "X") X(BtnY, "Y", "Y", "Y") \
   X(BtnView, "View", "View", "View") X(BtnMenu, "Menu", "Menu", "Menu") \
@@ -594,7 +605,36 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(PhonePageExpired, "This code expired. Scan the QR on the TV again.", "Este código expirou. Escaneie o QR da TV de novo.", "Este código caducó. Escanea otra vez el QR de la TV.") \
   X(PhonePageError, "Couldn't reach the Xbox. Is it on the same Wi-Fi?", "Não foi possível falar com o Xbox. Está na mesma Wi-Fi?", "No se pudo contactar con la Xbox. ¿Está en la misma Wi-Fi?") \
   X(SettingOn, "On", "Ligado", "Activado") \
-  X(SettingOff, "Off", "Desligado", "Desactivado")
+  X(SettingOff, "Off", "Desligado", "Desactivado") \
+  X(MusicMembersOnly, "Members only", "Só para membros", "Solo para miembros") \
+  X(MusicSeekBar, "Seek", "Avançar ou voltar", "Adelantar o retroceder") \
+  X(MusicExplore, "Explore", "Explorar", "Explorar") \
+  X(MusicTopResult, "Top result", "Melhor resultado", "Mejor resultado") \
+  X(MusicFeatured, "Featured playlists", "Playlists em destaque", "Listas destacadas") \
+  X(MusicRelated, "Related", "Relacionados", "Relacionados") \
+  X(MusicRelatedEmpty, "Nothing related to this track.", "Nada relacionado a esta faixa.", "Nada relacionado con esta pista.") \
+  X(MusicAutoplay, "Autoplay", "Reprodução automática", "Reproducción automática") \
+  X(MusicAutoplayOn, "Autoplay on", "Reprodução automática ligada", "Reproducción automática activada") \
+  X(MusicAutoplayOff, "Autoplay off", "Reprodução automática desligada", "Reproducción automática desactivada") \
+  X(MusicLyricsFailed, "Could not load the lyrics.", "Não foi possível carregar a letra.", "No se pudo cargar la letra.") \
+  X(MusicAddedQueue, "Added to the queue", "Adicionado à fila", "Añadido a la cola") \
+  X(MusicMixOf, "Mix of", "Mix de", "Mix de") \
+  X(MusicLibrarySignIn, "Sign in with your account to see your Library.", "Entre com a sua conta para ver a sua Biblioteca.", "Inicia sesión con tu cuenta para ver tu Biblioteca.") \
+  X(MusicSongTab, "Song", "Música", "Canción") \
+  X(MusicVideoTab, "Video", "Vídeo", "Video") \
+  X(MusicMoveTrack, "Move track", "Mover faixa", "Mover pista") \
+  X(MusicMovingTrack, "Moving: up and down place it, A drops it", "Movendo: cima e baixo posicionam, A solta", "Moviendo: arriba y abajo la colocan, A la suelta") \
+  X(MusicShuffleOn, "Shuffle on", "Aleatório ligado", "Aleatorio activado") \
+  X(MusicShuffleOff, "Shuffle off", "Aleatório desligado", "Aleatorio desactivado") \
+  X(MusicRepeatOff, "Repeat off", "Repetir desligado", "Repetir desactivado") \
+  X(MusicRepeatAll, "Repeat the queue", "Repetir a fila", "Repetir la cola") \
+  X(MusicRepeatOne, "Repeat this track", "Repetir esta faixa", "Repetir esta pista") \
+  X(MusicQueueEmpty, "The queue is empty.", "A fila está vazia.", "La cola está vacía.") \
+  X(MusicQueueServer, "The queue is controlled by the server; jump and reorder are not available.", "A fila é controlada pelo servidor; pular e reordenar não estão disponíveis.", "El servidor controla la cola; saltar y reordenar no están disponibles.") \
+  X(MusicVideoLoading, "Loading the video…", "Carregando o vídeo…", "Cargando el vídeo…") \
+  X(CtlAddQueue, "Add to queue", "Adicionar à fila", "Añadir a la cola") \
+  X(CtlSongVideo, "Song / Video", "Música / Vídeo", "Canción / Vídeo") \
+  X(CtlPrevNext, "Previous / next", "Anterior / próximo", "Anterior / siguiente")
 
 enum class Key {
 #define TEXT_KEY(k, en, pt, es) k,

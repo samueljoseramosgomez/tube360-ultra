@@ -1,13 +1,24 @@
 #pragma once
 #include "music_shortcut_art.hpp"
 
+// Lado do cartão quadrado das prateleiras da Música: o maior (190 em 720p, menor em texto grande e em 4:3) com que duas
+// prateleiras de cartões cabem inteiras abaixo dos chips até o pé (646). Com 190 fixo só uma cabia e o resto da tela ficava vazio.
+// As alturas repetem as do início da Música (drawMusicPage): título da prateleira, cartão, título, artista e vão.
+inline float musicCardSize(gfx::Gfx& g) {
+  const float most = ui::narrow ? 112 : ui::large ? 160 : 190, top = (ui::narrow ? 150 : 96) + (ui::large ? 46 : 38) + 30;
+  const float head = std::max(30.f, std::ceil(g.fonts[ui::F_KEY].lineH) + 8);
+  const float text = 4 + g.fonts[ui::F_SMALL].lineH + 2 + g.fonts[ui::F_TINY].lineH + 2 + 14;
+  return std::clamp(std::floor((646 - top) / 2 - head - text), 96.f, most);
+}
+
 struct NavItem {
   std::string type, id, title, channel, image, channelId, section;
   int duration = 0;
   yt::Membership members = yt::Membership::None;
   std::vector<std::string> titleLines; std::string byline;
-  bool shortForm = false;
-  Video video() const { Video v; v.id = id; v.title = title; v.channel = channel; v.dur = duration; v.members = members; return v; }
+  bool shortForm = false, listStyle = false;  // listStyle: linha de lista da Música (Escolhas rápidas)
+  Video video() const { Video v; v.id = id; v.title = title; v.channel = channel; v.dur = duration; v.members = members; v.shortForm = shortForm; return v; }
+  bool pill() const { return type == "chip" && image.empty(); }  // chip de clima ou botão do Explorar (os atalhos da Biblioteca são "chip" com capa)
 };
 struct NavPage : ItemGrid {
   yt::search::Filters filters;
@@ -16,12 +27,13 @@ struct NavPage : ItemGrid {
   std::string kind, id, query, tab = "videos", title, subtitle, image, channelId, error, displayTitle, displaySub, banner, historyVideo, laterVideo;
   std::vector<NavItem> items, channels;
   bool music = false, direct = false, native = false, loading = true, more = false, subscribed = false;
-  std::string musicSource, musicLabel;
-  int sel = 0, channelSel = 0, zone = 3, tabSel = 0, offset = 0;
+  std::string musicSource, musicLabel, description, displayDesc;
+  bool verified = false, sortable = false;  // canal: insignia de verificado y fila de orden (Vídeos/En directo)
+  int sel = 0, channelSel = 0, zone = 3, tabSel = 0, offset = 0, sort = 0;
   struct Shelf { int first, end, selected; std::string title; };
   std::vector<Shelf> shelves;
   int shelf = 0;
-  bool musicHome() const { return kind == "music"; }
+  bool musicHome() const { return kind == "music" || kind == "chip"; }
   void grid(int cols, bool hide) { ItemGrid::build(items,sel,cols,hide && !(kind == "channel" && tab == "shorts"),kind == "history"); }
   int gridRow() const { return ItemGrid::gridRow(sel); }
   int gridPosition() const { return ItemGrid::gridPosition(sel); }
@@ -29,9 +41,76 @@ struct NavPage : ItemGrid {
   float scroll = 0;
   uint64_t stamp = 0;
   std::string path() const {
-    return "/api/nav?kind=" + kind + "&id=" + net::urlEncode(id) + "&q=" + net::urlEncode(query) + "&tab=" + tab + "&filter=" + std::to_string(tabSel) + (kind=="search" ? "&params="+net::urlEncode(filters.params()) : "");
+    return "/api/nav?kind=" + kind + "&id=" + net::urlEncode(id) + "&q=" + net::urlEncode(query) + "&tab=" + tab + "&sort=" + std::to_string(sort) + "&filter=" + std::to_string(tabSel) + (kind=="search" ? "&params="+net::urlEncode(filters.params()) : "");
   }
 };
+// Línea verde de miembros bajo el texto de una tarjeta o fila de la Música (en lugar de la etiqueta sobre la portada).
+static void memberLine(gfx::Gfx& g, yt::Membership members, i18n::Lang lang, float x, float y, float w) {
+  if (members == yt::Membership::None) return;
+  const Color green = rgb(0x6fdc9a);
+  const char* label = i18n::get(lang, members == yt::Membership::Accessible ? K::Member : K::MusicMembersOnly);
+  float r = std::max(3.f, g.fonts[ui::F_TINY].size * .22f);
+  std::string shown = gfx::ellipsize(g, ui::F_TINY, label, w - 2 * r - 8);
+  gfx::rect(g, x, y + g.fonts[ui::F_TINY].lineH / 2 - r, 2 * r, 2 * r, green, r);
+  gfx::text(g, ui::F_TINY, shown, x + 2 * r + 6, y, green);
+}
+
+// Estilo de cada estante del inicio de la Música: tarjetas cuadradas, filas compactas ("Selecciones rápidas"), tarjetas anchas
+// (mixes) o píldoras (chips de ánimo y botones de Explorar). Lo decide el contenido, no el título; dibujo y control usan esta función.
+enum MusicShelfStyle { SHELF_CARDS, SHELF_ROWS, SHELF_WIDE, SHELF_PILLS };
+static MusicShelfStyle musicShelfStyle(const NavPage& p, int row) {
+  const auto& shelf = p.shelves[(size_t)row];
+  if (shelf.first >= shelf.end) return SHELF_CARDS;
+  if (p.items[(size_t)shelf.first].pill()) return SHELF_PILLS;
+  bool songs = true, mixes = true;
+  for (int i = shelf.first; i < shelf.end; i++) {
+    const auto& item = p.items[(size_t)i];
+    songs = songs && item.type == "video" && item.listStyle;
+    mixes = mixes && item.type == "playlist" && (item.id.rfind("RD", 0) == 0 || item.id.rfind("VLRD", 0) == 0);
+  }
+  if (songs && shelf.end - shelf.first >= 3) return SHELF_ROWS;
+  return mixes ? SHELF_WIDE : SHELF_CARDS;
+}
+
+// Estantes del inicio: izquierda/derecha andan por la estante, arriba/abajo cambian de estante (arriba de la primera sube a las pestañas).
+// En las filas compactas (2 filas por columna) arriba/abajo andan entre las dos filas e izquierda/derecha saltan de columna.
+static void musicHomeMove(NavPage& p, bool left, bool right, bool up, bool down) {
+  auto& shelf = p.shelves[(size_t)p.shelf];
+  const bool rows = musicShelfStyle(p, p.shelf) == SHELF_ROWS;
+  const int count = shelf.end - shelf.first, rel = shelf.selected - shelf.first, stepX = rows ? 2 : 1;
+  if (left && rel - stepX >= 0) shelf.selected -= stepX;
+  if (right && rel + stepX < count) shelf.selected += stepX;
+  if (rows && up && rel % 2 == 1) { shelf.selected--; up = false; }
+  if (rows && down && rel % 2 == 0 && rel + 1 < count) { shelf.selected++; down = false; }
+  if (up && p.shelf == 0) { if (p.kind == "music") p.zone = 1; }
+  else if (up) p.shelf--;
+  if (down && p.shelf + 1 < (int)p.shelves.size()) p.shelf++;
+  p.sel = p.shelves[(size_t)p.shelf].selected;
+}
+
+// Fila de pestañas de la Música: si no caben (búsqueda con 6 filtros en 4:3 y texto grande) se desplaza para mantener la
+// pestaña elegida a la vista y muestra un triángulo en el extremo que tiene más pestañas.
+static void musicTabStrip(gfx::Gfx& g, const NavPage& p, bool contentFocus, i18n::Lang lang, const K* keys, int count, float x, float tabY, float limit) {
+  float widths[8]; count = std::min(count, 8);
+  for (int i = 0; i < count; i++) widths[i] = gfx::textWidth(g, ui::F_KEY, i18n::get(lang, keys[i])) + 40 + 14;
+  int first = 0; float used = 0;
+  for (int i = 0; i <= std::min(p.tabSel, count - 1); i++) used += widths[i];
+  const float room = limit - x - 24;
+  while (used > room && first < p.tabSel) { used -= widths[first]; first++; }
+  float cx = x; int last = first;
+  for (int i = first; i < count; i++) {
+    if (cx + widths[i] - 14 > limit - (i + 1 < count ? 24 : 0)) break;
+    float w = widths[i] - 14;
+    bool active = i == p.tabSel, focus = contentFocus && active && p.zone == 1;
+    gfx::rect(g, cx, tabY, w, 42, focus ? ui::TEXT : active ? ui::SURFACE2 : ui::BG, 23);
+    gfx::text(g, ui::F_KEY, i18n::get(lang, keys[i]), cx + w / 2, tabY + 11, focus ? ui::INK : ui::TEXT, 1);
+    if (active && !focus) gfx::hgrad(g, cx + 20, tabY + 43, w - 40, 3, ui::A1, ui::A2, 1.5f);
+    cx += widths[i]; last = i;
+  }
+  if (first > 0) gfx::triangle(g, x - 6, tabY + 21, x, tabY + 15, x, tabY + 27, ui::MUTED);
+  if (last + 1 < count) gfx::triangle(g, limit - 2, tabY + 21, limit - 8, tabY + 15, limit - 8, tabY + 27, ui::MUTED);
+}
+
 struct Navigation {
   local::Library* local = nullptr;
   bool signedIn = false;
@@ -64,7 +143,7 @@ struct Navigation {
     // As telas guardam seleção e rolagem; B não refaz a consulta de onde o usuário veio.
     if (pages.size() >= 12) pages.erase(pages.begin() + 1);
     NavPage p; p.kind = kind; p.id = id; p.query = query; p.music = music; p.filters=filters;
-    if (kind == "music") p.tabSel = query == "charts" ? 1 : query == "mixes" ? 2 : 0;
+    if (kind == "music") p.tabSel = query == "explore" || query == "charts" ? 1 : query == "library" ? 2 : 0;
     pages.push_back(std::move(p)); load(worker, lang);
   }
   void channelFromVideo(Worker& worker, i18n::Lang lang, const std::string& id) {
@@ -77,6 +156,7 @@ struct Navigation {
     if (!append) { p.title = h[1]; p.subtitle = h[2]; p.image = h[3]; p.subscribed = h[4] == "1"; p.channelId = h[6];
       p.banner = h.size() > 7 ? h[7] : ""; p.historyVideo = h.size() > 8 ? h[8] : ""; p.laterVideo = h.size() > 9 ? h[9] : "";
       p.musicSource = h.size() > 10 ? h[10] : "";
+      p.verified = h.size() > 11 && h[11] == "1"; p.description = h.size() > 12 ? h[12] : ""; p.sortable = h.size() > 13 && h[13] == "1";
     }
     if (p.kind == "channel" && p.id.empty()) p.id = p.channelId;
     p.more = h[5] == "1";
@@ -84,7 +164,7 @@ struct Navigation {
       auto f = net::split(lines[i], '\t'); if (f.size() < 8 || f[1].empty()) continue;
       NavItem item{f[0], f[1], f[2], f[3], f[5], f[6], f[7], std::atoi(f[4].c_str())};
       if (f.size() > 8) item.members = yt::membershipWire(f[8]);
-      if (f.size() > 9) item.shortForm = f[9] == "short";
+      if (f.size() > 9) { item.shortForm = f[9] == "short"; item.listStyle = f[9] == "row"; }
       p.offset++;
       if (p.kind == "subscriptions" && item.type == "channel") p.channels.push_back(item);
       else p.items.push_back(item);
@@ -108,18 +188,26 @@ struct Navigation {
         p.offset = (int)p.items.size();
       } else if (!parse(r.feed.title, p, !first) && p.error.empty()) p.error = i18n::get(lang, K::BadResponse);
       if (p.error=="account_music_unavailable") p.error=i18n::get(lang,K::MusicAccountUnavailable);
-      if (p.error=="signed_out") p.error=i18n::get(lang,K::AccountRequired);
+      if (p.error=="signed_out") p.error=i18n::get(lang,p.kind=="music" && p.query=="library" ? K::MusicLibrarySignIn : K::AccountRequired);
       if (p.musicHome()) p.musicLabel=p.musicSource.empty() ? "" : gfx::ellipsize(g,ui::F_TINY,
           i18n::get(lang,p.musicSource=="public" ? K::PublicMusic : K::YourMusic),ui::narrow ? ui::W-364 : 480);
-      if (first && p.musicHome() && p.query.empty() && p.error.empty() && (p.musicSource=="web" || p.musicSource=="tv")) {
+      if (first && p.kind == "music" && p.query == "library" && p.error.empty() && (p.musicSource=="web" || p.musicSource=="tv")) {
         std::vector<NavItem> shortcuts;
-        for (auto entry : {std::pair<const char*,K>{"music_recent",K::MusicRecent},{"music_library",K::Playlists},{"music_playlist",K::MusicLiked}}) {
+        for (auto entry : {std::pair<const char*,K>{"music_recent",K::MusicRecent},{"music_library",K::Playlists},{"music_playlist",K::MusicLiked},
+                           {"music_songs",K::Songs},{"music_albums",K::Albums},{"music_artists",K::Artists}}) {
           NavItem item; item.type=entry.first; item.id=item.type=="music_playlist" ? "VLLM" : "ACCOUNT";
-          item.image="local:"+item.type;
-          item.title=i18n::get(lang,entry.second); item.section=i18n::get(lang,K::YourMusic);
+          // Biblioteca (músicas, álbuns, artistas): páginas do tipo chip, com o browseId da conta e o rótulo no id
+          const std::string label=i18n::get(lang,entry.second);
+          if (item.type=="music_songs") { item.type="chip"; item.id="FEmusic_liked_videos||"+label; }
+          else if (item.type=="music_albums") { item.type="chip"; item.id="FEmusic_liked_albums||"+label; }
+          else if (item.type=="music_artists") { item.type="chip"; item.id="FEmusic_library_corpus_track_artists||"+label; }
+          item.image="local:"+std::string(entry.first);
+          item.title=label; item.section=i18n::get(lang,K::YourMusic);
           shortcuts.push_back(std::move(item));
         }
-        p.items.insert(p.items.begin(),shortcuts.begin(),shortcuts.end());
+        auto after = p.items.begin();
+        while (after != p.items.end() && after->pill()) ++after;
+        p.items.insert(after,shortcuts.begin(),shortcuts.end());
       }
       if (p.kind=="library") localRevision=0;
       if (first && p.kind == "library" && p.error.empty()) {
@@ -132,6 +220,8 @@ struct Navigation {
         p.items.insert(p.items.begin(), {history, later, uploads, mixes});
       }
       format(p,g,lang,start);
+      // A Home da Música abre no conteúdo, não nos chips do topo
+      if (first && p.musicHome() && p.shelves.size() > 1 && p.items[(size_t)p.shelves[0].first].pill()) { p.shelf = 1; p.sel = p.shelves[1].selected; }
       return;
     }
   }
@@ -144,8 +234,9 @@ struct Navigation {
             p.shelves.push_back({(int)i, (int)i, (int)i, gfx::ellipsize(g, ui::F_KEY, heading, 1056)});
           }
           p.shelves.back().end = (int)i + 1;
-          item.titleLines = {gfx::ellipsize(g, ui::F_SMALL, item.title, 140)};
-          item.byline = gfx::ellipsize(g, ui::F_TINY, item.channel, 140);
+          const float cardText = musicCardSize(g) + 18;  // largura do cartão da prateleira (drawMusicPage)
+          item.titleLines = {gfx::ellipsize(g, ui::F_SMALL, item.title, cardText)};
+          item.byline = gfx::ellipsize(g, ui::F_TINY, item.channel, cardText);
           continue;
         }
         float width = std::floor((ui::W-200-(ui::columns(4)-1)*24)/ui::columns(4));
@@ -153,16 +244,18 @@ struct Navigation {
         item.titleLines = gfx::wrap(g, item.shortForm ? ui::F_SMALL : ui::F_KEY, item.title, width-(p.kind=="library" && !item.shortForm ? 24 : 0), 2);
         std::string by = item.type == "album" ? std::string(i18n::get(lang, K::Album)) + (item.channel.empty() ? "" : " · " + item.channel) :
             item.type == "artist" ? i18n::get(lang, K::Artist) : item.channel;
+        if (item.section == "top" && p.kind == "music_search") by = std::string(i18n::get(lang, K::MusicTopResult)) + (by.empty() ? "" : " · " + by);
         item.byline = gfx::ellipsize(g, item.shortForm ? ui::F_TINY : ui::F_CHAN, by, width);
       }
       for (auto& item : p.channels) item.byline = gfx::ellipsize(g, ui::F_CHAN, item.title, 142);
       int font = p.music && !p.musicHome() ? ui::F_HERO : ui::F_BIG;
       std::string title = p.kind == "music" || p.kind == "library" || p.kind == "subscriptions" || p.kind == "later" || p.kind == "history" || p.kind == "uploads" || p.title.empty() ? i18n::get(lang, titleKey(p)) : p.title;
-      p.displayTitle = gfx::ellipsize(g, font, title, ui::W-200-(p.kind=="channel" || p.kind=="playlist" || p.kind=="album" || p.kind=="music_playlist" ? 280 : 0)-(p.image.empty() ? 0 : p.music ? 110 : 96));
+      p.displayTitle = gfx::ellipsize(g, font, title, ui::W-200-(p.kind=="channel" || p.kind=="playlist" || p.kind=="album" || p.kind=="music_playlist" ? 280 : 0)-(p.image.empty() ? 0 : p.music ? 110 : 96)-(p.verified ? 44 : 0));
       std::string sub = p.subtitle;
       if (p.kind == "playlist" || p.kind == "music_playlist" || p.kind == "album" || p.kind == "later" || p.kind == "radio")
         sub = std::string(i18n::get(lang, K::QueueLimit)) + (sub.empty() ? "" : " · " + sub);
       p.displaySub = gfx::ellipsize(g, ui::F_CHAN, sub, 680);
+      p.displayDesc = p.kind == "channel" ? gfx::ellipsize(g, ui::F_SMALL, p.description, 680) : std::string{};
       LOG("navegação %s: %u itens, %u canais, foco %d, zona %d", p.kind.c_str(), (unsigned)p.items.size(), (unsigned)p.channels.size(), p.sel, p.zone);
   }
   void refreshLocal(gfx::Gfx& g, i18n::Lang lang) {
@@ -211,7 +304,7 @@ struct Navigation {
     if (p.kind == "history") return K::History;
     if (p.kind == "later") return K::WatchLater;
     if (p.kind == "uploads") return K::YourVideos;
-    if (p.kind == "music") return K::Music;
+    if (p.kind == "music" || p.kind == "chip") return K::Music;
     if (p.kind == "music_recent") return K::MusicRecent;
     if (p.kind == "music_library") return K::Playlists;
     if (p.kind == "radio") return K::Radio;
@@ -243,6 +336,18 @@ struct Navigation {
     gfx::textBox(g, titleFont, p.displayTitle.empty() ? tr(titleKey(p)) : p.displayTitle, tx, p.music && !home ? 42 : 28, home ? (ui::narrow ? 150 : 480) : ui::W-tx-64, ui::TEXT);
     if (home && !p.musicLabel.empty()) gfx::textBox(g, ui::F_TINY, p.musicLabel, ui::narrow ? 300 : tx, ui::narrow ? 32 : 69, ui::W-(ui::narrow ? 300 : tx)-64, ui::MUTED);
     if (!home) gfx::text(g, ui::F_CHAN, p.displaySub, tx, p.music ? 103 : 82, ui::MUTED);
+    if (!home && p.kind == "channel" && p.verified) {
+      // Insignia de verificado: círculo con una marca, centrado en la altura de las mayúsculas del nombre.
+      const auto& f = g.fonts[(size_t)titleFont];
+      float d = std::max(14.f, 2 * std::round(f.size * .35f)), shown = gfx::textWidth(g, titleFont, p.displayTitle);
+      float bx = std::round(tx + shown + 12), by = std::round(28 + f.ascent - f.size * .36f - d / 2), w = std::max(1.8f, d * .14f);
+      gfx::rect(g, bx, by, d, d, ui::MUTED, d / 2);
+      gfx::strokeSegment(g, bx + d * .28f, by + d * .52f, bx + d * .44f, by + d * .67f, w, ui::BG);
+      gfx::strokeSegment(g, bx + d * .44f, by + d * .67f, bx + d * .73f, by + d * .35f, w, ui::BG);
+    }
+    if (!home && !p.displayDesc.empty()) gfx::text(g, ui::F_SMALL, p.displayDesc, tx, 82 + g.fonts[ui::F_CHAN].lineH + 4, rgb(0xa1a1aa));
+    // La descripción empuja las pestañas y la cuadrícula hacia abajo (crece con el texto grande).
+    const float descShift = !home && !p.displayDesc.empty() ? std::max(0.f, 82 + g.fonts[ui::F_CHAN].lineH + 4 + g.fonts[ui::F_SMALL].lineH + 10 - 120) : 0.f;
     bool channel = p.kind == "channel", playlist = p.kind == "playlist" || p.kind == "album" || p.kind == "music_playlist" || p.kind == "music_recent" || p.kind == "later" || p.kind == "radio";
     if (channel || playlist) {
       bool f = contentFocus && p.zone == 0;
@@ -256,13 +361,15 @@ struct Navigation {
     bool tabs = channel || p.kind == "music" || p.kind == "music_search";
     if (tabs) {
       const K channelTabs[] = {K::Videos,K::ChannelShorts,K::ChannelLive,K::Playlists};
-      const K musicTabs[] = {K::Home,K::Charts,K::Mixes};
+      const K musicTabs[] = {K::Home,K::MusicExplore,K::Library,K::Search};
       const K searchTabs[] = {K::AllResults,K::Videos,K::Channel};
-      const K songTabs[] = {K::AllResults,K::Songs,K::Albums,K::Artists};
-      int count = channel || p.kind == "music_search" ? 4 : 3; float x = home && !ui::narrow ? 650 : 136;
-      float tabY = home ? (ui::narrow ? 88 : 32) : p.music ? 166 : 120;
-      for (int i = 0; i < count; i++) {
-        K key = channel ? channelTabs[i] : p.kind == "music" ? musicTabs[i] : p.kind == "music_search" ? songTabs[i] : searchTabs[i];
+      const K songTabs[] = {K::AllResults,K::Songs,K::Albums,K::Artists,K::Videos,K::MusicFeatured};
+      float x = home && !ui::narrow ? 650 : 136;
+      float tabY = home ? (ui::narrow ? 88 : 32) : p.music ? 166 : 120 + descShift;
+      if (p.kind == "music" || p.kind == "music_search")
+        musicTabStrip(g, p, contentFocus, lang, p.kind == "music" ? musicTabs : songTabs, p.kind == "music" ? 4 : 6, x, tabY, ui::W - 48);
+      else for (int i = 0; i < (channel ? 4 : 3); i++) {
+        K key = channel ? channelTabs[i] : searchTabs[i];
         float w = gfx::textWidth(g, ui::F_KEY, tr(key)) + 40;
         bool active = i == p.tabSel, focus = contentFocus && active && p.zone == 1;
         gfx::rect(g, x, tabY, w, 42, focus ? ui::TEXT : active ? ui::SURFACE2 : ui::BG, 23);
@@ -272,6 +379,21 @@ struct Navigation {
       }
     }
     float top = p.kind == "library" ? 120 : p.kind=="search" ? 210 : p.music ? 246 : 178;
+    top += descShift;
+    if (channel && p.sortable && (p.tab == "videos" || p.tab == "live")) {
+      // Orden: Más recientes, Populares, Más antiguos (LB/RB).
+      const K sorts[3] = {K::SortRecent, K::SortPopular, K::SortOldest};
+      float cx = 136, ch = std::max(34.f, g.fonts[ui::F_SMALL].lineH + 12);
+      for (int i = 0; i < 3; ++i) {
+        float w = gfx::textWidth(g, ui::F_SMALL, tr(sorts[i])) + 32; bool on = i == p.sort;
+        gfx::rect(g, cx, top - 4, w, ch, on ? ui::TEXT : ui::SURFACE2, ch / 2);
+        gfx::text(g, ui::F_SMALL, tr(sorts[i]), cx + w / 2, top - 4 + (ch - g.fonts[ui::F_SMALL].lineH) / 2, on ? ui::INK : ui::TEXT, 1);
+        cx += w + 10;
+      }
+      float lbw = buttonGlyph(g, cx + 10, top - 4 + (ch - 24) / 2, "LB", XG);
+      hint(g, cx + 14 + lbw, top - 4 + (ch - 24) / 2, "RB", XG, tr(K::SortOrder));
+      top += ch + 14;
+    }
     if (p.kind == "subscriptions" && !p.channels.empty()) {
       int channelCount=ui::narrow ? 4 : ui::large ? 5 : 7;
       int first = std::max(0, p.channelSel-channelCount+1);
@@ -293,22 +415,90 @@ struct Navigation {
     if (p.zone == 3) for (int row=0; row<p.gridRow(); ++row) want += rowHeight(p.rows[row]);
     p.scroll += (want - p.scroll) * ui::ease(0.24f);
     if (home) {
-      int shelfCount=ui::large ? 2 : 3, shelfColumns=ui::narrow ? 4 : ui::large ? 5 : 7;
-      int firstShelf = std::max(0, p.shelf-shelfCount+1);
-      for (int row = firstShelf; row < std::min(firstShelf+shelfCount, (int)p.shelves.size()); row++) {
-        const auto& shelf = p.shelves[row];
-        float y = (ui::narrow ? 150 : 99) + (row-firstShelf)*(ui::large ? 216 : 184);
-        gfx::text(g, ui::F_KEY, shelf.title, 136, y, ui::TEXT);
-        int first = std::max(shelf.first, shelf.selected-shelfColumns+1);
-        for (int i = first; i < std::min(shelf.end, first+shelfColumns); i++) {
-          const auto& item = p.items[i]; float x = 136 + (i - first) * 155;
-          bool f = contentFocus && p.zone == 3 && i == p.sel;
-          if (f) gfx::rect(g, x - 4, y + 26, 118, 118, ui::TEXT, 9);
-          artwork(g, thumbs, worker, item.image, frame, x, y + 30, 110, 110, true);
-          memberBadge(g, item.members, lang, x + 5, y + 35);
-          gfx::textBox(g, ui::F_SMALL, item.titleLines[0], x, y + 143, 135, ui::TEXT);
-          gfx::textBox(g, ui::F_TINY, item.byline, x, y + (ui::large ? 178 : 163), 135, ui::MUTED);
+      auto chipShelf = [&](int row) { return !p.items.empty() && p.items[(size_t)p.shelves[(size_t)row].first].pill(); };
+      const bool topChips = !p.shelves.empty() && chipShelf(0) && p.items[(size_t)p.shelves[0].first].section == "chips";
+      const float card = musicCardSize(g), gapX = 24, titleH = g.fonts[ui::F_SMALL].lineH + 2, bylineH = g.fonts[ui::F_TINY].lineH + 2, pillH = ui::large ? 46 : 38;
+      const float head = std::max(30.f, std::ceil(g.fonts[ui::F_KEY].lineH) + 8);
+      const float cardRow = head + card + 4 + titleH + bylineH + 14, pillRow = head + pillH + 18, bottom = 646, availW = ui::W - 136 - 48;
+      // fila de píldoras (chips de ánimo, botones de Explorar): se desplaza para mantener la elegida a la vista
+      auto drawPills = [&](int row, float y) {
+        const auto& shelf = p.shelves[(size_t)row];
+        auto widthOf = [&](int i) { return gfx::textWidth(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, p.items[(size_t)i].title, 220)) + 34 + 10; };
+        int first = shelf.first; float usedW = 0;
+        for (int i = shelf.first; i <= std::min(shelf.selected, shelf.end - 1); i++) usedW += widthOf(i);
+        while (usedW > availW && first < shelf.selected) { usedW -= widthOf(first); first++; }
+        float x = 136;
+        for (int i = first; i < shelf.end; i++) {
+          const auto& chip = p.items[(size_t)i];
+          std::string label = gfx::ellipsize(g, ui::F_SMALL, chip.title, 220);
+          float w = widthOf(i) - 10;
+          if (x + w > 136 + availW) break;
+          bool f = contentFocus && p.zone == 3 && p.shelf == row && i == p.sel, on = chip.id == p.id;
+          gfx::rect(g, x, y, w, pillH, f ? ui::TEXT : on ? ui::A1 : ui::SURFACE2, pillH / 2);
+          gfx::text(g, ui::F_SMALL, label, x + w / 2, y + (pillH - g.fonts[ui::F_SMALL].size) / 2 - 1, f ? ui::INK : ui::TEXT, 1);
+          x += w + 10;
         }
+      };
+      float top0 = ui::narrow ? 150 : 96;
+      if (topChips) { drawPills(0, top0 - 4); top0 += pillH + 30; }
+      const int base = topChips ? 1 : 0, count = (int)p.shelves.size();
+      const float rowPitch = std::max(60.f, 10 + g.fonts[ui::F_SMALL].lineH + 2 * g.fonts[ui::F_TINY].lineH), wideH = std::max(76.f, 20 + g.fonts[ui::F_SMALL].lineH + 2 * g.fonts[ui::F_TINY].lineH);
+      const float rowsRow = head + 2 * rowPitch + 14, wideRow = head + wideH + 18;
+      auto members = [&](int row) { const auto& s = p.shelves[(size_t)row]; for (int i = s.first; i < s.end; i++) if (p.items[(size_t)i].members != yt::Membership::None) return true; return false; };
+      auto heightOf = [&](int row) { auto st = musicShelfStyle(p, row); return st == SHELF_PILLS ? pillRow : st == SHELF_ROWS ? rowsRow : st == SHELF_WIDE ? wideRow : cardRow + (members(row) ? g.fonts[ui::F_TINY].lineH : 0); };
+      int firstShelf = std::clamp(p.shelf, base, std::max(base, count - 1));
+      float usedH = count > base ? heightOf(firstShelf) : 0;
+      while (firstShelf - 1 >= base && usedH + heightOf(firstShelf - 1) <= bottom - top0) { --firstShelf; usedH += heightOf(firstShelf); }
+      const int columns = std::max(2, (int)((availW + gapX) / (card + gapX)));
+      float y = top0;
+      for (int row = firstShelf; row < count && y + heightOf(row) <= bottom + 40; row++) {
+        const auto& shelf = p.shelves[(size_t)row];
+        gfx::text(g, ui::F_KEY, shelf.title, 136, y, ui::TEXT);
+        const MusicShelfStyle style = musicShelfStyle(p, row);
+        if (style == SHELF_PILLS) { drawPills(row, y + head); y += pillRow; continue; }
+        if (style == SHELF_ROWS) {  // 2 filas x 3 columnas (2 en 4:3): miniatura 52, título, artista y la línea de miembros
+          const int cols = ui::narrow ? 2 : 3; const float colW = availW / cols, thumb = 52;
+          int rel = shelf.selected - shelf.first, firstCol = std::max(0, rel / 2 - cols + 1);
+          for (int c = 0; c < cols; c++) for (int r = 0; r < 2; r++) {
+            int i = shelf.first + (firstCol + c) * 2 + r; if (i >= shelf.end) continue;
+            const auto& item = p.items[(size_t)i]; float x = 136 + c * colW, yy = y + head + r * rowPitch, tx = x + thumb + 12, tw = colW - thumb - 28;
+            bool f = contentFocus && p.zone == 3 && i == p.sel;
+            if (f) { gfx::rect(g, x - 5, yy - 5, colW - 10, rowPitch - 2, ui::TEXT, 14); gfx::rect(g, x - 2, yy - 2, colW - 16, rowPitch - 8, ui::SURFACE2, 12); }
+            artwork(g, thumbs, worker, item.image, frame, x, yy, thumb, thumb, true);
+            float ty = yy + 2;
+            gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, item.title, tw), tx, ty, ui::TEXT); ty += g.fonts[ui::F_SMALL].lineH;
+            gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, item.channel, tw), tx, ty, ui::MUTED); ty += g.fonts[ui::F_TINY].lineH;
+            memberLine(g, item.members, lang, tx, ty, tw);
+          }
+          y += rowsRow; continue;
+        }
+        if (style == SHELF_WIDE) {  // tarjetas anchas: miniatura 56, título, subtítulo y la línea de miembros
+          const float w = ui::narrow ? 240 : 250; const int cols = std::max(1, (int)((availW + 18) / (w + 18)));
+          int first = std::max(shelf.first, shelf.selected - cols + 1);
+          for (int i = first; i < std::min(shelf.end, first + cols); i++) {
+            const auto& item = p.items[(size_t)i]; float x = 136 + (i - first) * (w + 18), yy = y + head, tx = x + 78, tw = w - 56 - 34;
+            bool f = contentFocus && p.zone == 3 && i == p.sel;
+            if (f) gfx::rect(g, x - 4, yy - 4, w + 8, wideH + 8, ui::TEXT, 16);
+            gfx::rect(g, x, yy, w, wideH, ui::SURFACE, 12);
+            artwork(g, thumbs, worker, item.image, frame, x + 10, yy + 10, 56, 56, true);
+            float ty = yy + 8;
+            gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, item.title, tw), tx, ty, ui::TEXT); ty += g.fonts[ui::F_SMALL].lineH;
+            gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, item.channel, tw), tx, ty, ui::MUTED); ty += g.fonts[ui::F_TINY].lineH;
+            memberLine(g, item.members, lang, tx, ty, tw);
+          }
+          y += wideRow; continue;
+        }
+        int first = std::max(shelf.first, shelf.selected-columns+1);
+        for (int i = first; i < std::min(shelf.end, first+columns); i++) {
+          const auto& item = p.items[(size_t)i]; float x = 136 + (i - first) * (card + gapX);
+          bool f = contentFocus && p.zone == 3 && i == p.sel;
+          if (f) gfx::rect(g, x - 4, y + head - 4, card + 8, card + 8, ui::TEXT, 12);
+          artwork(g, thumbs, worker, item.image, frame, x, y + head, card, card, true, item.type == "artist");
+          gfx::textBox(g, ui::F_SMALL, item.titleLines.empty() ? item.title : item.titleLines[0], x, y + head + card + 4, card + gapX - 6, ui::TEXT);
+          gfx::textBox(g, ui::F_TINY, item.byline, x, y + head + card + 4 + titleH, card + gapX - 6, ui::MUTED);
+          memberLine(g, item.members, lang, x, y + head + card + 4 + titleH + bylineH, card);
+        }
+        y += heightOf(row);
       }
     } else {
     float rowY = top-p.scroll;
@@ -394,55 +584,5 @@ struct Navigation {
       gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, label, 630), left+58, ry + (45 - g.fonts[ui::F_KEY].size) / 2 - 1, i == menuSel ? ui::INK : ui::TEXT);
     }
     float hx = hint(g, left+38, 584, "A", XA, tr(K::Open)); hint(g, hx, 584, "B", XB, tr(K::Back));
-  }
-  void prepareNow(gfx::Gfx& g, Video& playing, i18n::Lang lang) {
-    if (nowId == playing.id) return;
-    lyricsOpen = false; lyrics.clear(); lyricsId.clear(); lyricLines.clear(); lyricScroll = 0;
-    nowId = playing.id; size_t index = 0; const NavItem* current = nullptr;
-    for (size_t i = 0; i < queue.size(); i++) if (queue[i].id == playing.id) { current = &queue[i]; index = i; break; }
-    if (current) { playing.title = current->title; playing.channel = current->channel; }
-    nowImage = current && !current->image.empty() ? current->image : playing.id;
-    nowTitle = gfx::ellipsize(g, ui::F_BIG, playing.title, ui::W-(ui::narrow ? 404 : 530));
-    nowArtist = gfx::ellipsize(g, ui::F_KEY, playing.channel, ui::W-(ui::narrow ? 404 : 530));
-    nextTitles.clear();
-    for (size_t i = index + 1; i < std::min(queue.size(), index + 5); i++) nextTitles.push_back(gfx::ellipsize(g, ui::F_KEY, queue[i].title, ui::W-(ui::narrow ? 448 : 574)));
-    noLyrics = i18n::get(lang, K::NoLyrics); nowError.clear(); nowErrorKey = K::None;
-  }
-  void drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker, const Video& playing, double pos, double duration, bool paused, bool waiting, K error, uint64_t frame, i18n::Lang lang) {
-    (void)playing;
-    auto tr = [&](K k) { return i18n::get(lang, k); };
-    float contentX=ui::narrow ? 340 : 466;
-    gfx::hgrad(g, 0, 0, 620, 720, rgb(0x37151f), ui::BG);
-    gfx::text(g, ui::F_H2, tr(K::NowPlaying), 64, 40, ui::MUTED);
-    artwork(g, thumbs, worker, nowImage, frame, 64, 104, ui::narrow ? 230 : 350, ui::narrow ? 230 : 350, true);
-    gfx::textBox(g, ui::F_BIG, nowTitle, contentX, 104, ui::W-contentX-64, ui::TEXT);
-    gfx::textBox(g, ui::F_KEY, nowArtist, contentX, 158, ui::W-contentX-64, ui::MUTED);
-    if (error != nowErrorKey) { nowErrorKey = error; nowError = error == K::None ? "" : gfx::ellipsize(g, ui::F_KEY, tr(error), 714); }
-    if (error != K::None) gfx::text(g, ui::F_KEY, nowError, contentX, 210, ui::A2);
-    else if (waiting) gfx::text(g, ui::F_KEY, tr(K::Loading), contentX, 210, ui::A2);
-    else if (lyricsOpen) {
-      float y = 226;
-      if (lyricLines.empty()) gfx::text(g, ui::F_KEY, noLyrics, contentX, y, ui::MUTED);
-      for (size_t i = lyricScroll; i < std::min(lyricLines.size(), (size_t)lyricScroll + 9); i++) { gfx::textBox(g, ui::F_KEY, lyricLines[i], contentX, y, ui::W-contentX-64, ui::TEXT); y += 30; }
-    } else {
-      gfx::text(g, ui::F_H2, tr(K::Queue), contentX, 222, ui::TEXT);
-      for (size_t n = 0; n < nextTitles.size(); n++) {
-        float y = 272 + n * 58;
-        gfx::text(g, ui::F_CHAN, std::to_string(n + 1), contentX+4, y, ui::A2);
-        gfx::textBox(g, ui::F_KEY, nextTitles[n], contentX+44, y, ui::W-contentX-108, ui::TEXT);
-      }
-    }
-    float fraction = duration > 0 ? (float)std::clamp(pos / duration, 0.0, 1.0) : 0;
-    gfx::rect(g, 64, 516, ui::W-128, 6, ui::SURFACE2, 3);
-    if (fraction > 0) gfx::hgrad(g, 64, 516, std::max(6.f, fraction * (ui::W-128)), 6, ui::A1, ui::A2, 3);
-    gfx::text(g, ui::F_CHAN, fmtTime(pos), 64, 538, ui::MUTED); gfx::text(g, ui::F_CHAN, fmtTime(duration), ui::W-64, 538, ui::MUTED, 2);
-    const K buttons[] = {paused ? K::Resume : K::Pause,K::NextTrack,K::Lyrics,K::ShowVideo}; float x = 64;
-    for (int i = 0; i < 4; i++) {
-      float w = gfx::textWidth(g, ui::F_KEY, tr(buttons[i])) + 56;
-      gfx::rect(g, x, 592, w, 52, nowSel == i ? ui::TEXT : ui::SURFACE2, 26);
-      gfx::text(g, ui::F_KEY, tr(buttons[i]), x + w / 2, 607, nowSel == i ? ui::INK : ui::TEXT, 1); x += w + 18;
-    }
-    float hx = hint(g, 64, 677, tr(K::BtnHorizontal), XG, tr(K::ChooseRow));
-    hx = hint(g, hx, 677, "A", XA, tr(K::Open)); hint(g, hx, 677, "B", XB, tr(K::Back));
   }
 };
