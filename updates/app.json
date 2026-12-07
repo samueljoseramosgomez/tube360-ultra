@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 50508,
-  "version": "4.5.8",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.8/tube360.xex",
-  "size": 13578240,
-  "sha256": "bc770f35db27b8c06794cbf559d74034131b4b06110965bfd7a28a3a129a61f7",
+  "build": 50509,
+  "version": "4.5.9",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.9/tube360.xex",
+  "size": 13598720,
+  "sha256": "cf67eb4ce60823ef22b0a6006447e18c2ad64f1c53b8c8dbe8ae4b416809c657",
   "notes": {
-    "en": "Sign in with a QR code for google.com/device. The update menu shows Verify and Save step by step and ends with Close Tube360: open it again to install. On Xbox the frame rate offers 30, 45 and 60 fps.",
-    "pt": "Entre com um QR para google.com/device. O menu de atualização mostra Verificar e Guardar passo a passo e termina com Fechar o Tube360: abra de novo para instalar. No Xbox os quadros por segundo oferecem 30, 45 e 60.",
-    "es": "Inicia sesión con un QR a google.com/device. El menú de actualización muestra Verificar y Guardar paso a paso y termina con Cerrar Tube360: vuelve a abrirlo para instalar. En la Xbox los fotogramas por segundo ofrecen 30, 45 y 60."
+    "en": "If Tube360 runs from a USB drive, an animated notice asks you to copy it to the hard drive. When the cache is almost full, a notice offers to clear it.",
+    "pt": "Se o Tube360 rodar de um pendrive, um aviso animado pede para copiá-lo para o disco rígido. Quando o cache está quase cheio, um aviso oferece esvaziá-lo.",
+    "es": "Si Tube360 se abre desde un USB, un aviso animado te pide copiarlo al disco duro. Cuando la caché está casi llena, un aviso te ofrece vaciarla."
   }
 }

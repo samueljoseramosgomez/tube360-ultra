@@ -87,6 +87,17 @@ inline const char* arabic(Key key) {
     case Key::DownloadAlready: return "تم التنزيل: يُشغَّل من القرص";
     case Key::SettingCache: return "ذاكرة التخزين (A للمسح)";
     case Key::CacheCleared: return "تم مسح ذاكرة التخزين";
+    case Key::UsbPill: return "يعمل من USB";
+    case Key::UsbTitle: return "Tube360 موجود على ذاكرة USB";
+    case Key::UsbBody: return "انسخ مجلد Tube360 إلى القرص الصلب للجهاز وافتحه من هناك. من USB تكون الذاكرة المؤقتة والتنزيلات والتحديثات أبطأ أو قد تفشل.";
+    case Key::UsbStep1: return "انسخ مجلد Tube360";
+    case Key::UsbStep2: return "ألصقه في القرص الصلب";
+    case Key::UsbStep3: return "افتح default.xex من هناك";
+    case Key::UsbHardDrive: return "القرص الصلب";
+    case Key::UsbOk: return "حسنًا";
+    case Key::CacheFullTitle: return "الذاكرة المؤقتة ممتلئة تقريبًا";
+    case Key::CacheFullBody: return "امسحها لتحرير المساحة وإبقاء Tube360 سريعًا. ستُنزَّل الصور المصغرة والفيديوهات مجددًا عند الحاجة.";
+    case Key::CacheClearNow: return "امسح الذاكرة المؤقتة";
     case Key::CacheHelp: return "تُحفظ الصور المصغّرة وبدايات الفيديوهات وآخر ما شوهد على القرص لتفتح دون تنزيل.";
     case Key::AnimationsAuto: return "تلقائية";
     case Key::AnimLineFull: return "توهج ونجوم وارتداد وجزيئات دائمًا";

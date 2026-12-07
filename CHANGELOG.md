@@ -4,6 +4,9 @@
 
 ### Added
 
+- USB notice (version 4.5.9, build 50509): when Tube360 runs from a USB drive (the kernel's image path is `\Device\Mass…` or `Usb…`), Home opens a panel where files and folders fly from a USB stick to a hard drive while the line between them fills, with "Tube360 is on a USB drive", why it matters (cache, downloads and updates are slower or can fail) and three steps: copy the Tube360 folder, paste it on the hard drive, open default.xex from there. It shows on every launch from USB and A or B closes it; there is no "don't show again". It comes before the "Thanks for updating" window. `XT_USB=1` simulates it on PC.
+- Cache notice (version 4.5.9, build 50509): when the disk cache (200 MB thumbnails + 480 MB media) passes 90 %, Home opens a panel once per session with the usage in a bar ("632 / 680 MB"), A **Clear cache** (empties both rings and the saved Home) or B **Not now**. Checked every 30 s while Home is free. `XT_CACHE_FULL=1` forces it on PC.
+
 - Sign-in panel (version 4.5.8, build 50508): a QR code for google.com/device next to the instructions, with "Or scan it with your phone" under it, so the phone opens the page without typing the address; the code to enter is still shown beside it. `XT_SCREEN=login` opens the panel for tests.
 - From upstream 0.4.1, adapted to Ultra (version 4.5.6, build 50506):
   - Player shelf: ↓ from the player's icon row opens a shelf over a dimmed video with three tabs (LB/RB): **Up next**, **From the channel** (the channel's latest videos, loaded when the shelf first opens) and **Related** (up to 40 suggestions from the same `next` reply, which now keeps 40 instead of 3). ←/→ choose, A plays, ↑ or B goes back to the icons, Start pauses. Up next falls back to the first suggestions when YouTube sends no autoplay video.
@@ -62,6 +65,7 @@
 
 ### Changed
 
+- Settings, cache (version 4.5.9, build 50509): the size shows the real total, 680 MB (200 MB thumbnails + 480 MB media), instead of 700 MB.
 - Update menu (version 4.5.8, build 50508): right after a download, **Verify signature** stays active for 5 s and **Save** for 4 s, each with its line filling as it goes, before the menu shows the update as ready. The last step is now "Install on reopen", and the ready screen offers **Close Tube360** (A) instead of Restart now, with a note to open it again by hand so the new version is installed; closing shows a short notice and leaves without relaunching. An update that was already downloaded before opening the menu shows as ready at once. `XT_UPDATE_STATE=staged` replays the sequence for tests.
 - Frame rate on Xbox (version 4.5.8, build 50508): the setting offers 30, 45 and 60 fps; the 75 fps beta is gone there. The Xbox 360 always outputs 60 Hz (50 Hz in PAL) and only swaps frames on a vblank, so 75 never showed more than 60, even on a faster monitor. A saved `fps=75` reads as 60 on the console; the PC build keeps 75.
 - SponsorBlock now skips automatically by default ("Skip automatically (default)"; the skip button is still available). Consoles that still had the old default, the skip button, switch once to skipping automatically when they open 4.5.3; a choice made after that is kept.

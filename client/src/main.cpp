@@ -2339,11 +2339,11 @@ static void timerPreview(gfx::Gfx& g, int minutes, float& fill, float px, float 
   float lx = px + 680 * k, lw = px + pw - 20 - lx, ly = py + 260 * k;
   for (const auto& l : gfx::wrap(g, ui::F_SMALL, line, lw, 3)) { gfx::text(g, ui::F_SMALL, l, lx, ly, ui::alpha(rgb(0xc4b5fd), appear)); ly += g.fonts[ui::F_SMALL].lineH; }
 }
-// Caché: barra empilhada miniaturas + vídeo + livre de 700 MB.
+// Caché: barra empilhada miniaturas + vídeo + livre de 680 MB (200 miniaturas + 480 mídia).
 static void cachePreview(gfx::Gfx& g, long long thumbs, long long media, float px, float py, float pw, float appear, const char* caption, const char* name,
                          const char* thumbsLabel, const char* mediaLabel, const char* freeLabel) {
   float k = previewFrame(g, px, py, pw, appear, caption, name);
-  const long long total = 700LL << 20;
+  const long long total = 680LL << 20;
   float bx = px + 60 * k, bw = 1160 * k, by = py + 250 * k, bh = 70 * k;
   float tw = bw * float(double(thumbs) / total), mw = bw * float(double(media) / total);
   gfx::rect(g, bx, by, bw, bh, ui::alpha(rgb(0xffffff), .08f * appear), bh / 2);
@@ -2628,6 +2628,7 @@ static void spinner(gfx::Gfx& g, float cx, float cy, float r, double t) {
 #include "local_library_ui.hpp"
 #include "update/ui.hpp"
 #include "update/thanks.hpp"
+#include "notices.hpp"
 #include "nest_picker.hpp"
 #include "sponsorblock_ui.hpp"
 #include "search_ui.hpp"
@@ -3020,6 +3021,8 @@ int run(int argc, char** argv) {
   // "¡Gracias por actualizar!": uma vez, na primeira abertura de uma versão mais nova que a última vista.
   // Instalação nova (sem settings.txt) só registra a versão. XT_THANKS=1 força a janela para teste.
   updates::Thanks thanksUI; thanksUI.sound = &uiSound;
+  notices::UsbNotice usbNotice; usbNotice.sound = &uiSound; usbNotice.begin();  // aberto de um pendrive: pedir para copiar ao HD
+  notices::CacheNotice cacheNotice; cacheNotice.sound = &uiSound;              // cache acima de 90%: oferecer esvaziar
   bool thanksNotesSaved = false;
   if ((settings.existed && settings.seenBuild < unsigned(updates::buildId)) || std::getenv("XT_THANKS")) {
     thanksUI.begin(assets, updates::appVersion);
@@ -3453,7 +3456,19 @@ int run(int argc, char** argv) {
     if (!thanksNotesSaved && updateUI.status.state == updates::State::READY && updateUI.status.app.build) {
       updates::Thanks::save(assets, updateUI.status.app); thanksNotesSaved = true;  // a janela de "obrigado" mostra depois do reinício
     }
-    if (thanksUI.pending && introMode != 1 && screen == HOME && !updateUI.open) thanksUI.show();
+    {
+      // Ordem na Home livre: aviso do USB, depois o "obrigado" da atualização, depois o do cache cheio.
+      const bool homeFree = introMode != 1 && screen == HOME && !updateUI.open && !loginPanel && !logoutPanel;
+      if (usbNotice.pending && homeFree) usbNotice.show();
+      if (thanksUI.pending && introMode != 1 && screen == HOME && !updateUI.open && !usbNotice.pending && !usbNotice.open) thanksUI.show();
+      if (homeFree && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && cacheNotice.due(now))
+        cacheNotice.check(diskcache::thumbs.used() + diskcache::media.used(), thumbsCacheBytes + mediaCacheBytes);
+      if (cacheNotice.clearRequested) {
+        cacheNotice.clearRequested = false;
+        diskcache::thumbs.clear(); diskcache::media.clear(); std::remove(homeCachePath().c_str());
+        toast = tr(K::CacheCleared); toastUntil = now + 3000; LOG("cache: esvaziado pelo aviso de cache cheio");
+      }
+    }
     updater.tick(screen==HOME || screen==SETTINGS,frame>60 && now-runStart>=3000);
 
     // ---------------------------------------------------------------- resultados do trabalho em segundo plano
@@ -3872,6 +3887,8 @@ int run(int argc, char** argv) {
         if (powerDownXbox()) quit = true;
         else { shutdownAt = 0; toast = tr(K::SleepError); toastUntil = now + 6000; }
       }
+    } else if (usbNotice.input(in)) {
+    } else if (cacheNotice.input(in)) {
     } else if (thanksUI.input(in)) {
     } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel)) {
     } else if (sleepWarning) {
@@ -5303,7 +5320,7 @@ int run(int argc, char** argv) {
         else if (i==14) value=updateUI.settingsValue(settings.lang);
         else if(i==21){const K names[]={K::AnimationsFull,K::AnimationsAuto,K::AnimationsReduced,K::AnimationsOff};value=tr(names[std::clamp(settings.animations,0,3)]);}
         else if(i==22){static uint64_t cacheAt=0; static std::string cacheValue;
-          if(now>=cacheAt){char b[48];std::snprintf(b,sizeof b,"%lld / 700 MB",(diskcache::thumbs.used()+diskcache::media.used())>>20);cacheValue=b;cacheAt=now+1000;}
+          if(now>=cacheAt){char b[48];std::snprintf(b,sizeof b,"%lld / %lld MB",(diskcache::thumbs.used()+diskcache::media.used())>>20,(thumbsCacheBytes+mediaCacheBytes)>>20);cacheValue=b;cacheAt=now+1000;}
           value=cacheValue;}
         else if(i==23)value=tr(settings.monitor==2 ? K::MonitorFull : settings.monitor==1 ? K::MonitorCompact : K::SettingOff);
         else if(i==24){const K names[]={K::SurroundStereo,K::SurroundWide,K::Surround3D,K::Surround51};value=tr(names[std::clamp(settings.surround,0,3)]);}
@@ -5678,7 +5695,7 @@ int run(int argc, char** argv) {
         } else {
           static uint64_t sizeAt=0; static long long thumbsUsed=0, mediaUsed=0;
           if (now>=sizeAt) { thumbsUsed=diskcache::thumbs.used(); mediaUsed=diskcache::media.used(); sizeAt=now+1000; }
-          std::string total=std::to_string((thumbsUsed+mediaUsed)>>20)+" / 700 MB";
+          std::string total=std::to_string((thumbsUsed+mediaUsed)>>20)+" / "+std::to_string((thumbsCacheBytes+mediaCacheBytes)>>20)+" MB";
           cachePreview(g,thumbsUsed,mediaUsed,px,py,pw,appear,tr(K::PreviewLabel),total.c_str(),tr(K::CacheThumbs),tr(K::CacheVideo),tr(K::CacheFree));
         }
       }
@@ -6558,6 +6575,7 @@ int run(int argc, char** argv) {
 
     if ((screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt) || (screen==SETTINGS && updateUI.showing())) updateUI.draw(g,settings.lang);
     thanksUI.draw(g,settings.lang);  // por cima de tudo menos da intro
+    usbNotice.draw(g,settings.lang); cacheNotice.draw(g,settings.lang);
 
     if (g.arabicAttempted && !g.arabicAtlas.img) {
       gfx::rect(g,ui::X0,8,ui::W-ui::X0-32,88,ui::SURFACE2,14);
