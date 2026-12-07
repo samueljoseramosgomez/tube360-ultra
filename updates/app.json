@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 50507,
-  "version": "4.5.7",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.7/tube360.xex",
-  "size": 13574144,
-  "sha256": "5ca06388dc4860cd326ebbb080e0d0a4a97b1919309b824f8561b922ee477cff",
+  "build": 50508,
+  "version": "4.5.8",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.8/tube360.xex",
+  "size": 13578240,
+  "sha256": "bc770f35db27b8c06794cbf559d74034131b4b06110965bfd7a28a3a129a61f7",
   "notes": {
-    "en": "Fixed the \"Thanks for updating\" window: on the console it now always shows the title, version, notes and buttons, and it fits any resolution and text size.",
-    "pt": "Corrigida a janela \"Obrigado por atualizar\": no console agora sempre mostra o título, a versão, as novidades e os botões, e se ajusta a qualquer resolução e tamanho de texto.",
-    "es": "Arreglada la ventana «¡Gracias por actualizar!»: en la consola ahora siempre muestra el título, la versión, las novedades y los botones, y se adapta a cualquier resolución y tamaño de texto."
+    "en": "Sign in with a QR code for google.com/device. The update menu shows Verify and Save step by step and ends with Close Tube360: open it again to install. On Xbox the frame rate offers 30, 45 and 60 fps.",
+    "pt": "Entre com um QR para google.com/device. O menu de atualização mostra Verificar e Guardar passo a passo e termina com Fechar o Tube360: abra de novo para instalar. No Xbox os quadros por segundo oferecem 30, 45 e 60.",
+    "es": "Inicia sesión con un QR a google.com/device. El menú de actualización muestra Verificar y Guardar paso a paso y termina con Cerrar Tube360: vuelve a abrirlo para instalar. En la Xbox los fotogramas por segundo ofrecen 30, 45 y 60."
   }
 }

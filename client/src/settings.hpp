@@ -7,6 +7,15 @@
 #include "playback_mode.hpp"
 #include "sponsorblock.hpp"
 
+// Opções de fotogramas por segundo. No Xbox a saída de vídeo é sempre 60 Hz (50 em PAL) e cada quadro só troca num
+// retraço, então 75 não mostraria nada a mais: lá só existem 30, 45 e 60.
+#ifdef __XSDK__
+inline constexpr int FPS_RATE_COUNT = 3;
+#else
+inline constexpr int FPS_RATE_COUNT = 4;
+#endif
+inline constexpr int FPS_RATES[4] = {30, 45, 60, 75};
+
 struct Settings {
   i18n::Lang lang = i18n::Lang::EN;
   int cols = 4, quality = 720, syncMs = 0;
@@ -28,7 +37,7 @@ struct Settings {
   int intro = 4;  // intro de abertura: 0 desligada, 1..8 vídeo (intro::), 9 aleatória
   int settingsLayout = 2;  // tela de Configurações: 0 abas LB/RB, 1 categorias + detalhe, 2 mosaico de cartões
   int volume = 100;  // volume do app na TV, 0 a 100 em passos de 5
-  int fps = 60;  // limite de quadros da interface: 30, 45, 60 ou 75 (beta, sem vsync)
+  int fps = 60;  // limite de quadros da interface: 30, 45, 60 ou 75 (beta, só no PC; no Xbox vira 60)
   unsigned seenBuild = 0;  // última versão aberta; menor que a atual = acabou de atualizar
   bool existed = false;  // settings.txt já existia (instalação nova não mostra o "obrigado")
   int surround = 1;  // modo de som: 0 estéreo, 1 estéreo amplo, 2 fones 3D, 3 5.1 (audio::Mode)
@@ -99,7 +108,7 @@ struct Settings {
           if (key == "quality" && (n == 720 || n == 480 || n == 360)) quality = (int)n;
           if (key == "sync_ms") syncMs = (int)std::clamp(n, -2000L, 2000L);
           if (key == "volume" && n >= 0 && n <= 100) volume = (int)(n / 5 * 5);
-          if (key == "fps" && (n == 30 || n == 45 || n == 60 || n == 75)) fps = (int)n;
+          if (key == "fps" && (n == 30 || n == 45 || n == 60 || n == 75)) fps = n == 75 && FPS_RATE_COUNT < 4 ? 60 : (int)n;
           if (key == "seen_build" && n > 0) seenBuild = (unsigned)n;
           if (key == "output_height" && (n == 480 || n == 720 || n == 1080)) outputHeight = (int)n;
         }

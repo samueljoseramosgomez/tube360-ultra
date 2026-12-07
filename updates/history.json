@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 50508,
+   "version": "4.5.8",
+   "notes": {
+    "en": "Sign in with a QR code for google.com/device. The update menu shows Verify and Save step by step and ends with Close Tube360: open it again to install. On Xbox the frame rate offers 30, 45 and 60 fps.",
+    "pt": "Entre com um QR para google.com/device. O menu de atualização mostra Verificar e Guardar passo a passo e termina com Fechar o Tube360: abra de novo para instalar. No Xbox os quadros por segundo oferecem 30, 45 e 60.",
+    "es": "Inicia sesión con un QR a google.com/device. El menú de actualización muestra Verificar y Guardar paso a paso y termina con Cerrar Tube360: vuelve a abrirlo para instalar. En la Xbox los fotogramas por segundo ofrecen 30, 45 y 60."
+   }
+  },
+  {
    "build": 50507,
    "version": "4.5.7",
    "notes": {

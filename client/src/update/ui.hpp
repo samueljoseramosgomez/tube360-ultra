@@ -17,7 +17,9 @@ struct UI {
             while (n > 0) { float s = std::min(1.f, n); v = (v + (target - x) * k * s) * std::pow(damp, s); x += v * s; n -= s; }
         }
     };
-    enum Action { DOWNLOAD, NOTES, CLOSE, CHECK, ASK_CANCEL, CANCEL, KEEP, RESTART };
+    enum Action { DOWNLOAD, NOTES, CLOSE, CHECK, ASK_CANCEL, CANCEL, KEEP, RESTART, QUIT };
+    // Depois de baixar, os passos ficam visíveis: Verificar assinatura 5 s, Guardar 4 s, e só então "pronto".
+    static constexpr uint64_t VERIFY_MS = 5000, SAVE_MS = 4000;
     static constexpr uint64_t BANNER_MS = 15000;
     static constexpr int NOTE_ROWS = 6;  // linhas com as novidades expandidas (Y); ↑/↓ rolam o resto  // o aviso do Início some sozinho depois de 15 s
     struct Button { const char* glyph; Color color; K label; Action action; };
@@ -34,7 +36,8 @@ struct UI {
     uisound::Player* sound = nullptr;
 
     State last = State::IDLE;
-    bool seen = false, confirm = false, expanded = false, bannerSeen = false, restartRequested = false;
+    bool seen = false, confirm = false, expanded = false, bannerSeen = false, restartRequested = false, closeRequested = false;
+    uint64_t readyAt = 0; bool staged = false; int saveStage = 0;  // 1 verificando, 2 guardando (status mostrado como DOWNLOADING a 100%)
     uint64_t openAt = 0, stateAt = 0, pressAt = 0, bannerAt = 0;
     int focus = 0, pressed = -1, tickBucket = -1;
     Sp panel, focusX, focusW, shown, notesH, bannerK;
@@ -47,13 +50,13 @@ struct UI {
     void poll(Service& service, gfx::Gfx& g, i18n::Lang lang) {
         unsigned next = service.poll(status, revision);
         const uint64_t now = clock();
-        // Teste visual no PC: XT_UPDATE_STATE=checking|available|downloading:42|verifying|ready|current|offline|error abre o menu nesse estado.
+        // Teste visual no PC: XT_UPDATE_STATE=checking|available|downloading:42|verifying|ready|staged|current|offline|error abre o menu nesse estado.
         if (static const char* fake = std::getenv("XT_UPDATE_STATE"); fake) {
             string f = fake;
             Status s; s.app.build = buildId + 1; s.app.version = "4.5.0"; s.app.size = 12582912;
             s.app.notesEn = s.app.notesPt = s.app.notesEs = "Animated update menu with a gift, progress ring and confetti. Sounds that move around you in stereo, wide, 3D and 5.1. Big buttons with focus and ripple. Cancel asks before stopping the download. Home notice with a ringing bell.";
             s.state = f == "checking" ? State::CHECKING : f == "available" ? State::AVAILABLE : f.rfind("downloading", 0) == 0 || f == "verifying" ? State::DOWNLOADING
-                    : f == "ready" ? State::READY : f == "current" ? State::IDLE : f == "offline" ? State::CHECK_FAILED : State::ERROR;
+                    : f == "ready" || f == "staged" ? State::READY : f == "current" ? State::IDLE : f == "offline" ? State::CHECK_FAILED : State::ERROR;
             s.progress = f == "verifying" ? 100 : f.size() > 12 ? std::atoi(f.c_str() + 12) : 0;
             if (std::getenv("XT_UPDATE_HISTORY")) {  // pulando versões: 4.5.0 → 4.5.3
                 s.app.version = "4.5.3";
@@ -62,12 +65,27 @@ struct UI {
                                  {buildId + 1, "4.5.1", "x", "x", "Elige 30, 45 o 60 FPS en Configuración, Pantalla."}};
                 s.app.build = buildId + 3;
             }
+            if (f == "staged" && !seen) last = State::DOWNLOADING;  // staged: acabou de baixar (passos Verificar 5 s, Guardar 4 s)
             if (s.state == State::IDLE || s.state == State::CHECKING || s.state == State::CHECK_FAILED) s.app.build = 0;
             if (!std::getenv("XT_UPDATE_BANNER") && !open && !seen) openPanel();
             if (s.state != status.state || s.progress != status.progress || !status.app.build != !s.app.build) { status = s; next = revision + 1; }
             else next = revision;
         }
-        if (next != revision || lang != language || width != ui::W || large != ui::large) {
+        // Pronto logo depois de baixar: segura a tela em Verificar e depois em Guardar antes de mostrar o fim. Só no
+        // momento da passagem DOWNLOADING → READY; um "pronto" que já vinha de antes aparece direto.
+        bool dirty = false;
+        if (status.state == State::READY && !readyAt) { readyAt = now; staged = last == State::DOWNLOADING; }
+        if (readyAt && staged) {
+            const uint64_t el = now - readyAt;
+            const int want = el < VERIFY_MS ? 1 : el < VERIFY_MS + SAVE_MS ? 2 : 0;
+            if (want) {
+                if (status.state != State::DOWNLOADING || status.progress != 100 || saveStage != want) {
+                    status.state = State::DOWNLOADING; status.progress = 100; saveStage = want; dirty = true;
+                }
+            } else { if (saveStage) { status.state = State::READY; saveStage = 0; dirty = true; } staged = false; }
+        }
+        if (!saveStage && status.state != State::READY) readyAt = 0;
+        if (next != revision || dirty || lang != language || width != ui::W || large != ui::large) {
             revision = next; language = lang; width = ui::W; large = ui::large;
             float content = std::min(712.f, ui::W - 160);
             installed = gfx::ellipsize(g, ui::F_SMALL, string(i18n::get(lang, K::UpdateInstalled)) + appVersion + " · #" + std::to_string(buildId), content);
@@ -106,8 +124,8 @@ struct UI {
             else add(pick(status.app.notesEn, status.app.notesPt, status.app.notesEs), 12);
             if (notes != before) notesTop = 0;
             K key = status.state == State::IDLE ? K::UpdateCurrent : status.state == State::CHECK_FAILED ? K::UpdateCheckFailed : status.state == State::CHECKING ? K::UpdateChecking
-                  : status.state == State::READY ? K::UpdateNextStart : status.state == State::ERROR ? (status.error == "setup" ? K::UpdateSetup : K::UpdateFailed)
-                  : status.state == State::DOWNLOADING ? (status.progress >= 100 ? K::UpdateVerifying : K::UpdateDownloading) : K::UpdateNextStart;
+                  : status.state == State::READY ? K::UpdateReopenNote : status.state == State::ERROR ? (status.error == "setup" ? K::UpdateSetup : K::UpdateFailed)
+                  : status.state == State::DOWNLOADING ? (saveStage == 2 ? K::UpdateSaving : status.progress >= 100 ? K::UpdateVerifying : K::UpdateDownloading) : K::UpdateNextStart;
             messages = gfx::wrap(g, ui::F_SMALL, i18n::get(lang, key), std::min(860.f, ui::W - 80) - 330, 3);
         }
         // Mudança de estado: reinicia as entradas da ilustração e toca o som do novo estado (só com o menu aberto).
@@ -154,11 +172,12 @@ struct UI {
             b.push_back({"B", XB, K::UpdateLater, CLOSE});
             break;
         case State::DOWNLOADING:
+            if (saveStage) { b.push_back({"B", XB, K::Back, CLOSE}); break; }  // já baixou: nada a cancelar
             if (confirm) { b.push_back({"A", XA, K::UpdateKeep, KEEP}); b.push_back({"B", XB, K::UpdateCancelYes, CANCEL}); }
             else b.push_back({"B", XB, K::Cancel, ASK_CANCEL});
             break;
         case State::READY:
-            b.push_back({"A", XA, K::UpdateRestartNow, RESTART});
+            b.push_back({"A", XA, K::UpdateCloseApp, QUIT});  // fecha; o usuário abre de novo e a versão nova se instala
             if (more) b.push_back({"Y", XY, expanded ? K::UpdateSeeLess : K::UpdateSeeAll, NOTES});
             b.push_back({"B", XB, K::UpdateLater, CLOSE});
             break;
@@ -186,6 +205,7 @@ struct UI {
         case CANCEL: service.cancelDownload(); confirm = false; play(uisound::UPD_CANCEL); break;
         case KEEP: confirm = false; focus = 0; play(uisound::SELECT); break;
         case RESTART: restartRequested = true; play(uisound::UPD_READY); break;  // o laço principal fecha e relança default.xex
+        case QUIT: closeRequested = true; play(uisound::UPD_READY); break;  // o laço principal fecha sem relançar
         }
     }
     bool input(Service& service, Input& in, bool onHome, bool inSettings = false) {
@@ -418,7 +438,7 @@ struct UI {
         // Cabeçalho: pílula de estado e versão "atual → nova".
         {
             const K pill = status.state == State::CHECKING ? K::UpdateCheckingTitle : status.state == State::AVAILABLE ? K::UpdateNewTitle
-                         : status.state == State::DOWNLOADING ? (verifying() ? K::UpdateStepVerify : K::UpdateDownloadingTitle)
+                         : status.state == State::DOWNLOADING ? (saveStage == 2 ? K::UpdateStepSave : verifying() ? K::UpdateStepVerify : K::UpdateDownloadingTitle)
                          : status.state == State::READY ? K::UpdateReadyTitle : status.state == State::IDLE ? K::UpdateUpToDate
                          : status.state == State::CHECK_FAILED ? K::UpdateOfflineTitle : K::UpdateErrorTitle;
             float a = in(0.05f);
@@ -447,7 +467,7 @@ struct UI {
         {
             float a = inState(0.05f), off = (1 - a) * 18;
             const K head = status.state == State::CHECKING ? K::UpdateCheckingTitle : status.state == State::AVAILABLE ? K::UpdateNewTitle
-                         : status.state == State::DOWNLOADING ? K::UpdateDownloadingTitle : status.state == State::READY ? K::UpdateReadyTitle
+                         : status.state == State::DOWNLOADING ? (saveStage == 2 ? K::UpdateStepSave : verifying() ? K::UpdateStepVerify : K::UpdateDownloadingTitle) : status.state == State::READY ? K::UpdateReadyTitle
                          : status.state == State::IDLE ? K::UpdateUpToDate : status.state == State::CHECK_FAILED ? K::UpdateOfflineTitle : K::UpdateErrorTitle;
             string h = tr(head);
             gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, h, tw), tx + off, T + 92, ui::alpha(ui::TEXT, a));
@@ -518,7 +538,7 @@ struct UI {
         // Passos: baixar → verificar assinatura → guardar → instalar ao reiniciar.
         if (steps && !(expanded && hasNotes)) {
             const K names[4] = {K::UpdateStepDownload, K::UpdateStepVerify, K::UpdateStepSave, K::UpdateStepInstall};
-            int active = status.state == State::AVAILABLE ? -1 : status.state == State::READY ? 3 : verifying() ? 1 : 0;
+            int active = status.state == State::AVAILABLE ? -1 : status.state == State::READY ? 3 : saveStage == 2 ? 2 : verifying() ? 1 : 0;
             float sx = L + 70, sw = (P - 140) / 3;
             for (int i = 0; i < 4; ++i) {
                 float x = sx + sw * i, c = in(0.35f + 0.07f * i);
@@ -526,6 +546,11 @@ struct UI {
                 if (i < 3) {
                     gfx::rect(g, x + 14, y + 13, sw - 28, 3, ui::alpha(ui::SURFACE2, c), 1.5f);
                     float fill = done ? 1.f : now2 && i == 0 ? clamp01(shown.x / 100.f) : 0.f;
+                    // Pausas depois de baixar: a linha do passo ativo enche no tempo dele (Verificar 5 s, Guardar 4 s).
+                    if (now2 && readyAt && saveStage == i) {
+                        const float el = float(clock() - readyAt);
+                        fill = i == 1 ? clamp01(el / float(VERIFY_MS)) : clamp01((el - float(VERIFY_MS)) / float(SAVE_MS));
+                    }
                     if (fill > 0) gfx::hgrad(g, x + 14, y + 13, (sw - 28) * fill, 3, col, ui::mix(col, ui::TEXT, 0.3f), 1.5f);
                 }
                 Color dot = done ? rgb(0x22c55e) : now2 ? col : ui::SURFACE2;

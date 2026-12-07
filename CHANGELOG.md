@@ -4,6 +4,7 @@
 
 ### Added
 
+- Sign-in panel (version 4.5.8, build 50508): a QR code for google.com/device next to the instructions, with "Or scan it with your phone" under it, so the phone opens the page without typing the address; the code to enter is still shown beside it. `XT_SCREEN=login` opens the panel for tests.
 - From upstream 0.4.1, adapted to Ultra (version 4.5.6, build 50506):
   - Player shelf: ↓ from the player's icon row opens a shelf over a dimmed video with three tabs (LB/RB): **Up next**, **From the channel** (the channel's latest videos, loaded when the shelf first opens) and **Related** (up to 40 suggestions from the same `next` reply, which now keeps 40 instead of 3). ←/→ choose, A plays, ↑ or B goes back to the icons, Start pauses. Up next falls back to the first suggestions when YouTube sends no autoplay video.
   - Channel pages: a verified badge next to the channel name, the channel description under "@handle · subscribers · videos", and on Videos and Live a sort row (**Latest**, **Popular**, **Oldest**) switched with LB/RB; it loads the matching chip of YouTube's own channel page and goes back to Latest when the tab changes. The row only appears when YouTube offers the sort.
@@ -61,6 +62,8 @@
 
 ### Changed
 
+- Update menu (version 4.5.8, build 50508): right after a download, **Verify signature** stays active for 5 s and **Save** for 4 s, each with its line filling as it goes, before the menu shows the update as ready. The last step is now "Install on reopen", and the ready screen offers **Close Tube360** (A) instead of Restart now, with a note to open it again by hand so the new version is installed; closing shows a short notice and leaves without relaunching. An update that was already downloaded before opening the menu shows as ready at once. `XT_UPDATE_STATE=staged` replays the sequence for tests.
+- Frame rate on Xbox (version 4.5.8, build 50508): the setting offers 30, 45 and 60 fps; the 75 fps beta is gone there. The Xbox 360 always outputs 60 Hz (50 Hz in PAL) and only swaps frames on a vblank, so 75 never showed more than 60, even on a faster monitor. A saved `fps=75` reads as 60 on the console; the PC build keeps 75.
 - SponsorBlock now skips automatically by default ("Skip automatically (default)"; the skip button is still available). Consoles that still had the old default, the skip button, switch once to skipping automatically when they open 4.5.3; a choice made after that is kept.
 - New defaults for a fresh install (an existing `settings.txt` keeps its values): startup intro Color sweep (`intro=sweep`), Ultra style Gold (`ultra_style=gold`), Surround sound Wide stereo (`audio_channels=wide`), Animations Full (`animations=always`), Player bar style Android in red (`player_bar=android`, `android_color=red`) and Navigation sounds Bubble (`ui_sounds=bubble`).
 - Fork: error reports are off and send nothing (the report server belongs to the original project); Settings → Error reports shows Off with a notice. The updater still fetches the signed YouTube access rules from the original project, but no longer offers its app builds, which would replace this fork; new fork versions come from this fork's Releases.

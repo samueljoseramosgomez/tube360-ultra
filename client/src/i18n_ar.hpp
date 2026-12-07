@@ -155,6 +155,7 @@ inline const char* arabic(Key key) {
     case Key::HomeLiveSignIn: return "سجّل الدخول إلى YouTube من الإعدادات لترى من يبث مباشرة ممن تتابعهم.";
     case Key::SettingFps: return "معدل الإطارات";
     case Key::FpsHelp: return "عدد الإطارات التي ترسمها الواجهة في الثانية. 60 هو الأكثر سلاسة؛ 45 حل وسط (على تلفاز 60 هرتز يبدّل الإطارات فتكون الحركة أقل انتظامًا)؛ 30 يترك الجهاز للفيديو ويقلل الحرارة. 75 تجريبي وغير معتمد.";
+    case Key::FpsHelpXbox: return "عدد الإطارات التي ترسمها الواجهة في الثانية. 60 هو الأكثر سلاسة؛ 45 حل وسط (على تلفاز 60 هرتز يبدّل الإطارات فتكون الحركة أقل انتظامًا)؛ 30 يترك الجهاز للفيديو ويقلل الحرارة.";
     case Key::UpdateLater: return "ليس الآن";
     case Key::UpdateNews: return "الجديد";
     case Key::UpdateSeeAll: return "عرض الكل";
@@ -181,6 +182,10 @@ inline const char* arabic(Key key) {
     case Key::UpdateRestartNow: return "أعد التشغيل الآن";
     case Key::UpdateRestartHint: return "سيُغلق Tube360 ويفتح من جديد بالإصدار الجديد.";
     case Key::UpdateRestarting: return "جارٍ إعادة التشغيل…";
+    case Key::UpdateSaving: return "جارٍ حفظ التحديث على الجهاز…";
+    case Key::UpdateCloseApp: return "أغلق Tube360";
+    case Key::UpdateReopenNote: return "أغلق Tube360 وافتحه مجددًا بنفسك لتثبيت الإصدار الجديد.";
+    case Key::UpdateClosing: return "جارٍ إغلاق Tube360… افتحه مجددًا لإكمال التحديث.";
     case Key::ThanksTitle: return "شكرًا على التحديث!";
     case Key::ThanksVersion: return "لديك الآن الإصدار";
     case Key::ThanksGo: return "هيا بنا";
@@ -415,6 +420,7 @@ inline const char* arabic(Key key) {
     case Key::SignInStep: return "على الهاتف أو الحاسوب، افتح";
     case Key::DeviceURL: return "google.com/device";
     case Key::EnterCode: return "أدخل هذا الرمز";
+    case Key::SignInScan: return "أو امسحه بهاتفك";
     case Key::LoginWaiting: return "بانتظار تأكيد Google…";
     case Key::LoginExpired: return "انتهى الرمز. اضغط A لرمز جديد.";
     case Key::AccountError: return "تعذّر تحديث الحساب. اضغط A للمحاولة.";

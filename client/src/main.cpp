@@ -3095,6 +3095,7 @@ int run(int argc, char** argv) {
     if (!std::strcmp(s, "rail")) { railFocus = true; }
     if (!std::strcmp(s, "chips")) { zone = 1; }
     if (!std::strcmp(s, "settings")) { screen = SETTINGS; }
+    if (!std::strcmp(s, "login")) { screen = SETTINGS; loginPanel = true; }  // painel de login (sem pedir código)
   }
   if (const char* text=std::getenv("XT_SEARCH_TEXT")) query=text;
   if (g.win) SDL_StartTextInput(g.win);
@@ -4270,10 +4271,10 @@ int run(int argc, char** argv) {
       if (settingsRow==30 && direction) {  // volume: passos de 5, sem dar a volta
         settings.volume = pl.setVolumePercent(settings.volume + (direction < 0 ? -5 : 5)); saveSettings(); LOG("volume: %d", settings.volume);
       }
-      if (settingsRow==29 && (direction || in.hit(Input::A))) {  // fotogramas por segundo: 30, 45, 60, 75 (beta)
-        static const int rates[4] = {30, 45, 60, 75};
-        int at = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : settings.fps == 75 ? 3 : 2;
-        settings.fps = rates[(at + (direction < 0 ? 3 : 1)) % 4]; playerBarAt = now; saveSettings(); LOG("fps: %d", settings.fps);
+      if (settingsRow==29 && (direction || in.hit(Input::A))) {  // fotogramas por segundo: 30, 45, 60 e, no PC, 75 (beta)
+        const int N = FPS_RATE_COUNT;
+        int at = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : settings.fps == 75 && N > 3 ? 3 : 2;
+        settings.fps = FPS_RATES[(at + (direction < 0 ? N - 1 : 1)) % N]; playerBarAt = now; saveSettings(); LOG("fps: %d", settings.fps);
         if (settings.fps == 75) { toast = tr(K::Fps75Toast); toastUntil = now + 5000; uiSound.play(uisound::UPD_ERROR); }
       }
       if (settingsRow==23 && (direction || in.hit(Input::A))) {
@@ -5540,7 +5541,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? K::FpsHelp : settingsRow==30 ? K::VolumeHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -5595,15 +5596,15 @@ int run(int argc, char** argv) {
           // Fotogramas por segundo: as três opções, uma bola que anda no ritmo escolhido e a fita dos retraços de
           // 60 Hz da TV com os que recebem quadro novo aceso (60: todos; 45: dois de cada três; 30: um sim, um não).
           // 75 (beta): o Xbox só apresenta com vsync a 60 Hz; no lugar da fita, o aviso âmbar pulsando.
-          static const int rates[4] = {30, 45, 60, 75};
-          const int sel = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : settings.fps == 75 ? 3 : 2;
+          const int* rates = FPS_RATES; const int N = FPS_RATE_COUNT;  // no Xbox só 30/45/60: a saída é 60 Hz
+          const int sel = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : settings.fps == 75 && N > 3 ? 3 : 2;
           float mx = PX + 30, mw = PW - 60, k = since(playerBarAt, 0, 300);
           static float pill = -1; if (pill < 0) pill = float(sel);
           pill += (float(sel) - pill) * ui::ease(0.2f);
-          float cw = (mw - 30) / 4, cy = py + 24;
+          float cw = (mw - 10 * float(N - 1)) / float(N), cy = py + 24;
           const Color amber = rgb(0xffb800);
           gfx::rect(g, mx + pill * (cw + 10), cy, cw, 40, ui::alpha(sel == 3 ? amber : gc, e), 20);
-          for (int r = 0; r < 4; ++r) {
+          for (int r = 0; r < N; ++r) {
             char s[16]; std::snprintf(s, sizeof s, "%d fps", rates[r]);
             gfx::text(g, ui::F_SMALL, s, mx + r * (cw + 10) + cw / 2, cy + 9, ui::alpha(r == sel ? ui::INK : ui::MUTED, e), 1);
           }
@@ -6501,14 +6502,32 @@ int run(int argc, char** argv) {
         float hx = hint(g, px + 48, py + ph - 58, "A", XA, tr(K::Confirm));
         hint(g, hx, py + ph - 58, "B", XB, tr(K::Cancel));
       } else {
-        gfx::text(g, ui::F_BODY, tr(K::SignInStep), ui::W / 2, py + 114, ui::MUTED, 1);
-        gfx::text(g, ui::F_BIG, tr(K::DeviceURL), ui::W / 2, py + 148, ui::TEXT, 1);
-        gfx::text(g, ui::F_SMALL, tr(K::EnterCode), ui::W / 2, py + 214, ui::MUTED, 1);
+        // QR para google.com/device à direita (o celular abre a página sem digitar); o texto centra no espaço que sobra.
+        static const qr::Code loginQr = qr::encode("https://www.google.com/device");
+        float cx = ui::W / 2;
+        if (loginQr.size) {
+          const int quiet = 3; const float mod = 5, box = (loginQr.size + 2 * quiet) * mod;
+          const float qx = px + pw - 48 - box, qy = py + 112;
+          gfx::rect(g, qx, qy, box, box, rgb(0xffffff), 10);
+          for (int y = 0; y < loginQr.size; ++y)
+            for (int x = 0; x < loginQr.size;) {
+              if (!loginQr.at(x, y)) { ++x; continue; }
+              int run = x; while (run < loginQr.size && loginQr.at(run, y)) ++run;
+              gfx::rect(g, qx + (quiet + x) * mod, qy + (quiet + y) * mod, (run - x) * mod, mod, rgb(0x0b0b0e));
+              x = run;
+            }
+          float sy = qy + box + 12;  // a legenda quebra em até duas linhas com texto grande
+          for (const auto& line : gfx::wrap(g, ui::F_TINY, tr(K::SignInScan), box + 40, 2)) { gfx::text(g, ui::F_TINY, line, qx + box / 2, sy, ui::MUTED, 1); sy += g.fonts[ui::F_TINY].lineH; }
+          cx = (px + 48 + qx - 24) / 2;
+        }
+        gfx::text(g, ui::F_BODY, tr(K::SignInStep), cx, py + 114, ui::MUTED, 1);
+        gfx::text(g, ui::F_BIG, tr(K::DeviceURL), cx, py + 148, ui::TEXT, 1);
+        gfx::text(g, ui::F_SMALL, tr(K::EnterCode), cx, py + 214, ui::MUTED, 1);
         if (!account.code.empty() && loginError != K::LoginExpired) {
           float w = gfx::textWidth(g, ui::F_CODE, account.code);
-          gfx::textGrad(g, ui::F_CODE, account.code, (ui::W - w) / 2, py + 252, ui::A1, ui::A2);
-        } else if (accountBusy) spinner(g, ui::W / 2, py + 286, 22, t);
-        gfx::text(g, ui::F_BODY, tr(loginError != K::None ? loginError : K::LoginWaiting), ui::W / 2, py + 352, ui::MUTED, 1);
+          gfx::textGrad(g, ui::F_CODE, account.code, cx - w / 2, py + 252, ui::A1, ui::A2);
+        } else if (accountBusy) spinner(g, cx, py + 286, 22, t);
+        gfx::text(g, ui::F_BODY, tr(loginError != K::None ? loginError : K::LoginWaiting), cx, py + 352, ui::MUTED, 1);
         float hx = px + 48;
         if (loginError != K::None) hx = hint(g, hx, py + ph - 58, "A", XA, tr(K::Refresh));
         hint(g, hx, py + ph - 58, "B", XB, tr(K::Back));
@@ -6630,6 +6649,11 @@ int run(int argc, char** argv) {
       if (screen == NAV && !nav.pages.empty()) LOG("captura navegação: %s sel=%d canal=%d zona=%d pilha=%u menu=%d prateleira=%d",
           nav.page().kind.c_str(), nav.page().sel, nav.page().channelSel, nav.page().zone, (unsigned)nav.pages.size(), railFocus, nav.page().shelf);
       quit = true;
+    }
+    if (updateUI.closeRequested && !quit) {  // "Cerrar Tube360": avisa que é preciso abrir de novo e fecha sem relançar
+      static uint64_t closeAt = 0;
+      if (!closeAt) { closeAt = now; toast = tr(K::UpdateClosing); toastUntil = now + 5000; LOG("update: fechar pedido (o usuario reabre)"); }
+      else if (now - closeAt > 2500) quit = true;
     }
     if (updateUI.restartRequested && !quit) {  // deixa o som de "pronto" tocar e mostra "Reiniciando…" antes de fechar
       static uint64_t restartAt = 0;
