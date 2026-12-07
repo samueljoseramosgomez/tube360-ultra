@@ -2,6 +2,8 @@
 
 **YouTube on Xbox 360. No PC needed.**
 
+🌐 **Website:** [samueljoseramosgomez.github.io/tube360-ultra](https://samueljoseramosgomez.github.io/tube360-ultra/) · ⬇️ **[Download the latest version](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** · 🇪🇸 App de YouTube para Xbox 360 (RGH/JTAG)
+
 > [!NOTE]
 > **Tube360 Ultra is a community fork of [Tube360](https://github.com/revive360/tube360)** by Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), MIT licensed. It is not the official version.
 > It adds animated comments, downloads, phone voice search, navigation sounds, new player bars, a performance monitor, lighter 1080p rendering and more: see [CHANGELOG.md](CHANGELOG.md) (Unreleased).
