@@ -6,14 +6,23 @@
 #ifndef TUBE360_VERSION
 #define TUBE360_VERSION "0.3.0-dev"
 #endif
+#include <vector>
 namespace updates {
 inline constexpr int buildId=TUBE360_BUILD_ID;
 inline constexpr const char* appVersion=TUBE360_VERSION;
+// Novidades de uma versão publicada (updates/history.json, assinado à parte com a chave do app).
+struct Change {
+    int build=0;
+    string version,notesEn,notesPt,notesEs;
+};
 struct Manifest {
     int build=0, size=0;
     string version,url,hash,notesEn,notesPt,notesEs;  // es: opcional (Tube360 Ultra)
+    // Versões entre a instalada (exclusive) e esta (inclusive), da mais nova à mais antiga; vazio = só as notas acima.
+    std::vector<Change> history;
 };
 bool decodeManifest(const string&,Manifest&);
+bool decodeHistory(const string&,std::vector<Change>&);
 class AppUpdate {
     string dir,key,bytes,sig,phase;
     Trace trace;

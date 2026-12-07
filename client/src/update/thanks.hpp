@@ -10,8 +10,12 @@ namespace updates {
 struct Thanks {
     using Sp = UI::Sp;
     bool open = false, pending = false;
-    string version, notesRaw[3];
+    string version;
+    std::vector<Change> changes;  // versões que este reinício trouxe, da mais nova à mais antiga
     std::vector<string> notes;
+    std::vector<char> noteHead;  // 1 = título de versão
+    int notesTop = 0;
+    static constexpr int NOTE_ROWS = 6;
     i18n::Lang language = i18n::Lang::EN;
     float width = -1;
     uisound::Player* sound = nullptr;
@@ -24,6 +28,7 @@ struct Thanks {
     static string file(const string& dir) { return dir + "update-notes.txt"; }
 
     // Guarda versão e novidades quando a atualização fica pronta: depois do reinício o manifesto não está à mão.
+    // Pulando versões, guarda as novidades de cada uma (v= abre uma versão; en/pt/es seguem).
     static void save(const string& dir, const Manifest& app) {
         FILE* f = std::fopen(file(dir).c_str(), "w");
         if (!f) return;
@@ -31,7 +36,10 @@ struct Thanks {
             for (auto& c : v) if (c == '\n' || c == '\r') c = ' ';
             std::fprintf(f, "%s=%s\n", key, v.c_str());
         };
-        line("version", app.version); line("en", app.notesEn); line("pt", app.notesPt); line("es", app.notesEs);
+        line("version", app.version);
+        std::vector<Change> list = app.history;
+        if (list.empty()) list.push_back(Change{app.build, app.version, app.notesEn, app.notesPt, app.notesEs});
+        for (const auto& c : list) { line("v", c.version); line("en", c.notesEn); line("pt", c.notesPt); line("es", c.notesEs); }
         std::fclose(f);
     }
     // Prepara a janela; abre quando a Home estiver livre (depois da intro).
@@ -47,13 +55,16 @@ struct Thanks {
                 if (eq == string::npos) continue;
                 string k = s.substr(0, eq), v = s.substr(eq + 1);
                 if (k == "version") saved = v;
-                else if (k == "en") notesRaw[0] = v;
-                else if (k == "pt") notesRaw[1] = v;
-                else if (k == "es") notesRaw[2] = v;
+                else if (k == "v") { changes.push_back({}); changes.back().version = v; }
+                else if (changes.empty()) changes.push_back({});  // formato da 4.5.2: uma versão, sem "v="
+                else if (k == "en") changes.back().notesEn = v;
+                else if (k == "pt") changes.back().notesPt = v;
+                else if (k == "es") changes.back().notesEs = v;
             }
             std::fclose(f);
             // Novidades de outra versão (atualização aplicada por fora) não valem para esta.
-            if (saved != version) for (auto& n : notesRaw) n.clear();
+            for (auto& c : changes) if (c.version.empty()) c.version = saved;
+            if (saved != version) changes.clear();
             std::remove(file(dir).c_str());
         }
     }
@@ -73,7 +84,10 @@ struct Thanks {
             if (i == 0) close();
             else { burst(); play(uisound::UPD_READY, 0.9f + 0.05f * float(burstCount % 5)); }
         };
-        if (in.hit(Input::LEFT)) { if (focus > 0) { --focus; play(uisound::MOVE); } else play(uisound::BUMP); }
+        const int maxTop = std::max(0, int(notes.size()) - NOTE_ROWS);
+        if (in.hit(Input::UP)) { if (notesTop > 0) { --notesTop; play(uisound::MOVE); } else play(uisound::BUMP); }
+        else if (in.hit(Input::DOWN)) { if (notesTop < maxTop) { ++notesTop; play(uisound::MOVE); } else play(uisound::BUMP); }
+        else if (in.hit(Input::LEFT)) { if (focus > 0) { --focus; play(uisound::MOVE); } else play(uisound::BUMP); }
         else if (in.hit(Input::RIGHT)) { if (focus < 1) { ++focus; play(uisound::MOVE); } else play(uisound::BUMP); }
         else if (in.hit(Input::A)) fire(focus);
         else if (in.hit(Input::X)) { focus = 1; fire(1); }
@@ -85,17 +99,21 @@ struct Thanks {
     void layout(gfx::Gfx& g, i18n::Lang lang) {
         if (lang == language && width == ui::W) return;
         language = lang; width = ui::W;
-        const string& text = lang == i18n::Lang::PT ? notesRaw[1] : lang == i18n::Lang::ES && !notesRaw[2].empty() ? notesRaw[2] : notesRaw[0];
-        notes.clear();
+        notes.clear(); noteHead.clear(); notesTop = 0;
         const float noteW = std::min(780.f, ui::W - 80) - 120;
-        size_t at = 0;
-        while (at < text.size() && notes.size() < 5) {
-            size_t end = text.find(". ", at);
-            end = end == string::npos ? text.size() : end + 1;
-            string item = text.substr(at, end - at);
-            while (!item.empty() && (item[0] == ' ' || item[0] == '-')) item.erase(0, 1);
-            if (!item.empty()) for (auto& l : gfx::wrap(g, ui::F_SMALL, item, noteW, 2)) if (notes.size() < 5) notes.push_back(l);
-            at = end + 1;
+        for (const auto& c : changes) {
+            if (notes.size() >= 120) break;
+            const string& text = lang == i18n::Lang::PT && !c.notesPt.empty() ? c.notesPt : lang == i18n::Lang::ES && !c.notesEs.empty() ? c.notesEs : c.notesEn;
+            if (changes.size() > 1) { notes.push_back(c.version); noteHead.push_back(1); }  // várias versões: título de cada uma
+            size_t at = 0;
+            while (at < text.size() && notes.size() < 120) {
+                size_t end = text.find(". ", at);
+                end = end == string::npos ? text.size() : end + 1;
+                string item = text.substr(at, end - at);
+                while (!item.empty() && (item[0] == ' ' || item[0] == '-')) item.erase(0, 1);
+                if (!item.empty()) for (auto& l : gfx::wrap(g, ui::F_SMALL, item, noteW, 2)) { notes.push_back(l); noteHead.push_back(0); }
+                at = end + 1;
+            }
         }
     }
 
@@ -121,7 +139,8 @@ struct Thanks {
         const Color A = rgb(0xff0f3c), B = rgb(0xff8a3d), G = rgb(0x22c55e);
 
         gfx::rect(g, -400, -400, ui::W + 800, ui::H + 800, {0, 0, 0, 0.74f * vis}, 0);
-        const float lineH = std::max(26.f, g.fonts[ui::F_SMALL].lineH + 2), notesH = notes.empty() ? 0.f : 62 + float(notes.size()) * lineH;
+        const int rows = std::min<int>(int(notes.size()), NOTE_ROWS), top = std::clamp(notesTop, 0, std::max(0, int(notes.size()) - rows));
+        const float lineH = std::max(26.f, g.fonts[ui::F_SMALL].lineH + 2), notesH = notes.empty() ? 0.f : 62 + float(rows) * lineH;
         const float P = std::min(780.f, ui::W - 80), PH = 420 + notesH, L = (ui::W - P) / 2, T = (720 - PH) / 2 + (1 - k) * 70;
         if (!calm) gfx::rect(g, L - 30, T - 30, P + 60, PH + 60, ui::alpha(A, (0.12f + 0.05f * std::sin(t * 2)) * vis), 60, 60);
         gfx::shadow(g, L, T + 12, P, PH, 26, 34, 0.6f * vis);
@@ -182,14 +201,31 @@ struct Thanks {
             y += 46;
         }
         if (!notes.empty()) {
-            const float bh = 44 + float(notes.size()) * lineH;
+            const float bh = 44 + float(rows) * lineH;
             float a = in(0.6f);
             gfx::rect(g, L + 32, y, P - 64, bh, ui::alpha(ui::SURFACE2, 0.7f * a), 16);
-            gfx::text(g, ui::F_TINY, tr(K::UpdateNews), L + 52, y + 12, ui::alpha(B, a));
-            for (size_t i = 0; i < notes.size(); ++i) {
+            string head = tr(K::UpdateNews);
+            if (changes.size() > 1) head += " · " + std::to_string(changes.size()) + " " + tr(K::UpdateVersionsWord);
+            gfx::text(g, ui::F_TINY, head, L + 52, y + 12, ui::alpha(B, a));
+            if (int(notes.size()) > rows) {  // rola com ↑/↓: "+N" e a barra mostram o que falta
+                char more[16]; std::snprintf(more, sizeof more, "+%d", int(notes.size()) - top - rows);
+                if (int(notes.size()) > top + rows) gfx::text(g, ui::F_TINY, more, L + P - 52, y + 12, ui::alpha(ui::FAINT, a), 2);
+                float trackY = y + 40, trackH = rows * lineH - 8, thumb = trackH * float(rows) / float(notes.size());
+                float off = (trackH - thumb) * float(top) / float(std::max(1, int(notes.size()) - rows));
+                gfx::rect(g, L + P - 46, trackY, 4, trackH, ui::alpha(ui::TEXT, 0.08f * a), 2);
+                gfx::rect(g, L + P - 46, trackY + off, 4, thumb, ui::alpha(B, a), 2);
+            }
+            for (int i = 0; i < rows; ++i) {
+                const size_t idx = size_t(top + i);
                 float c = still ? 1 : UI::clamp01((st - 0.75f - 0.1f * float(i)) / 0.3f) * vis, ly = y + 38 + float(i) * lineH;
+                if (noteHead[idx]) {
+                    float tw = gfx::textWidth(g, ui::F_BADGE, notes[idx]) + 20;
+                    gfx::rect(g, L + 50 + (1 - c) * 20, ly + 2, tw, 22, ui::alpha(A, 0.25f * c), 11);
+                    gfx::text(g, ui::F_BADGE, notes[idx], L + 60 + (1 - c) * 20, ly + 6, ui::alpha(ui::TEXT, c));
+                    continue;
+                }
                 gfx::rect(g, L + 54, ly + 9, 6, 6, ui::alpha(G, c), 3);
-                gfx::text(g, ui::F_SMALL, notes[i], L + 72 + (1 - c) * 20, ly, ui::alpha(ui::TEXT, 0.9f * c));
+                gfx::text(g, ui::F_SMALL, notes[idx], L + 72 + (1 - c) * 20, ly, ui::alpha(ui::TEXT, 0.9f * c));
             }
         }
 

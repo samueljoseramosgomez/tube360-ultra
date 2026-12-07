@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 50502,
-  "version": "4.5.2",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.2/tube360.xex",
-  "size": 12197888,
-  "sha256": "e1a8ab0b56f6708ff577e348e8f07c7e352c039c6c257f525437bccbd3d2eacd",
+  "build": 50503,
+  "version": "4.5.3",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5.3/tube360.xex",
+  "size": 12251136,
+  "sha256": "79e4ab6d3e28f7e61b93d3725afa61b6fac17eec767c0f12eac1e2df8899ad06",
   "notes": {
-    "en": "Fixed: A on App updates opens the update menu again. Fixed: A on SponsorBlock opens its settings again (also Account, Find speakers and Storage). Fixed: RB now goes to the next Settings group and LB to the previous one. The Home update notice closes by itself after 15 seconds. Automatic quality shows the Recommended label. New Restart now button when the update is ready. Animated Thanks for updating window with confetti. 75 fps beta with an overheating warning (not recommended; the TV still shows up to 60).",
-    "pt": "Corrigido: A em Atualizações do app volta a abrir o menu de atualização. Corrigido: A no SponsorBlock volta a abrir as configurações (também Conta, Procurar alto-falantes e Armazenamento). Corrigido: RB agora vai para o próximo grupo das Configurações e LB para o anterior. O aviso de atualização do Início fecha sozinho depois de 15 segundos. A qualidade automática mostra a etiqueta Recomendado. Novo botão Reiniciar agora quando a atualização fica pronta. Janela animada Obrigado por atualizar com confete. 75 fps beta com aviso de superaquecimento (não recomendado; a TV continua mostrando até 60).",
-    "es": "Arreglado: A en Actualizaciones de la app vuelve a abrir el menú de actualización. Arreglado: A en SponsorBlock vuelve a abrir sus configuraciones (también Cuenta, Buscar altavoces y Almacenamiento). Arreglado: RB ahora va al grupo siguiente de Configuración y LB al anterior. El aviso de actualización del Inicio se cierra solo a los 15 segundos. La calidad automática muestra la etiqueta Recomendado. Nuevo botón Reiniciar ahora cuando la actualización está lista. Ventana animada Gracias por actualizar con confeti. 75 fps beta con advertencia de sobrecalentamiento (no recomendable; el televisor sigue mostrando hasta 60)."
+    "en": "When you update from an older version you now see the changes of every version in between. SponsorBlock skips automatically by default.",
+    "pt": "Ao atualizar de uma versão antiga agora você vê as novidades de todas as versões intermediárias. O SponsorBlock pula sozinho por padrão.",
+    "es": "Al actualizar desde una versión antigua ahora ves los cambios de todas las versiones intermedias. SponsorBlock salta automáticamente por defecto."
   }
 }

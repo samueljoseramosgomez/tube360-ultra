@@ -11,7 +11,7 @@ struct Settings {
   i18n::Lang lang = i18n::Lang::EN;
   int cols = 4, quality = 720, syncMs = 0;
   int videoMode = playback::AUTO, outputHeight = 720;
-  int sponsorBlock = sponsorblock::BUTTON;
+  int sponsorBlock = sponsorblock::AUTO;  // padrão: pular sozinho
   unsigned sponsorCategories = yt::sponsorblock::defaultCategories;
   bool originalAudio = true, largeText = false, videoFill = false;
   bool h264FullFilter = false;
@@ -43,7 +43,7 @@ struct Settings {
         size_t eq = s.find('='); if (eq == std::string::npos) continue;
         std::string key = s.substr(0, eq), val = s.substr(eq + 1);
         if (key == "lang") lang = i18n::language(val);
-        else if (key == "sponsorblock") sponsorBlock = val == "off" ? sponsorblock::OFF : val == "auto" ? sponsorblock::AUTO : sponsorblock::BUTTON;
+        else if (key == "sponsorblock") sponsorBlock = val == "off" ? sponsorblock::OFF : val == "button" ? sponsorblock::BUTTON : val == "auto" ? sponsorblock::AUTO : sponsorBlock;
         else if (key == "sponsorblock_categories") {
           // Nomes da API separados por vírgula; "none" desliga todas. Nomes desconhecidos são ignorados.
           unsigned mask = 0; size_t at = 0;

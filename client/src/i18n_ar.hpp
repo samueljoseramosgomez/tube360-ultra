@@ -165,6 +165,7 @@ inline const char* arabic(Key key) {
     case Key::ThanksConfetti: return "مزيد من القصاصات";
     case Key::Fps75Title: return "تجريبي · غير مستحسن";
     case Key::Fps75Line: return "غير معتمد، مرحلة تجريبية، غير مستحسن. يرسل Xbox 360 إشارة 60 هرتز إلى التلفاز فلن ترى أكثر من 60؛ ويعمل الجهاز بجهد أكبر وقد ترتفع حرارته كثيرًا.";
+    case Key::UpdateVersionsWord: return "إصدارات";
     case Key::Fps75Toast: return "75 إطارًا تجريبي: راقب حرارة الجهاز";
     case Key::UpdateReady: return "التحديث جاهز · أعد فتح Tube360";
     case Key::UpdateFailed: return "تعذّر التحقق أو الحفظ. حاول مجددًا.";
@@ -535,8 +536,8 @@ inline const char* arabic(Key key) {
     case Key::PhonePageExpired: return "انتهت صلاحية هذا الرمز. امسح رمز QR على التلفاز مجددًا.";
     case Key::PhonePageError: return "تعذر الوصول إلى Xbox. هل هو على شبكة Wi-Fi نفسها؟";
     case Key::SponsorOff: return "إيقاف";
-    case Key::SponsorButton: return "زر التخطي (الافتراضي)";
-    case Key::SponsorAuto: return "تخطي تلقائي";
+    case Key::SponsorButton: return "زر التخطي";
+    case Key::SponsorAuto: return "تخطي تلقائي (الافتراضي)";
     case Key::SponsorWarning: return "يحدد المجتمع هذه المقاطع وقد تكون غير دقيقة.";
     case Key::SponsorCredit: return "المقاطع: SponsorBlock، sponsor.ajay.app";
     case Key::SponsorCategories: return "المقاطع المراد تخطيها";

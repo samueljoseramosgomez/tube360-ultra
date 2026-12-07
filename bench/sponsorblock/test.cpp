@@ -113,10 +113,10 @@ int main(int argc,char** argv) {
         check(playback.update(21,40,200,AUTO,true).target==25,"second separate segment still skips");
         auto dir=(std::filesystem::temp_directory_path()/"sponsorblock-settings-XXXXXX").string();
         std::vector<char> tmp(dir.begin(),dir.end()); tmp.push_back(0); check(mkdtemp(tmp.data()),"isolated settings path"); dir=std::string(tmp.data())+"/";
-        Settings settings; settings.load(dir); check(settings.sponsorBlock==BUTTON,"new settings default to button");
+        Settings settings; settings.load(dir); check(settings.sponsorBlock==AUTO,"new settings default to auto skip");
         for (int mode : {OFF,BUTTON,AUTO}) { settings.sponsorBlock=mode; check(settings.save(dir),"settings save"); Settings loaded; loaded.load(dir); check(loaded.sponsorBlock==mode,"all modes survive restart"); }
         { std::ofstream f(dir+"settings.txt"); f<<"sponsorblock=invalid\n"; }
-        settings.load(dir); check(settings.sponsorBlock==BUTTON,"invalid settings retain default");
+        settings.load(dir); check(settings.sponsorBlock==AUTO,"invalid settings retain default");
         check(settings.sponsorCategories==yt::sponsorblock::defaultCategories,"categories default to sponsor/selfpromo/interaction");
         for (unsigned mask : {0u,yt::sponsorblock::allCategories,yt::sponsorblock::categoryBit(yt::sponsorblock::FILLER)|yt::sponsorblock::categoryBit(yt::sponsorblock::SPONSOR)}) {
             settings.sponsorCategories=mask; check(settings.save(dir),"settings save categories");

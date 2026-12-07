@@ -2994,6 +2994,11 @@ int run(int argc, char** argv) {
     thanksUI.begin(assets, updates::appVersion);
     LOG("update: versao nova aberta (vista %u, atual %u)", settings.seenBuild, unsigned(updates::buildId));
   }
+  // 4.5.3: SponsorBlock passa a pular sozinho por padrão. Quem vem de antes ainda tem "button" gravado só porque
+  // era o padrão (o arquivo grava todos os valores); a troca acontece uma vez, depois vale o que a pessoa escolher.
+  if (settings.existed && updates::buildId >= 50503 && settings.seenBuild < 50503u && settings.sponsorBlock == sponsorblock::BUTTON) {
+    settings.sponsorBlock = sponsorblock::AUTO; LOG("sponsorblock: novo padrao pular sozinho");
+  }
   if (settings.seenBuild != unsigned(updates::buildId)) { settings.seenBuild = unsigned(updates::buildId); saveSettings(); }
   std::string nestName = pl.directSpeaker.configured() ? pl.directSpeaker.settings().name : tr(K::Nest);
   bool nestAvailable = pl.directSpeaker.configured(), nestChecked = nestAvailable;

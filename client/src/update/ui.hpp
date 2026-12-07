@@ -18,7 +18,8 @@ struct UI {
         }
     };
     enum Action { DOWNLOAD, NOTES, CLOSE, CHECK, ASK_CANCEL, CANCEL, KEEP, RESTART };
-    static constexpr uint64_t BANNER_MS = 15000;  // o aviso do Início some sozinho depois de 15 s
+    static constexpr uint64_t BANNER_MS = 15000;
+    static constexpr int NOTE_ROWS = 6;  // linhas com as novidades expandidas (Y); ↑/↓ rolam o resto  // o aviso do Início some sozinho depois de 15 s
     struct Button { const char* glyph; Color color; K label; Action action; };
 
     Status status;
@@ -27,6 +28,8 @@ struct UI {
     string title, banner, installed, size;
     float width = 0;
     std::vector<string> messages, notes;
+    std::vector<char> noteHead;  // 1 = título de versão (novidades acumuladas de várias versões)
+    int notesTop = 0, versions = 0;
     i18n::Lang language = i18n::Lang::EN;
     uisound::Player* sound = nullptr;
 
@@ -52,6 +55,13 @@ struct UI {
             s.state = f == "checking" ? State::CHECKING : f == "available" ? State::AVAILABLE : f.rfind("downloading", 0) == 0 || f == "verifying" ? State::DOWNLOADING
                     : f == "ready" ? State::READY : f == "current" ? State::IDLE : f == "offline" ? State::CHECK_FAILED : State::ERROR;
             s.progress = f == "verifying" ? 100 : f.size() > 12 ? std::atoi(f.c_str() + 12) : 0;
+            if (std::getenv("XT_UPDATE_HISTORY")) {  // pulando versões: 4.5.0 → 4.5.3
+                s.app.version = "4.5.3";
+                s.app.history = {{buildId + 3, "4.5.3", "x", "x", "SponsorBlock salta automáticamente por defecto. Al actualizar desde una versión antigua ves los cambios de todas las versiones."},
+                                 {buildId + 2, "4.5.2", "x", "x", "Arreglado: A en Actualizaciones de la app vuelve a abrir el menú. RB va al grupo siguiente. Botón Reiniciar ahora."},
+                                 {buildId + 1, "4.5.1", "x", "x", "Elige 30, 45 o 60 FPS en Configuración, Pantalla."}};
+                s.app.build = buildId + 3;
+            }
             if (s.state == State::IDLE || s.state == State::CHECKING || s.state == State::CHECK_FAILED) s.app.build = 0;
             if (!std::getenv("XT_UPDATE_BANNER") && !open && !seen) openPanel();
             if (s.state != status.state || s.progress != status.progress || !status.app.build != !s.app.build) { status = s; next = revision + 1; }
@@ -67,20 +77,34 @@ struct UI {
             title = full;
             auto notice = status.state == State::READY ? string(i18n::get(lang, K::UpdateReady)) : full;
             banner = gfx::ellipsize(g, ui::F_SMALL, notice, 360);
-            const string& text = lang == i18n::Lang::PT ? status.app.notesPt : lang == i18n::Lang::ES && !status.app.notesEs.empty() ? status.app.notesEs : status.app.notesEn;
+            auto pick = [&](const string& en, const string& pt, const string& es) -> const string& {
+                return lang == i18n::Lang::PT && !pt.empty() ? pt : lang == i18n::Lang::ES && !es.empty() ? es : en;
+            };
             // Cada frase (ou linha) vira um item da lista de novidades.
-            notes.clear();
+            const auto before = notes;  // a rolagem só volta ao topo se as novidades mudarem
+            notes.clear(); noteHead.clear();
             float noteW = std::min(860.f, ui::W - 80) - 128;
-            size_t at = 0;
-            while (at < text.size() && notes.size() < 12) {
-                size_t end = text.find_first_of("\n", at), dot = text.find(". ", at);
-                if (dot != string::npos && (end == string::npos || dot < end)) end = dot + 1;
-                if (end == string::npos) end = text.size();
-                string item = text.substr(at, end - at);
-                while (!item.empty() && (item[0] == ' ' || item[0] == '-')) item.erase(0, 1);
-                if (!item.empty()) for (auto& line : gfx::wrap(g, ui::F_SMALL, item, noteW, 3)) notes.push_back(line);
-                at = end + 1;
+            auto add = [&](const string& text, size_t cap) {
+                size_t at = 0;
+                while (at < text.size() && notes.size() < cap) {
+                    size_t end = text.find_first_of("\n", at), dot = text.find(". ", at);
+                    if (dot != string::npos && (end == string::npos || dot < end)) end = dot + 1;
+                    if (end == string::npos) end = text.size();
+                    string item = text.substr(at, end - at);
+                    while (!item.empty() && (item[0] == ' ' || item[0] == '-')) item.erase(0, 1);
+                    if (!item.empty()) for (auto& line : gfx::wrap(g, ui::F_SMALL, item, noteW, 3)) { notes.push_back(line); noteHead.push_back(0); }
+                    at = end + 1;
+                }
+            };
+            // Pulando versões: as novidades de cada uma, da mais nova à mais antiga, com o número da versão como título.
+            versions = int(status.app.history.size());
+            if (versions > 1) for (const auto& c : status.app.history) {
+                if (notes.size() >= 120) break;
+                notes.push_back(c.version); noteHead.push_back(1);
+                add(pick(c.notesEn, c.notesPt, c.notesEs), 120);
             }
+            else add(pick(status.app.notesEn, status.app.notesPt, status.app.notesEs), 12);
+            if (notes != before) notesTop = 0;
             K key = status.state == State::IDLE ? K::UpdateCurrent : status.state == State::CHECK_FAILED ? K::UpdateCheckFailed : status.state == State::CHECKING ? K::UpdateChecking
                   : status.state == State::READY ? K::UpdateNextStart : status.state == State::ERROR ? (status.error == "setup" ? K::UpdateSetup : K::UpdateFailed)
                   : status.state == State::DOWNLOADING ? (status.progress >= 100 ? K::UpdateVerifying : K::UpdateDownloading) : K::UpdateNextStart;
@@ -155,7 +179,7 @@ struct UI {
     void run(Service& service, Action a) {
         switch (a) {
         case DOWNLOAD: service.requestDownload(); play(uisound::SELECT); break;
-        case NOTES: expanded = !expanded; play(expanded ? uisound::ON : uisound::OFF); break;
+        case NOTES: expanded = !expanded; notesTop = 0; play(expanded ? uisound::ON : uisound::OFF); break;
         case CLOSE: close(); break;
         case CHECK: service.requestCheck(); play(uisound::SELECT); break;
         case ASK_CANCEL: confirm = true; focus = 0; play(uisound::BUMP); break;
@@ -172,7 +196,10 @@ struct UI {
         int n = int(list.size());
         focus = std::clamp(focus, 0, n - 1);
         auto fire = [&](int i) { pressed = i; pressAt = clock(); run(service, list[size_t(i)].action); };
-        if (in.hit(Input::LEFT)) { if (focus > 0) { --focus; play(uisound::MOVE); } else play(uisound::BUMP); }
+        const int maxTop = std::max(0, int(notes.size()) - NOTE_ROWS);
+        if (expanded && in.hit(Input::UP)) { if (notesTop > 0) { --notesTop; play(uisound::MOVE); } else play(uisound::BUMP); }
+        else if (expanded && in.hit(Input::DOWN)) { if (notesTop < maxTop) { ++notesTop; play(uisound::MOVE); } else play(uisound::BUMP); }
+        else if (in.hit(Input::LEFT)) { if (focus > 0) { --focus; play(uisound::MOVE); } else play(uisound::BUMP); }
         else if (in.hit(Input::RIGHT)) { if (focus < n - 1) { ++focus; play(uisound::MOVE); } else play(uisound::BUMP); }
         else if (in.hit(Input::A)) fire(focus);
         else {
@@ -454,20 +481,36 @@ struct UI {
         const bool steps = status.state == State::AVAILABLE || status.state == State::DOWNLOADING || status.state == State::READY;
         const float lineH = std::max(26.f, g.fonts[ui::F_SMALL].lineH + 2);
         if (hasNotes) {
-            int rows = expanded ? std::min<int>(int(notes.size()), 6) : std::min<int>(int(notes.size()), steps ? 2 : 4);
+            int rows = expanded ? std::min<int>(int(notes.size()), NOTE_ROWS) : std::min<int>(int(notes.size()), steps ? 2 : 4);
+            const int top = expanded ? std::clamp(notesTop, 0, std::max(0, int(notes.size()) - rows)) : 0;
             notesH.step(46 + rows * lineH, 0.18f, 0.7f);
             float a = in(0.2f), bh = notesH.x;
             gfx::rect(g, L + 32, y, P - 64, bh, ui::alpha(ui::SURFACE2, 0.7f * a), 16);
-            gfx::text(g, ui::F_TINY, tr(K::UpdateNews), L + 52, y + 12, ui::alpha(col, a));
-            if (int(notes.size()) > rows) {
-                char more[16]; std::snprintf(more, sizeof more, "+%d", int(notes.size()) - rows);
+            string head = tr(K::UpdateNews);
+            if (versions > 1) head += " · " + std::to_string(versions) + " " + tr(K::UpdateVersionsWord);
+            gfx::text(g, ui::F_TINY, head, L + 52, y + 12, ui::alpha(col, a));
+            if (int(notes.size()) > top + rows) {
+                char more[16]; std::snprintf(more, sizeof more, "+%d", int(notes.size()) - top - rows);
                 gfx::text(g, ui::F_TINY, more, L + P - 52, y + 12, ui::alpha(ui::FAINT, a), 2);
+            }
+            if (expanded && int(notes.size()) > rows) {  // barra de rolagem fina à direita
+                float trackY = y + 40, trackH = rows * lineH - 8, thumb = trackH * float(rows) / float(notes.size());
+                float off = (trackH - thumb) * float(top) / float(std::max(1, int(notes.size()) - rows));
+                gfx::rect(g, L + P - 46, trackY, 4, trackH, ui::alpha(ui::TEXT, 0.08f * a), 2);
+                gfx::rect(g, L + P - 46, trackY + off, 4, thumb, ui::alpha(col, a), 2);
             }
             for (int i = 0; i < rows && 40 + (i + 1) * lineH <= bh + 4; ++i) {
                 float c = ui::fxOff() ? 1 : clamp01((std::min(sinceOpen, st) - 0.3f - 0.08f * i) / 0.3f);
                 float ly = y + 40 + i * lineH;
+                const size_t idx = size_t(top + i);
+                if (idx < noteHead.size() && noteHead[idx]) {  // título da versão: chip na cor do estado
+                    float tw = gfx::textWidth(g, ui::F_BADGE, notes[idx]) + 20;
+                    gfx::rect(g, L + 50 + (1 - c) * 20, ly + 2, tw, 22, ui::alpha(col, 0.22f * c), 11);
+                    gfx::text(g, ui::F_BADGE, notes[idx], L + 60 + (1 - c) * 20, ly + 6, ui::alpha(ui::mix(col, ui::TEXT, 0.4f), c));
+                    continue;
+                }
                 gfx::rect(g, L + 54, ly + 9, 6, 6, ui::alpha(col, c), 3);
-                gfx::text(g, ui::F_SMALL, notes[size_t(i)], L + 72 + (1 - c) * 20, ly, ui::alpha(ui::TEXT, 0.9f * c));
+                gfx::text(g, ui::F_SMALL, notes[idx], L + 72 + (1 - c) * 20, ly, ui::alpha(ui::TEXT, 0.9f * c));
             }
             y += bh + 18;
         } else y = T + 330;

@@ -27,6 +27,7 @@ class Service {
     void work();
     yt::Response fetch(const string&,size_t limit=maxDocument);
     void check();
+    void attachHistory(Manifest&);
     void install();
     void publish(Status);
     void event(const string&);

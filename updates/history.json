@@ -1,0 +1,69 @@
+{
+ "schema": 1,
+ "kind": "tube360-history",
+ "entries": [
+  {
+   "build": 50503,
+   "version": "4.5.3",
+   "notes": {
+    "en": "When you update from an older version you now see the changes of every version in between. SponsorBlock skips automatically by default.",
+    "pt": "Ao atualizar de uma versão antiga agora você vê as novidades de todas as versões intermediárias. O SponsorBlock pula sozinho por padrão.",
+    "es": "Al actualizar desde una versión antigua ahora ves los cambios de todas las versiones intermedias. SponsorBlock salta automáticamente por defecto."
+   }
+  },
+  {
+   "build": 50502,
+   "version": "4.5.2",
+   "notes": {
+    "en": "Fixed: A on App updates opens the update menu again. Fixed: A on SponsorBlock opens its settings again (also Account, Find speakers and Storage). Fixed: RB now goes to the next Settings group and LB to the previous one. The Home update notice closes by itself after 15 seconds. Automatic quality shows the Recommended label. New Restart now button when the update is ready. Animated Thanks for updating window with confetti. 75 fps beta with an overheating warning (not recommended; the TV still shows up to 60).",
+    "pt": "Corrigido: A em Atualizações do app volta a abrir o menu de atualização. Corrigido: A no SponsorBlock volta a abrir as configurações (também Conta, Procurar alto-falantes e Armazenamento). Corrigido: RB agora vai para o próximo grupo das Configurações e LB para o anterior. O aviso de atualização do Início fecha sozinho depois de 15 segundos. A qualidade automática mostra a etiqueta Recomendado. Novo botão Reiniciar agora quando a atualização fica pronta. Janela animada Obrigado por atualizar com confete. 75 fps beta com aviso de superaquecimento (não recomendado; a TV continua mostrando até 60).",
+    "es": "Arreglado: A en Actualizaciones de la app vuelve a abrir el menú de actualización. Arreglado: A en SponsorBlock vuelve a abrir sus configuraciones (también Cuenta, Buscar altavoces y Almacenamiento). Arreglado: RB ahora va al grupo siguiente de Configuración y LB al anterior. El aviso de actualización del Inicio se cierra solo a los 15 segundos. La calidad automática muestra la etiqueta Recomendado. Nuevo botón Reiniciar ahora cuando la actualización está lista. Ventana animada Gracias por actualizar con confeti. 75 fps beta con advertencia de sobrecalentamiento (no recomendable; el televisor sigue mostrando hasta 60)."
+   }
+  },
+  {
+   "build": 50501,
+   "version": "4.5.1",
+   "notes": {
+    "en": "Choose your frame rate: 30, 45 or 60 FPS in Settings, Display. 30 frees the console for video and runs cooler.",
+    "pt": "Escolha os quadros por segundo: 30, 45 ou 60 FPS em Configurações, Tela. 30 libera o console para o vídeo e esquenta menos.",
+    "es": "Elige los fotogramas por segundo: 30, 45 o 60 FPS en Configuración, Pantalla. 30 libera la consola para el video y se calienta menos."
+   }
+  },
+  {
+   "build": 50500,
+   "version": "4.5.0",
+   "notes": {
+    "en": "Animated update menu with an illustration for each state, release notes, progress steps and big buttons. Update sounds follow your sound mode: stereo, wide, 3D headphones or 5.1.",
+    "pt": "Menu de atualização animado com ilustração para cada estado, novidades, etapas de progresso e botões grandes. Os sons da atualização seguem o seu modo de som: estéreo, amplo, fones 3D ou 5.1.",
+    "es": "Menú de actualización animado con una ilustración para cada estado, novedades, pasos de progreso y botones grandes. Los sonidos de la actualización siguen tu modo de sonido: estéreo, amplio, auriculares 3D o 5.1."
+   }
+  },
+  {
+   "build": 50406,
+   "version": "4.4.2",
+   "notes": {
+    "en": "Settings grouped in 7 groups with three animated layouts: Tiles (default), Categories and Tabs (LB/RB). Choose it in Settings > Appearance > Settings layout.",
+    "pt": "Configurações em 7 grupos com três layouts animados: Mosaico (padrão), Categorias e Abas (LB/RB). Escolha em Configurações > Aparência > Layout das configurações.",
+    "es": "Configuración en 7 grupos con tres diseños animados: Mosaico (predeterminado), Categorías y Pestañas (LB/RB). Elígelo en Configuración > Apariencia > Diseño de Configuración."
+   }
+  },
+  {
+   "build": 50405,
+   "version": "4.4.1",
+   "notes": {
+    "en": "New defaults for fresh installs (Color sweep intro, Gold Ultra, Wide stereo, Full animations, red Android bar, Bubble sounds). Your current settings are kept.",
+    "pt": "Novos padrões para instalações novas (intro Varredura de cores, Ultra dourado, estéreo amplo, animações completas, barra Android vermelha, sons Bolha). Suas configurações atuais são mantidas.",
+    "es": "Nuevos predeterminados para instalaciones nuevas (intro Barrido de colores, Ultra dorado, estéreo amplio, animaciones completas, barra Android roja, sonidos Burbuja). Tus ajustes actuales se mantienen."
+   }
+  },
+  {
+   "build": 50404,
+   "version": "4.4.0",
+   "notes": {
+    "en": "Animated startup intros with 3D sound, and updates straight from the console.",
+    "pt": "Intros animadas na abertura com som 3D e atualizações direto do console.",
+    "es": "Intros animadas al iniciar con sonido 3D y actualizaciones desde la propia consola."
+   }
+  }
+ ]
+}

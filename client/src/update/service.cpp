@@ -57,6 +57,25 @@ yt::Response Service::fetch(const string& original,size_t limit) {
     }
     return {0,{},"update_redirect"};
 }
+// Novidades acumuladas: quem pula versões vê o que mudou em cada uma até a nova. Mesmo par documento +
+// assinatura da mesma origem do app.json; se faltar ou não validar, o menu mostra só as notas do manifesto.
+void Service::attachHistory(Manifest& m) {
+    for(const auto& base:appBases) {
+        auto r=fetch(base+"history.json"),s=fetch(base+"history.json.sig",129);
+        std::vector<Change> all;
+        if(r.status!=200 || !r.error.empty() || s.status!=200 || !s.error.empty() || !verify(r.body,s.body,appKeyHex) || !decodeHistory(r.body,all)) {
+            if(stop)return;
+            continue;
+        }
+        m.history.clear();
+        for(auto& c:all) if(c.build>buildId && c.build<=m.build) m.history.push_back(std::move(c));
+        // A versão nova sem entrada no histórico entra com as notas do próprio manifesto.
+        if(m.history.empty() || m.history.front().build!=m.build)
+            m.history.insert(m.history.begin(),Change{m.build,m.version,m.notesEn,m.notesPt,m.notesEs});
+        event("historico: "+std::to_string(m.history.size())+" versoes desde build="+std::to_string(buildId));
+        return;
+    }
+}
 void Service::check() {
     Status before;{std::lock_guard<std::mutex> l(mu);before=state;}
     AppUpdate cached(dir,appKeyHex);Manifest pending;
@@ -71,6 +90,10 @@ void Service::check() {
         if(r.status==200 && r.error.empty() && s.status==200 && s.error.empty() &&
             (store->accept(r.body,s.body,error) || error=="version"))break;
         if(stop)return;
+    }
+    if(staged && !stop) {  // pronta desde a última vez: o menu abre na hora e as novidades acumuladas chegam depois
+        attachHistory(pending);
+        if(!pending.history.empty()){Status s;s.state=State::READY;s.app=pending;publish(s);}
     }
     if(stop || staged)return;
     // Tube360 Ultra: as regras acima vêm do projeto original; o app vem do manifesto assinado do fork
@@ -88,6 +111,7 @@ void Service::check() {
     }
     if(authenticated && m.build>app.highWater()) {
         manifestBytes=std::move(candidateBytes);manifestSig=std::move(candidateSig);
+        attachHistory(m);
         Status st;st.state=State::AVAILABLE;st.app=m;publish(st);
         event("available build="+std::to_string(m.build)+" version="+m.version+" bytes="+std::to_string(m.size));
     } else {

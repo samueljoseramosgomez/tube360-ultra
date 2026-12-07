@@ -15,6 +15,24 @@ bool decodeManifest(const string& raw,Manifest& m) {
     return m.build>0 && m.size>=4 && ascii(m.version,40) && m.version.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-+")==string::npos &&
         updateUrl(m.url) && m.hash.size()==64 && m.hash.find_first_not_of("0123456789abcdef")==string::npos && note(m.notesEn) && note(m.notesPt) && (m.notesEs.empty() || note(m.notesEs));
 }
+bool decodeHistory(const string& raw,std::vector<Change>& out) {
+    J j; out.clear();
+    if(raw.size()>maxDocument || !parse(raw,j) || !fields(j,{"schema","kind","entries"}) || number(get(j,"schema"),1,1)!=1 ||
+        text(j,"kind")!="tube360-history" || !get(j,"entries").is<A>()) return false;
+    auto note=[](const string& s){return s.size()<=1200 && std::none_of(s.begin(),s.end(),[](unsigned char c){return c<32 || c==127;});};
+    for(const auto& e:get(j,"entries").get<A>()) {
+        if(out.size()>=64 || !fields(e,{"build","version","notes"}) || !get(e,"notes").is<O>()) return false;
+        Change c; c.build=number(get(e,"build"),1,INT_MAX); c.version=text(e,"version");
+        const J& n=get(e,"notes");
+        for(const auto& kv:n.get<O>()) if(kv.first!="en" && kv.first!="pt" && kv.first!="es") return false;
+        c.notesEn=text(n,"en"); c.notesPt=text(n,"pt"); c.notesEs=text(n,"es");
+        if(c.build<=0 || !ascii(c.version,40) || c.version.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-+")!=string::npos ||
+            c.notesEn.empty() || !note(c.notesEn) || !note(c.notesPt) || !note(c.notesEs)) return false;
+        out.push_back(std::move(c));
+    }
+    std::sort(out.begin(),out.end(),[](const Change& a,const Change& b){return a.build>b.build;});
+    return true;
+}
 AppUpdate::AppUpdate(string directory,string pub,Trace observer):dir(std::move(directory)),key(std::move(pub)),trace(std::move(observer)) {
     if(trace)trace("journal leitura: "+dir+"update-app-state.json");
     auto raw=read(dir+"update-app-state.json",maxDocument*3);
