@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 50405,
-  "version": "4.4.1",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.4.1/tube360.xex",
-  "size": 12087296,
-  "sha256": "23ca6f2ec01453ca6092bb5a0ef3e04af6f9eda8208334b930beedfffe8da027",
+  "build": 50406,
+  "version": "4.4.2",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.4.2/tube360.xex",
+  "size": 12120064,
+  "sha256": "8cc278eb7cb21be28abfa382c4960203e89b17183f7cf1f86378a99ba3f37e9a",
   "notes": {
-    "en": "Tube360 Ultra 4.4.1: new defaults for fresh installs (Color sweep intro, Gold Ultra, Wide stereo, Full animations, red Android bar, Bubble sounds). Your current settings are kept.",
-    "pt": "Tube360 Ultra 4.4.1: novos padrões para instalações novas (intro Varredura de cores, Ultra dourado, estéreo amplo, animações completas, barra Android vermelha, sons Bolha). Suas configurações atuais são mantidas.",
-    "es": "Tube360 Ultra 4.4.1: nuevos predeterminados para instalaciones nuevas (intro Barrido de colores, Ultra dorado, estéreo amplio, animaciones completas, barra Android roja, sonidos Burbuja). Tus ajustes actuales se mantienen."
+    "en": "Tube360 Ultra 4.4.2: Settings grouped in 7 groups with three animated layouts: Tiles (default), Categories and Tabs (LB/RB). Choose it in Settings > Appearance > Settings layout.",
+    "pt": "Tube360 Ultra 4.4.2: configurações em 7 grupos com três layouts animados: Mosaico (padrão), Categorias e Abas (LB/RB). Escolha em Configurações > Aparência > Layout das configurações.",
+    "es": "Tube360 Ultra 4.4.2: Configuración en 7 grupos con tres diseños animados: Mosaico (predeterminado), Categorías y Pestañas (LB/RB). Elígelo en Configuración > Apariencia > Diseño de Configuración."
   }
 }

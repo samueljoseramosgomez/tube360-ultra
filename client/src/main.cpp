@@ -2921,9 +2921,18 @@ int run(int argc, char** argv) {
   CommentsView commentsView;
   bool phonePanel = false;
   int settingsRow = 0; bool loginPanel = false, logoutPanel = false;
-  float settingsScroll = 0, settingsFocus = 0;  // posições animadas da lista de Configurações
-  // A linha "Cor da barra Android" (21) só existe quando o estilo da barra é Android.
-  auto settingsRows = [&]() { return settings.playerBar == barstyle::ANDROID ? 28 : 27; };  // 21 animações, 22 caché, 23 monitor, 24 som, 25 Ultra, 26 intro, 27 cor Android
+  float settingsScroll = 0;  // rolagem animada da lista de Configurações
+  // Configurações agrupadas (Configurações → Diseño): 7 grupos com os índices das linhas de sempre, então os
+  // tratadores e as prévias por settingsRow continuam iguais. A linha "Cor da barra Android" (27) só existe com o
+  // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
+  enum { SET_GROUPS = 7 };
+  auto settingsGroupRows = [&](int gi) {
+    static const std::vector<int> base[SET_GROUPS] = {{0,5,14,8},{2,12,10,15,6},{24,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,23},{22,16,17}};
+    std::vector<int> rows;
+    for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) if (i != 27 || settings.playerBar == barstyle::ANDROID) rows.push_back(i);
+    return rows;
+  };
+  int setGroup = 0, setIdx = 0, setDir = 1; bool setInside = false; uint64_t setEnterAt = 0, setPressAt = 0;
   K loginError = K::None;
   Color ambient{0.15f, 0.15f, 0.2f, 1}, ambientWant = ambient;
   std::string query; std::vector<std::string> recent;
@@ -4005,12 +4014,41 @@ int run(int argc, char** argv) {
         } else { toast=tr(K::SaveFailed); toastUntil=now+4000; }
       }
     } else if (screen == SETTINGS) {
-      if (in.hit(Input::UP) && settingsRow > 0) settingsRow--;
-      if (in.hit(Input::DOWN) && settingsRow < settingsRows() - 1) settingsRow++;
-      settingsRow = std::min(settingsRow, settingsRows() - 1);  // a linha de cor some ao sair do Android
+      const int layout = std::clamp(settings.settingsLayout, 0, 2);
+      const bool listActive = layout == 0 || setInside;
       int direction = 0;
-      if (in.hit(Input::LEFT)) direction = -1;
-      if (in.hit(Input::RIGHT)) direction = 1;
+      if (!listActive) {
+        // Escolhendo o grupo: categorias numa coluna, mosaico numa grade 4 + 3 (o último cartão ocupa duas colunas).
+        int before = setGroup;
+        if (layout == 1) {
+          if (in.hit(Input::UP) && setGroup > 0) setGroup--;
+          if (in.hit(Input::DOWN) && setGroup < SET_GROUPS - 1) setGroup++;
+        } else {
+          if (in.hit(Input::RIGHT) && setGroup < SET_GROUPS - 1) setGroup++;
+          if (in.hit(Input::LEFT) && setGroup > 0) setGroup--;
+          if (in.hit(Input::DOWN)) setGroup = setGroup < 2 ? 4 + setGroup : setGroup < 4 ? 6 : setGroup;
+          if (in.hit(Input::UP)) setGroup = setGroup == 4 ? 0 : setGroup == 5 ? 1 : setGroup == 6 ? 2 : setGroup;
+        }
+        if (setGroup != before) setDir = setGroup > before ? 1 : -1;
+        if (in.hit(Input::A) || (layout == 1 && in.hit(Input::RIGHT))) { setInside = true; setIdx = 0; setEnterAt = setPressAt = now; }
+        settingsRow = -1;
+      } else {
+        if (in.hit(Input::LB) || in.hit(Input::RB)) {  // LB/RB troca de grupo em qualquer layout
+          setDir = in.hit(Input::RB) ? 1 : -1;
+          setGroup = (setGroup + setDir + SET_GROUPS) % SET_GROUPS; setIdx = 0; setEnterAt = now;
+        }
+        auto rows = settingsGroupRows(setGroup);
+        if (in.hit(Input::UP) && setIdx > 0) setIdx--;
+        if (in.hit(Input::DOWN) && setIdx < (int)rows.size() - 1) setIdx++;
+        setIdx = std::clamp(setIdx, 0, (int)rows.size() - 1);  // a linha de cor some ao sair do Android
+        settingsRow = rows[setIdx];
+        if (in.hit(Input::LEFT)) direction = -1;
+        if (in.hit(Input::RIGHT)) direction = 1;
+        if (direction || in.hit(Input::A)) setPressAt = now;  // pulso da linha ao mudar o valor
+      }
+      if (settingsRow==28 && (direction || in.hit(Input::A))) {  // layout das Configurações: abas, categorias, mosaico
+        settings.settingsLayout=(settings.settingsLayout+(direction<0 ? 2 : 1))%3; setEnterAt=now; playerBarAt=now; saveSettings();
+      }
       if (settingsRow == 0 && !accountBusy && in.hit(Input::A)) {
         if (account.signedIn()) logoutPanel = true;
         else beginLogin();
@@ -4114,7 +4152,10 @@ int run(int argc, char** argv) {
         else if (settingsRow == 12) {settings.videoFill=!settings.videoFill;boot_event("info","settings.fit","fill=%d; geometry/UV only, no display or atlas recreation",settings.videoFill);}
         if (changed) saveSettings();
       }
-      if (in.hit(Input::B)) { screen = HOME; railFocus = true; railSel = 6; }
+      if (in.hit(Input::B)) {
+        if (listActive && layout != 0) { setInside = false; setEnterAt = now; settingsRow = -1; }  // volta aos grupos
+        else { screen = HOME; railFocus = true; railSel = 6; }
+      }
     } else if ((screen == HOME || screen == NAV || screen == SEARCH) && railFocus) {
       // Volta ao outro extremo: de Início para Sair e vice-versa.
       if (in.hit(Input::UP)) railSel = (railSel + 7) % 8;
@@ -4761,39 +4802,32 @@ int run(int argc, char** argv) {
     if (screen == SETTINGS && sponsorUI.open) { glow(); sponsorUI.drawSettings(g,settings.sponsorBlock,settings.sponsorCategories,settings.lang); }
     if (screen == SETTINGS && !speakerPicker.open && !sponsorUI.open) {
       glow();
-      gfx::textBox(g, ui::F_BIG, tr(K::Settings), ui::X0, 32, ui::W-ui::X0-64, ui::TEXT);
-      if (!ui::large) gfx::textBox(g, ui::F_BODY, tr(K::SettingsIntro), ui::X0, 89, ui::W-ui::X0-64, ui::MUTED);
-      else gfx::textBox(g,ui::F_SMALL,gfx::ellipsize(g,ui::F_SMALL,tr(K::SavedAutomatically),ui::W-ui::X0-64),ui::X0,82,ui::W-ui::X0-64,ui::MUTED);
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor};
-      int visible=ui::large ? 5 : 8, first=std::clamp(std::min(settingsRow,settingsRows()-1)-visible+1,0,settingsRows()-visible);
-      float step=ui::large ? 94 : 59, rowH=step-6;
-      // Mesmo amortecimento por quadro da grade da Home: a lista desliza e o foco acompanha.
+      // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
+      // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout};
+      static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage};
+      static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b)};
+      const int layout = std::clamp(settings.settingsLayout, 0, 2);
+      const bool listActive = layout == 0 || setInside;
+      const Color gc = groupColors[std::clamp(setGroup, 0, SET_GROUPS - 1)];
       auto approach=[](float& v, float target, float k) { v+=(target-v)*ui::ease(k); if (std::abs(target-v)<.002f) v=target; };
-      approach(settingsScroll,float(first),.22f);
-      approach(settingsFocus,float(settingsRow),.25f);
-      int from=std::max(0,int(std::floor(settingsScroll))), to=std::min(settingsRows(),int(std::ceil(settingsScroll))+visible);
-      // Capa 1: fundos de todas as filas visíveis.
-      for (int i=from;i<to;++i) {
-        float rel=i-settingsScroll, fade=std::clamp(std::min(rel+1,float(visible)-rel),0.f,1.f);
-        if (fade>.01f) gfx::rect(g,ui::X0,122+rel*step,ui::W-ui::X0-64,rowH,ui::alpha(ui::SURFACE,fade),18);
-      }
-      // Capa 2: a barra de seleção (borda vermelha + fundo claro) desliza por cima dos fundos.
-      {
-        float rel=settingsFocus-settingsScroll, fade=std::clamp(std::min(rel+1,float(visible)-rel),0.f,1.f);
-        float sx=ui::X0, sy=122+rel*step, sw=ui::W-ui::X0-64;
-        if (fade>0) {
-          gfx::rect(g,sx-3,sy-3,sw+6,rowH+6,ui::alpha(ui::A1,fade),20);
-          gfx::rect(g,sx,sy,sw,rowH,ui::alpha(ui::SURFACE2,fade),18);
+      // Mola com leve passada do alvo (como a cápsula da barra lateral), em passos de 60 Hz.
+      struct Spring { float x = -1e6f, v = 0; };
+      auto spring=[](Spring& s, float target, float k = .2f, float damp = .62f) {
+        if (s.x < -1e5f || ui::fxOff()) { s.x = target; s.v = 0; return; }
+        for (float left = ui::dt60; left > 0; left -= 1) {
+          float h = std::min(left, 1.f);
+          s.v = (s.v + (target - s.x) * k * h) * std::pow(damp, h); s.x += s.v * h;
         }
-      }
-      // Capa 3: textos.
-      for (int i=from;i<to;++i) {
-        float rel=i-settingsScroll, fade=std::clamp(std::min(rel+1,float(visible)-rel),0.f,1.f);
-        if (fade<=.01f) continue;  // filas que saem pela borda somem aos poucos
-        float x=ui::X0, y=122+rel*step, w=ui::W-ui::X0-64;
-        bool selected=i==settingsRow, disabled=i==3 && !nestAvailable;
-        auto fc=[&](Color c) { return ui::alpha(c,fade); };
+        if (std::abs(target - s.x) < .05f && std::abs(s.v) < .05f) { s.x = target; s.v = 0; }
+      };
+      auto easeOut=[](float u) { u = std::clamp(u, 0.f, 1.f); return 1 - (1 - u) * (1 - u) * (1 - u); };
+      auto since=[&](uint64_t at, float delayMs, float lenMs) { return ui::fxOff() ? 1.f : easeOut((float(now - at) - delayMs) / lenMs); };
+      // Pulso ao apertar A (ou mudar um valor): 1 -> 0 em 260 ms.
+      float press = ui::fxOff() ? 0.f : std::clamp(1 - float(now - setPressAt) / 260.f, 0.f, 1.f); press = press * press;
+      auto valueOf=[&](int i) -> std::string {
         std::string value;
+        if (i==28) { const K names[]={K::LayoutTabs,K::LayoutCategories,K::LayoutTiles}; return tr(names[std::clamp(settings.settingsLayout,0,2)]); }
         if (i==0) value=accountFailed ? tr(K::AccountUnavailable) : !accountKnown && accountBusy ? tr(K::Loading) : account.signedIn() ? tr(K::SignedInAs)+account.name : account.state==Account::PENDING ? tr(K::Pending) : tr(K::SignInAction);
         else if (i==1) value=tr(ui::columns(settings.cols)==2 ? K::Two : ui::columns(settings.cols)==3 ? K::Three : K::Four);
         else if (i==2) value=tr(videoModeLabel(settings.videoMode));
@@ -4823,27 +4857,296 @@ int run(int argc, char** argv) {
         else if(i>=16)value=i18n::localCount(settings.lang,i==16?localUI.library.history.size():localUI.library.later.size(),i==16);
         else if (i==15) value=tr(sponsorblock::modeLabel(settings.sponsorBlock));
         else value=tr(settings.videoFill ? K::VideoFitFill : K::VideoFitLetterbox);
-        float right=x+w-66, maxValue=ui::large ? w-112 : w*.48f;
-        gfx::textBox(g,ui::F_CHAN,gfx::ellipsize(g,ui::F_CHAN,tr(labels[i]),ui::large ? w-56 : w*.43f),x+28,y+(ui::large ? 10 : 17),ui::large ? w-56 : w*.43f,fc(disabled ? ui::MUTED : ui::TEXT));
-        std::string shown=gfx::ellipsize(g,ui::F_KEY,value,maxValue);
-        gfx::text(g,ui::F_KEY,shown,ui::large && !g.rtlText ? x+28 : right,y+(ui::large ? 47 : 15),fc(disabled ? ui::MUTED : selected ? ui::A2 : ui::TEXT),ui::large && !g.rtlText ? 0 : 2);
-        if (selected && ((i>0 && i<13) || i>=18) && !disabled) gfx::text(g,ui::F_KEY,"< >",x+w-20,y+(ui::large ? 47 : 15),fc(ui::MUTED),2);
+        return value;
+      };
+      // Ícone de cada grupo (24x24 centrado). Os da barra Android trazem as microanimações (ondas, estrelas, ponteiro).
+      auto groupIcon=[&](int gi, float cx, float cy, float s, Color c, bool focused) {
+        float k = s / 24;
+        switch (gi) {
+          case 0: androidIcon(g, 9, cx, cy, s, c, focused, t, false, -1); break;
+          case 1: {  // play que "respira" com foco
+            float b = focused && !ui::reduced() ? 1 + .08f * std::sin(float(t) * 5) : 1;
+            gfx::triangle(g, cx - 6 * k * b, cy - 8 * k * b, cx - 6 * k * b, cy + 8 * k * b, cx + 8.5f * k * b, cy, c); break;
+          }
+          case 2: androidIcon(g, 2, cx, cy, s, c, focused, t, false, -1); break;
+          case 3: {  // casinha com a porta
+            float hop = focused && !ui::reduced() ? std::max(0.f, std::sin(float(t) * 4)) * 2 * k : 0;
+            gfx::triangle(g, cx - 10 * k, cy - 1 * k - hop, cx + 10 * k, cy - 1 * k - hop, cx, cy - 10 * k - hop, c);
+            gfx::rect(g, cx - 7 * k, cy - 2 * k - hop, 14 * k, 11 * k, c, 2 * k);
+            gfx::rect(g, cx - 2 * k, cy + 3 * k - hop, 4 * k, 6 * k, ui::alpha(ui::BG, .75f), 1 * k); break;
+          }
+          case 4: androidIcon(g, 3, cx, cy, s, c, focused, t, false, -1); break;
+          case 5: androidIcon(g, 7, cx, cy, s, c, focused, t, false, -1); break;
+          default: for (int j = 0; j < 3; ++j) {  // discos empilhados que "pulam" um de cada vez
+            float lift = focused && !ui::reduced() ? std::max(0.f, std::sin(float(t) * 4 - j * .9f)) * 1.6f * k : 0;
+            gfx::rect(g, cx - 9 * k, cy - 9 * k + j * 6.5f * k - lift, 18 * k, 5 * k, c, 2.5f * k);
+          }
+        }
+      };
+      auto summary=[&](int gi) {
+        std::string s; int n = 0;
+        for (int i : settingsGroupRows(gi)) { if (i == 13 || n >= 3) continue; if (!s.empty()) s += "  ·  "; s += valueOf(i); n++; }
+        return s;
+      };
+      auto rowLabels=[&](int gi) {
+        std::string s;
+        for (int i : settingsGroupRows(gi)) { if (!s.empty()) s += ", "; s += tr(labels[i]); }
+        return s;
+      };
+      const float PW = ui::narrow ? 340.f : ui::large ? 420.f : 440.f, PX = ui::W - 64 - PW;
+      float listX = ui::X0, listY = 136, listW = PX - 24 - ui::X0;
+      bool drawRows = true;
+      static float catOpen = 1;
+      approach(catOpen, layout == 1 && setInside ? 0.f : 1.f, .2f);
+
+      if (layout == 0) {
+        // ---- Abas LB/RB: a cápsula branca desliza (e estica) até o grupo; as filas entram vindas do lado da troca.
+        gfx::textBox(g, ui::F_BIG, tr(K::Settings), ui::X0, 32, ui::W-ui::X0-64, ui::TEXT);
+        static Spring tabX, tabW;
+        float by = ui::large ? 80 : 84, bh = ui::large ? 40 : 34;
+        bool icons = !ui::large && !ui::narrow;
+        float xs[SET_GROUPS], ws[SET_GROUPS], lbw = 0, total = 0;
+        for (int pass = 0; pass < 2; ++pass) {
+          total = 0;
+          for (int gi = 0; gi < SET_GROUPS; ++gi) total += gfx::textWidth(g, ui::F_CHAN, tr(groupNames[gi])) + 28 + (icons ? 24 : 0) + 6;
+          if (total + 120 < ui::W - 64 - ui::X0 || !icons) break;
+          icons = false;
+        }
+        float bx = ui::X0;
+        lbw = buttonGlyph(g, bx, by + (bh - 24) / 2, "LB", XG); bx += lbw + 10;
+        for (int gi = 0; gi < SET_GROUPS; ++gi) { xs[gi] = bx; ws[gi] = gfx::textWidth(g, ui::F_CHAN, tr(groupNames[gi])) + 28 + (icons ? 24 : 0); bx += ws[gi] + 6; }
+        buttonGlyph(g, bx + 4, by + (bh - 24) / 2, "RB", XG);
+        spring(tabX, xs[setGroup], .22f, .6f); spring(tabW, ws[setGroup], .22f, .6f);
+        float stretch = std::min(std::abs(tabX.v) * 1.2f, 30.f);  // a cápsula estica enquanto corre
+        gfx::rect(g, tabX.x - 6, by - 6, tabW.x + stretch + 12, bh + 12, ui::alpha(gc, .25f), (bh + 12) / 2, 10);
+        gfx::rect(g, tabX.x - (tabX.v < 0 ? stretch : 0), by, tabW.x + stretch, bh, rgb(0xffffff), bh / 2);
+        for (int gi = 0; gi < SET_GROUPS; ++gi) {
+          float cover = std::clamp(1 - std::abs(tabX.x - xs[gi]) / std::max(ws[gi], 1.f), 0.f, 1.f);
+          Color c = ui::mix(ui::MUTED, ui::INK, cover);
+          float tx = xs[gi] + 14;
+          if (icons) { groupIcon(gi, tx + 8, by + bh / 2, 16, ui::mix(ui::MUTED, groupColors[gi], .35f + .65f * cover), gi == setGroup); tx += 24; }
+          gfx::text(g, ui::F_CHAN, tr(groupNames[gi]), tx, by + (bh - g.fonts[ui::F_CHAN].size) / 2 - 2, c);
+        }
+        listY = by + bh + 18;
+      } else if (layout == 1) {
+        // ---- Categorias: coluna de grupos com resumo; ao entrar ela encolhe para só os ícones e o detalhe desliza.
+        float tw = gfx::text(g, ui::F_BIG, tr(K::Settings), ui::X0, 32, ui::TEXT);
+        float crumb = since(setEnterAt, 0, 260) * (setInside ? 1 : 0);
+        if (setInside) {
+          gfx::text(g, ui::F_BIG, ">", ui::X0 + tw + 12, 32, ui::alpha(ui::FAINT, crumb));
+          gfx::text(g, ui::F_BIG, tr(groupNames[setGroup]), ui::X0 + tw + 40 + (1 - crumb) * 30, 32, ui::alpha(gc, crumb));
+        }
+        if (!ui::large) gfx::textBox(g, ui::F_BODY, tr(K::SettingsIntro), ui::X0, 89, ui::W-ui::X0-64, ui::MUTED);
+        float cardStep = ui::large ? 68 : 66, cardH = cardStep - 8, colW = 72 + (380 - 72) * catOpen, cy0 = 120;
+        static Spring catY;
+        spring(catY, cy0 + setGroup * cardStep, .2f, .6f);
+        for (int gi = 0; gi < SET_GROUPS; ++gi) {
+          float e = since(setEnterAt, gi * 30.f, 260), y = cy0 + gi * cardStep + (1 - e) * 16;
+          bool sel = gi == setGroup;
+          Color c = groupColors[gi];
+          gfx::rect(g, ui::X0, y, colW, cardH, ui::alpha(sel ? ui::SURFACE2 : ui::SURFACE, e), 16);
+          if (sel && setInside) gfx::rect(g, ui::X0, y + 10, 4, cardH - 20, ui::alpha(c, e), 2);
+          float ib = 36 * (1 + (sel ? .08f * press : 0));
+          gfx::rect(g, ui::X0 + 14 + (36 - ib) / 2, y + (cardH - ib) / 2, ib, ib, ui::alpha(c, (sel ? .30f : .16f) * e), 11);
+          groupIcon(gi, ui::X0 + 32, y + cardH / 2, 22, ui::alpha(c, e), sel);
+          if (catOpen > .05f) {
+            float a = e * std::clamp((catOpen - .3f) / .7f, 0.f, 1.f), tw2 = colW - 62 - 44;
+            if (tw2 > 40) {
+              gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, tr(groupNames[gi]), tw2), ui::X0 + 62, y + 8, ui::alpha(ui::TEXT, a));
+              if (!ui::large) gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, summary(gi), tw2), ui::X0 + 62, y + 33, ui::alpha(ui::MUTED, a));
+              gfx::text(g, ui::F_SMALL, (std::to_string(settingsGroupRows(gi).size()) + "  >").c_str(), ui::X0 + colW - 16, y + cardH / 2 - 9, ui::alpha(ui::FAINT, a), 2);
+            }
+          }
+        }
+        // Aro de foco com mola por cima (só enquanto se escolhe o grupo).
+        float ringA = setInside ? 0.f : 1.f;
+        if (ringA > 0) {
+          float sq = press * 4;
+          gfx::rectHollow(g, ui::X0 - 3 + sq, catY.x - 3 + sq, colW + 6 - sq * 2, cardH + 6 - sq * 2, ui::A1, 19, 1,
+                          ui::X0 + sq, catY.x + sq, ui::X0 + colW - sq, catY.x + cardH - sq);
+        }
+        listY = 120;
+        float outer = ui::X0 + 380 + 24;
+        listX = outer + (ui::X0 + 72 + 20 - outer) * (1 - catOpen);
+        float wOut = ui::W - 64 - listX, wIn = PX - 24 - listX;
+        listW = wOut + (wIn - wOut) * (1 - catOpen);
+      } else if (!setInside) {
+        // ---- Mosaico: cartões grandes que crescem com o foco, brilho que atravessa e "afunda" ao apertar A.
+        drawRows = false;
+        gfx::textBox(g, ui::F_BIG, tr(K::Settings), ui::X0, 32, ui::W-ui::X0-64, ui::TEXT);
+        gfx::textBox(g, ui::F_BODY, tr(K::SettingsPick), ui::X0, 89, ui::W-ui::X0-64, ui::MUTED);
+        static float tileHot[SET_GROUPS] = {};
+        float gap = 16, gw = ui::W - 64 - ui::X0, tw = (gw - 3 * gap) / 4, th = ui::large ? 196 : 200, gy0 = 130;
+        int order[SET_GROUPS]; for (int i = 0; i < SET_GROUPS; ++i) order[i] = i;
+        std::swap(order[std::clamp(setGroup,0,SET_GROUPS-1)], order[SET_GROUPS - 1]);  // o cartão em foco por cima
+        for (int oi = 0; oi < SET_GROUPS; ++oi) {
+          int gi = order[oi];
+          approach(tileHot[gi], gi == setGroup ? 1.f : 0.f, .2f);
+          int col = gi < 4 ? gi : gi - 4, row = gi < 4 ? 0 : 1;
+          float w = gi == 6 ? tw * 2 + gap : tw, x0 = ui::X0 + col * (tw + gap), y0 = gy0 + row * (th + gap);
+          float e = since(setEnterAt, gi * 45.f, 340), hot = tileHot[gi];
+          float sc = (.86f + .14f * e) * (1 + .055f * hot - (gi == setGroup ? .05f * press : 0));
+          float W2 = w * sc, H2 = th * sc, x = x0 + (w - W2) / 2, y = y0 + (th - H2) / 2 + (1 - e) * 24;
+          Color c = groupColors[gi];
+          if (hot > .02f) {
+            gfx::shadow(g, x, y + 10, W2, H2, 22, 30, .55f * hot * e);
+            gfx::rect(g, x - 4, y - 4, W2 + 8, H2 + 8, ui::alpha(rgb(0xffffff), hot * e), 24);
+          }
+          float lit = .55f + .45f * hot;
+          gfx::rectGrad(g, x, y, W2, H2, ui::alpha(ui::mix(ui::BG, c, .95f * lit), e), ui::alpha(ui::mix(ui::BG, c, .70f * lit), e),
+                        ui::alpha(ui::mix(ui::BG, c, .30f * lit), e), ui::alpha(ui::mix(ui::BG, c, .55f * lit), e), 20);
+          if (hot > .5f && !ui::reduced()) {  // brilho diagonal que atravessa o cartão em foco a cada 2,4 s
+            float ph = std::fmod(float(t), 2.4f) / 1.1f;
+            if (ph < 1) {
+              float sx = x - 120 + (W2 + 240) * ph;
+              float lo = std::max(x, sx - 60), hi = std::min(x + W2, sx + 60);
+              if (hi > lo) gfx::hgrad(g, lo, y, (hi - lo) / 2, H2, ui::alpha(rgb(0xffffff), 0), ui::alpha(rgb(0xffffff), .14f * hot), 0),
+                           gfx::hgrad(g, lo + (hi - lo) / 2, y, (hi - lo) / 2, H2, ui::alpha(rgb(0xffffff), .14f * hot), ui::alpha(rgb(0xffffff), 0), 0);
+            }
+          }
+          float isz = 40 * sc * (1 + .12f * hot * (ui::reduced() ? 0 : .5f + .5f * std::sin(float(t) * 3)));
+          groupIcon(gi, x + 22 + 20 * sc, y + 22 + 20 * sc, isz, ui::alpha(rgb(0xffffff), e), gi == setGroup);
+          std::string cnt = std::to_string(settingsGroupRows(gi).size());
+          gfx::rect(g, x + W2 - 50, y + 16, 34, 24, ui::alpha(rgb(0x000000), .35f * e), 12);
+          gfx::text(g, ui::F_SMALL, cnt, x + W2 - 33, y + 18, ui::alpha(rgb(0xffffff), e), 1);
+          gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, tr(groupNames[gi]), W2 - 40), x + 20, y + H2 - 74, ui::alpha(rgb(0xffffff), e));
+          gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, summary(gi), W2 - 40), x + 20, y + H2 - 36, ui::alpha(rgb(0xffffff), .8f * e));
+        }
+      } else {
+        // ---- Página do grupo no mosaico: faixa na cor do grupo que desce e o título que entra deslizando.
+        float e = since(setEnterAt, 0, 320);
+        gfx::vgrad(g, 0, 0, ui::W, 150 * (.6f + .4f * e), ui::alpha(gc, .42f * e), ui::alpha(gc, 0));
+        groupIcon(setGroup, ui::X0 + 18, 52, 30, ui::alpha(rgb(0xffffff), e), true);
+        gfx::text(g, ui::F_BIG, tr(groupNames[setGroup]), ui::X0 + 48 + (1 - e) * 40, 32, ui::alpha(ui::TEXT, e));
+        if (!ui::large) gfx::text(g, ui::F_BODY, std::string(tr(K::Settings)) + "  >  " + tr(groupNames[setGroup]), ui::X0, 89, ui::alpha(ui::MUTED, e));
+        listY = 136;
       }
-      K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
-      float hy=ui::large ? 608 : 610;
-      for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
-      float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
-      hx=hint(g,hx,678,tr(K::BtnHorizontal),XG,tr(K::ChangeValue));
-      if (settingsRow==0 || settingsRow==13 || settingsRow==14 || (settingsRow>=15 && settingsRow<=17)) hx=hint(g,hx,678,"A",XA,tr(K::Open));
-      hint(g,hx,678,"B",XB,tr(K::Back));
+
+      if (drawRows) {
+        // ---- Filas do grupo: entram em cascata (de lado nas abas, de baixo nos outros) e a barra de foco é uma mola.
+        auto rows = settingsGroupRows(setGroup);
+        int n = (int)rows.size(), focusIdx = listActive ? std::clamp(setIdx, 0, n - 1) : -1;
+        int visible = ui::large ? 4 : 7;
+        float step = ui::large ? 94 : 59, rowH = step - 6, x = listX, w = listW;
+        static int lastGroup = -1; static bool lastActive = false; static Spring focusY;
+        int first = std::clamp(std::max(focusIdx, 0) - visible + 1, 0, std::max(0, n - visible));
+        if (lastGroup != setGroup || lastActive != listActive) {
+          settingsScroll = float(first); focusY = Spring{}; lastGroup = setGroup; lastActive = listActive;
+        }
+        approach(settingsScroll, float(first), .22f);
+        spring(focusY, float(std::max(focusIdx, 0)), .24f, .58f);
+        float dim = listActive ? 1.f : .45f;
+        float slideX = layout == 0 ? 70.f * setDir : 0.f, riseY = layout == 0 ? 0.f : 18.f;
+        auto rowAnim = [&](int j) { return since(setEnterAt, j * 45.f, 280); };
+        int from = std::max(0, int(std::floor(settingsScroll))), to = std::min(n, int(std::ceil(settingsScroll)) + visible);
+        for (int j = from; j < to; ++j) {
+          float rel = j - settingsScroll, fade = std::clamp(std::min(rel + 1, float(visible) - rel), 0.f, 1.f) * dim;
+          float e = rowAnim(j);
+          if (fade * e > .01f) gfx::rect(g, x + (1 - e) * slideX, listY + rel * step + (1 - e) * riseY, w, rowH, ui::alpha(ui::SURFACE, fade * e), 18);
+        }
+        if (focusIdx >= 0) {
+          float rel = focusY.x - settingsScroll, fade = std::clamp(std::min(rel + 1, float(visible) - rel), 0.f, 1.f) * rowAnim(focusIdx);
+          float stretch = std::min(std::abs(focusY.v) * 14, 10.f), sq = press * 3;
+          float sx = x + (1 - rowAnim(focusIdx)) * slideX + sq, sy = listY + rel * step - stretch / 2 + sq, sw = w - sq * 2, sh = rowH + stretch - sq * 2;
+          if (fade > 0) {
+            gfx::rect(g, sx - 8, sy - 8, sw + 16, sh + 16, ui::alpha(layout == 0 || layout == 2 ? gc : ui::A1, (.10f + .25f * press) * fade), 24, 14);
+            gfx::rect(g, sx - 3, sy - 3, sw + 6, sh + 6, ui::alpha(ui::A1, fade), 20);
+            gfx::rect(g, sx, sy, sw, sh, ui::alpha(ui::SURFACE2, fade), 18);
+          }
+        }
+        for (int j = from; j < to; ++j) {
+          int i = rows[j];
+          float rel = j - settingsScroll, fade = std::clamp(std::min(rel + 1, float(visible) - rel), 0.f, 1.f) * dim * rowAnim(j);
+          if (fade <= .01f) continue;
+          float e = rowAnim(j), rx = x + (1 - e) * slideX, y = listY + rel * step + (1 - e) * riseY;
+          bool selected = j == focusIdx, disabled = i == 3 && !nestAvailable;
+          auto fc = [&](Color c) { return ui::alpha(c, fade); };
+          std::string value = valueOf(i);
+          float right = rx + w - 66;
+          if (ui::large) {
+            gfx::textBox(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, tr(labels[i]), w - 56), rx + 28, y + 10, w - 56, fc(disabled ? ui::MUTED : ui::TEXT));
+            gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, value, w - 112), g.rtlText ? right : rx + 28, y + 47, fc(disabled ? ui::MUTED : selected ? ui::A2 : ui::TEXT), g.rtlText ? 2 : 0);
+          } else {
+            std::string shown = gfx::ellipsize(g, ui::F_KEY, value, w * .5f);
+            float vw = gfx::textWidth(g, ui::F_KEY, shown), lw = std::max(60.f, w - 66 - vw - 24 - 28);
+            gfx::textBox(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, tr(labels[i]), lw), rx + 28, y + 17, lw, fc(disabled ? ui::MUTED : ui::TEXT));
+            float pop = selected ? press * 3 : 0;  // o valor "salta" ao mudar
+            gfx::text(g, ui::F_KEY, shown, right, y + 15 - pop, fc(disabled ? ui::MUTED : selected ? ui::A2 : ui::TEXT), 2);
+          }
+          if (selected && ((i > 0 && i < 13) || i >= 18) && !disabled) {
+            float nudge = ui::reduced() ? 0 : std::sin(float(t) * 4) * 1.5f;
+            gfx::text(g, ui::F_KEY, "< >", rx + w - 20 + nudge, y + (ui::large ? 47 : 15), fc(ui::MUTED), 2);
+          }
+        }
+      }
+
+      // ---- Ajuda e botões.
+      if (listActive) {
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        float hy=ui::large ? 608 : 610;
+        for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
+        float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
+        hx=hint(g,hx,678,tr(K::BtnHorizontal),XG,tr(K::ChangeValue));
+        if (settingsRow==0 || settingsRow==13 || settingsRow==14 || (settingsRow>=15 && settingsRow<=17)) hx=hint(g,hx,678,"A",XA,tr(K::Open));
+        float lbw=buttonGlyph(g,hx,678,"LB",XG); hx=hint(g,hx+lbw+4,678,"RB",XG,tr(K::SettingsGroup));
+        hint(g,hx,678,"B",XB,tr(K::Back));
+      } else {
+        float hy = ui::large ? 608 : 610;
+        for (const auto& line : gfx::wrap(g, ui::F_SMALL, rowLabels(setGroup), ui::W-ui::X0-64, 2)) { gfx::textBox(g, ui::F_SMALL, line, ui::X0, hy, ui::W-ui::X0-64, ui::MUTED); hy += ui::large ? 26 : 22; }
+        float hx = ui::X0;
+        if (layout == 2) { float bw = buttonGlyph(g, hx, 678, tr(K::BtnHorizontal), XG); hx += bw + 4; }
+        hx = hint(g, hx, 678, tr(K::BtnVertical), XG, tr(K::ChooseRow));
+        hx = hint(g, hx, 678, "A", XA, tr(K::Open));
+        hint(g, hx, 678, "B", XB, tr(K::Back));
+      }
+
+      // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
+      // layout, uma miniatura animada dos três desenhos.
+      static const bool hasPreview[29] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0};
+      if (listActive && settingsRow >= 0 && settingsRow < 29 && !hasPreview[settingsRow]) {
+        float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
+        gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
+        gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
+        gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
+        gfx::rect(g, PX + PW / 2 - 140, py + 20, 280, 160, ui::alpha(gc, .10f * e), 80, 90);
+        if (settingsRow == 28) {
+          // miniatura do layout escolhido
+          float mx = PX + 30, my = py + 26, mw = PW - 60, mh = ph - 90, k = since(playerBarAt, 0, 360);
+          int lay = std::clamp(settings.settingsLayout, 0, 2);
+          float wob = ui::reduced() ? 0 : std::sin(float(t) * 2.2f);
+          if (lay == 0) {
+            float pxl = mx + (2 + wob) * (mw / 8);
+            for (int c = 0; c < 6; ++c) gfx::rect(g, mx + c * (mw / 6.2f), my, mw / 7, 16, ui::alpha(rgb(0x27272a), e), 8);
+            gfx::rect(g, pxl, my, mw / 7, 16, ui::alpha(rgb(0xffffff), e), 8);
+            for (int r = 0; r < 4; ++r) gfx::rect(g, mx + (1 - k) * 40, my + 30 + r * 30 * k, mw, 24, ui::alpha(r == 1 ? ui::SURFACE2 : ui::SURFACE, e * k), 8);
+          } else if (lay == 1) {
+            for (int r = 0; r < 6; ++r) gfx::rect(g, mx, my + r * 22, mw * .36f, 18, ui::alpha(r == 2 ? groupColors[2] : rgb(0x27272a), e), 6);
+            for (int r = 0; r < 5; ++r) gfx::rect(g, mx + mw * .42f + (1 - k) * 30, my + r * 26, mw * .58f, 20, ui::alpha(ui::SURFACE, e * k), 6);
+          } else {
+            float tw2 = (mw - 18) / 4, th2 = (mh - 10) / 2;
+            for (int gi = 0; gi < SET_GROUPS; ++gi) {
+              int col = gi < 4 ? gi : gi - 4, row = gi < 4 ? 0 : 1;
+              float ww = gi == 6 ? tw2 * 2 + 6 : tw2, s2 = .8f + .2f * since(playerBarAt, gi * 40.f, 300), hot = gi == int(std::fmod(t * 1.2, 7.0)) ? 1.f : 0.f;
+              float xx = mx + col * (tw2 + 6), yy = my + row * (th2 + 10);
+              gfx::rect(g, xx + ww * (1 - s2) / 2, yy + th2 * (1 - s2) / 2, ww * s2, th2 * s2, ui::alpha(ui::mix(ui::BG, groupColors[gi], .45f + .5f * hot), e), 8);
+            }
+          }
+          gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 28, ui::alpha(ui::MUTED, e));
+          gfx::text(g, ui::F_SMALL, valueOf(28), PX + PW - 16, py + ph - 28, ui::alpha(ui::TEXT, e), 2);
+        } else {
+          groupIcon(setGroup, PX + PW / 2, py + 78, 56 * (1 + .06f * press), ui::alpha(gc, e), true);
+          gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, tr(labels[settingsRow]), PW - 40), PX + PW / 2, py + 132, ui::alpha(ui::TEXT, e), 1);
+          gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, valueOf(settingsRow), PW - 40), PX + PW / 2, py + 164 - press * 4, ui::alpha(gc, e), 1);
+        }
+      }
       if (settingsRow==19) {  // prévia do estilo do seletor
         float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f); appear=1-(1-appear)*(1-appear);
-        float pw=ui::large ? 460 : 520;
-        selectorPreview(g,settings.rgbSelector,ui::W-64-pw,ui::large ? 100 : 118,pw,appear,tr(K::PreviewLabel),tr(settings.rgbSelector ? K::SelectorRgb : K::SelectorClassic));
+        float pw=PW;
+        selectorPreview(g,settings.rgbSelector,ui::W-64-pw,listY,pw,appear,tr(K::PreviewLabel),tr(settings.rgbSelector ? K::SelectorRgb : K::SelectorClassic));
       }
       if (settingsRow==2 || settingsRow==5 || settingsRow==6 || settingsRow==7 || settingsRow==9 || settingsRow==15 || settingsRow==18 || settingsRow==22) {  // prévias de utilidade média
         float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f); appear=1-(1-appear)*(1-appear);
-        float pw=ui::large ? 460 : 520, px=ui::W-64-pw, py=ui::large ? 100 : 118;
+        float pw=PW, px=ui::W-64-pw, py=listY;
         static float shortsShown=-1, timerFill=0; if (shortsShown<0) shortsShown=settings.hideShorts ? 0.f : 1.f;
         if (settingsRow==2) {
           int h=playback::ceiling(settings.videoMode);
@@ -4878,7 +5181,7 @@ int run(int argc, char** argv) {
       }
       if (settingsRow==1 || settingsRow==11 || settingsRow==12 || settingsRow==21) {  // prévias novas
         float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f); appear=1-(1-appear)*(1-appear);
-        float pw=ui::large ? 460 : 520, px=ui::W-64-pw, py=ui::large ? 100 : 118;
+        float pw=PW, px=ui::W-64-pw, py=listY;
         static float fitShown=-1; static AnimPreview animState; if (fitShown<0) fitShown=settings.videoFill ? 1.f : 0.f;
         if (settingsRow==1) gridPreview(g,ui::columns(settings.cols),px,py,pw,appear,now,playerBarAt,tr(K::PreviewLabel),std::to_string(settings.cols).c_str());
         else if (settingsRow==11) textPreview(g,ui::large,px,py,pw,appear,now,playerBarAt,tr(K::PreviewLabel),tr(ui::large ? K::Enabled : K::SleepOff),
@@ -4894,13 +5197,13 @@ int run(int argc, char** argv) {
       if (settingsRow==24) {  // prévia do som envolvente: sala vista de cima com os alto-falantes do modo
         const K names[]={K::SurroundStereo,K::SurroundWide,K::Surround3D,K::Surround51};
         float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f); appear=1-(1-appear)*(1-appear);
-        float pw=ui::large ? 460 : 520;
-        surroundPreview(g,settings.surround,ui::W-64-pw,ui::large ? 100 : 118,pw,appear,now,playerBarAt,tr(K::PreviewLabel),tr(names[std::clamp(settings.surround,0,3)]));
+        float pw=PW;
+        surroundPreview(g,settings.surround,ui::W-64-pw,listY,pw,appear,now,playerBarAt,tr(K::PreviewLabel),tr(names[std::clamp(settings.surround,0,3)]));
       }
       if (settingsRow==25) {  // prévia do selo ULTRA: o topo da Home com o estilo escolhido
         const K names[]={K::UltraRainbow,K::UltraRed,K::UltraType,K::UltraGold,K::UltraXbox,K::UltraWave,K::UltraGlitch};
         float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f); appear=1-(1-appear)*(1-appear);
-        float pw=ui::large ? 460 : 520, px=ui::W-64-pw, py=ui::large ? 100 : 118;
+        float pw=PW, px=ui::W-64-pw, py=listY;
         float k=previewFrame(g,px,py,pw,appear,tr(K::PreviewLabel),tr(names[std::clamp(settings.ultraStyle,0,ULTRA_COUNT-1)]));
         wordmark(g,px+26,py+(720*k-40)/2-6,appear,rgb(0x111115));
         for (int c=0;c<4;++c) gfx::rect(g,px+26+c*86,py+(720*k)/2+44,74,26,ui::alpha(c==0 ? rgb(0xffffff) : rgb(0x27272a),appear),13);
@@ -4908,7 +5211,7 @@ int run(int argc, char** argv) {
       if (settingsRow==26) {  // prévia da intro: o próprio vídeo dentro da moldura
         const K names[]={K::IntroOff,K::IntroParticles,K::IntroRings,K::IntroWarp,K::IntroSweep,K::IntroOrb,K::IntroTv,K::IntroBounce,K::IntroFireworks,K::IntroRandom};
         float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f); appear=1-(1-appear)*(1-appear);
-        float pw=ui::large ? 460 : 520, px=ui::W-64-pw, py=ui::large ? 100 : 118;
+        float pw=PW, px=ui::W-64-pw, py=listY;
         float k=previewFrame(g,px,py,pw,appear,tr(K::PreviewLabel),tr(names[std::clamp(settings.intro,0,intro::CHOICES-1)]));
         if (settings.intro==intro::OFF) gfx::text(g,ui::F_SMALL,tr(K::IntroOffPreview),px+pw/2,py+720*k/2-10,ui::alpha(ui::MUTED,appear),1);
         else if (introMode==2 && introTex.ready) { introOnScreen=true; g.video=&introTex; gfx::videoQuad(g,px,py,pw,720*k,appear); }
@@ -4917,8 +5220,8 @@ int run(int argc, char** argv) {
         const K names[]={K::BarClassic,K::BarAndroid,K::BarGlass,K::BarMinimal,K::BarX360,K::BarNeon};
         float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f);
         appear=1-(1-appear)*(1-appear);
-        float pw=ui::large ? 460 : 520;
-        barPreview(g,settings.playerBar,ui::W-64-pw,ui::large ? 100 : 118,pw,t,appear,tr(K::PreviewLabel),tr(names[std::clamp(settings.playerBar,0,5)]));
+        float pw=PW;
+        barPreview(g,settings.playerBar,ui::W-64-pw,listY,pw,t,appear,tr(K::PreviewLabel),tr(names[std::clamp(settings.playerBar,0,5)]));
       }
     }
 

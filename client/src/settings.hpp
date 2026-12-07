@@ -25,6 +25,7 @@ struct Settings {
   int androidColor = 1;  // cor do estilo Android: 0 rosado, 1 vermelho, 2 azul, 3 roxo, 4 rgb
   int ultraStyle = 3;  // selo ULTRA ao lado do nome: 0 arco-íris, 1 vermelho, 2 máquina, 3 dourado, 4 Xbox, 5 ola, 6 glitch
   int intro = 4;  // intro de abertura: 0 desligada, 1..8 vídeo (intro::), 9 aleatória
+  int settingsLayout = 2;  // tela de Configurações: 0 abas LB/RB, 1 categorias + detalhe, 2 mosaico de cartões
   int surround = 1;  // modo de som: 0 estéreo, 1 estéreo amplo, 2 fones 3D, 3 5.1 (audio::Mode)
   std::string captionLang;
 
@@ -57,6 +58,7 @@ struct Settings {
         else if (key == "shorts") hideShorts = val == "hide";
         else if (key == "error_reports") errorReports = val != "off";
         else if (key == "selector") rgbSelector = val != "classic";
+        else if (key == "settings_layout") settingsLayout = val == "tabs" ? 0 : val == "categories" ? 1 : 2;
         else if (key == "audio_channels") surround = val == "5.1" ? 3 : val == "3d" ? 2 : val == "wide" ? 1 : 0;
         else if (key == "intro") {
           const char* names[] = {"off","particles","rings","warp","sweep","orb","tv","bounce","fireworks","random"};
@@ -128,6 +130,7 @@ struct Settings {
       const char* names[] = {"off","particles","rings","warp","sweep","orb","tv","bounce","fireworks","random"};
       ok = ok && std::fprintf(f,"intro=%s\n",names[std::clamp(intro,0,9)]) > 0;
     }
+    ok = ok && std::fprintf(f,"settings_layout=%s\n",settingsLayout == 0 ? "tabs" : settingsLayout == 1 ? "categories" : "tiles") > 0;
     ok = ok && std::fprintf(f,"audio_channels=%s\n",surround == 3 ? "5.1" : surround == 2 ? "3d" : surround == 1 ? "wide" : "stereo") > 0;
     ok = ok && std::fprintf(f,"monitor=%s\n",monitor == 2 ? "full" : monitor == 1 ? "compact" : "off") > 0;
     ok = ok && std::fprintf(f,"animations=%s\n",animations == 0 ? "always" : animations == 2 ? "reduced" : animations == 3 ? "off" : "auto") > 0;
