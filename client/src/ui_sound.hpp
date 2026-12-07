@@ -12,7 +12,11 @@
 #include <vector>
 
 namespace uisound {
-enum Kind { MOVE, BUMP, WRAP, SELECT, BACK, ON, OFF, KEY, SPACE, ERASE, SUBMIT, KIND_COUNT };
+enum Kind { MOVE, BUMP, WRAP, SELECT, BACK, ON, OFF, KEY, SPACE, ERASE, SUBMIT,
+            // Menu de atualização: sons com posição no espaço (veja Note e place()).
+            UPD_OPEN, UPD_FOUND, UPD_TICK, UPD_READY, UPD_ERROR, UPD_CURRENT, UPD_CANCEL, KIND_COUNT };
+// Igual a audio::Mode (Configurações → Sonido envolvente), repetido aqui para não depender do player.
+enum Layout { LAYOUT_STEREO, LAYOUT_WIDE, LAYOUT_3D, LAYOUT_51 };
 enum Theme { THEME_OFF, CLASSIC, BUBBLE, THEME_COUNT };
 
 inline const char* themeName(int theme) { return theme == THEME_OFF ? "off" : theme == BUBBLE ? "bubble" : "classic"; }
@@ -31,46 +35,124 @@ struct Player {
     int theme = CLASSIC;
     float volume = 0.22f;
     uint32_t jitter = 0x2545F491u;
-    std::array<std::array<std::vector<float>, KIND_COUNT>, THEME_COUNT> bank;
-    // Som envolvente: a mesma biblioteca aberta em 5.1 (FL, FR, C, LFE, BL, BR), feita só quando a opção é ligada.
-    std::array<std::array<std::vector<float>, KIND_COUNT>, THEME_COUNT> bank6;
+    std::array<std::array<std::vector<float>, KIND_COUNT>, THEME_COUNT> bank;  // mono (sons de navegação)
+    // Biblioteca pronta no formato do modo de som atual (2 ou 6 canais intercalados).
+    std::array<std::array<std::vector<float>, KIND_COUNT>, THEME_COUNT> out;
+    int layout = LAYOUT_STEREO, channels = 2;
     bool surround = false;
 
-    void init() {
+    // Nota com posição: az em graus (0 à frente, + direita, ±180 atrás). sub = também vai ao subwoofer no 5.1.
+    struct Note { float f0, f1, ms, gain, start, az; bool sub = false; };
+    std::array<std::vector<Note>, KIND_COUNT> notes;
+
+    void init(int mode = LAYOUT_STEREO) {
         build();
-        SDL_AudioSpec spec{SDL_AUDIO_F32, 1, rate};  // mono: SDL duplica para os canais do dispositivo
+        SDL_AudioSpec spec{SDL_AUDIO_F32, 2, rate};
         stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
         if (!stream) { SDL_Log("sons da interface: %s", SDL_GetError()); return; }
         SDL_ResumeAudioStreamDevice(stream);
+        setMode(mode);
     }
-    // Abre cada som nos 6 alto-falantes: centro e frontais na hora, traseiros 12 ms depois (a sala "responde"),
-    // e o subwoofer só com os graves (o "toc" do espaço, o fim de lista, as bolhas grandes).
-    void buildSurround() {
-        constexpr size_t delay = size_t(rate * 0.012);
-        constexpr float aSub = 0.01695f;  // 1 - exp(-2*pi*120/44100)
-        for (int t = 0; t < THEME_COUNT; ++t) for (int k = 0; k < KIND_COUNT; ++k) {
-            const auto& in = bank[size_t(t)][size_t(k)];
-            auto& out = bank6[size_t(t)][size_t(k)];
-            out.assign(in.empty() ? 0 : (in.size() + delay) * 6, 0.f);
+    // Põe um som mono no espaço conforme o modo:
+    //  estéreo: panorama suave (±60 %); amplo: panorama total + eco de Haas de 14 ms no lado oposto;
+    //  fones 3D: atraso entre ouvidos (até 0,66 ms) e sombra da cabeça no ouvido oposto, de trás mais escuro;
+    //  5.1: entre os dois alto-falantes vizinhos (C 0°, FR 30°, BR 110°, BL -110°, FL -30°), graves ao LFE.
+    void place(std::vector<float>& dst, const std::vector<float>& in, size_t at, float az, bool sub) const {
+        const float rad = az * 3.14159265f / 180, side = std::sin(rad), front = std::cos(rad);
+        const size_t frames = in.size() + size_t(rate * 0.03);
+        if (dst.size() < (at + frames) * size_t(channels)) dst.resize((at + frames) * size_t(channels), 0.f);
+        auto put = [&](size_t i, int ch, float v) { if (i < frames) dst[(at + i) * size_t(channels) + size_t(ch)] += v; };
+        auto pan = [](float p, float& l, float& r) { float a = (p + 1) * 0.78539816f; l = std::cos(a) * 1.41421356f; r = std::sin(a) * 1.41421356f; };
+        if (layout == LAYOUT_51) {
+            const float spk[5] = {0, 30, 110, 250, 330};  // C, FR, BR, BL, FL (graus no círculo)
+            const int chan[5] = {2, 1, 5, 4, 0};
+            float a = std::fmod(az + 360.f, 360.f);
+            int k = 0; while (k < 4 && a >= spk[k + 1]) ++k;
+            float a0 = spk[k], a1 = k == 4 ? 360.f : spk[k + 1], t = (a - a0) / (a1 - a0);
+            float g0 = std::cos(t * 1.5707963f), g1 = std::sin(t * 1.5707963f);
+            int c0 = chan[k], c1 = chan[k == 4 ? 0 : k + 1];
             float lp1 = 0, lp2 = 0;
-            for (size_t i = 0; i < out.size() / 6; ++i) {
+            for (size_t i = 0; i < in.size(); ++i) {
+                put(i, c0, g0 * in[i]); put(i, c1, g1 * in[i]);
+                if (sub) { lp1 += 0.01695f * (in[i] - lp1); lp2 += 0.01695f * (lp1 - lp2); put(i, 3, std::clamp(1.8f * lp2, -1.f, 1.f)); }
+            }
+            return;
+        }
+        float l, r;
+        if (layout == LAYOUT_3D) {
+            // Ouvido perto: som direto. Ouvido longe: atrasado e com menos agudo (filtro de 1ª ordem).
+            const size_t itd = size_t(std::fabs(side) * 0.00066f * rate);
+            const float fc = 9000 - 6500 * std::fabs(side), aFar = 1 - std::exp(-6.2831853f * fc / rate);
+            const float gFar = 0.5f + 0.5f * (1 - std::fabs(side));
+            const float aBack = front < 0 ? 1 - std::exp(-6.2831853f * 5000.f / rate) : 1.f;  // de trás: mais escuro
+            const int nearCh = side >= 0 ? 1 : 0, farCh = 1 - nearCh;
+            float lpN = 0, lpF = 0;
+            for (size_t i = 0; i < in.size() + itd; ++i) {
+                const float s = i < in.size() ? in[i] : 0.f, d = i >= itd && i - itd < in.size() ? in[i - itd] : 0.f;
+                lpN += aBack * (s - lpN); lpF += aFar * aBack * (d - lpF);
+                put(i, nearCh, lpN); put(i, farCh, gFar * lpF);
+            }
+            // reflexão curta de sala (9 ms, lados trocados): tira o som de "dentro da cabeça"
+            const size_t refl = size_t(rate * 0.009);
+            for (size_t i = 0; i < in.size(); ++i) { put(i + refl, farCh, 0.14f * in[i]); put(i + refl, nearCh, 0.08f * in[i]); }
+            return;
+        }
+        const bool wide = layout == LAYOUT_WIDE;
+        pan(std::clamp(side * (wide ? 1.f : 0.6f), -1.f, 1.f), l, r);
+        for (size_t i = 0; i < in.size(); ++i) { put(i, 0, l * in[i]); put(i, 1, r * in[i]); }
+        if (wide && std::fabs(side) > 0.05f) {
+            const size_t haas = size_t(rate * 0.014);
+            const int opp = side > 0 ? 0 : 1;
+            for (size_t i = 0; i < in.size(); ++i) put(i + haas, opp, 0.3f * std::fabs(side) * in[i]);
+        }
+    }
+    // Recalcula a biblioteca para o modo de som (0 estéreo, 1 amplo, 2 fones 3D, 3 5.1) e troca o stream.
+    void setMode(int mode) {
+        layout = std::clamp(mode, 0, 3);
+        channels = layout == LAYOUT_51 ? 6 : 2;
+        surround = layout == LAYOUT_51;
+        render();
+        if (!stream) return;
+        SDL_AudioSpec spec{SDL_AUDIO_F32, channels, rate};
+        SDL_ClearAudioStream(stream);
+        if (!SDL_SetAudioStreamFormat(stream, &spec, nullptr)) SDL_Log("sons da interface %d ch: %s", channels, SDL_GetError());
+    }
+    void render() {
+        constexpr size_t delay = size_t(rate * 0.012);
+        for (int t = 0; t < THEME_COUNT; ++t) for (int k = 0; k < KIND_COUNT; ++k) {
+            auto& dst = out[size_t(t)][size_t(k)]; dst.clear();
+            if (t == THEME_OFF) continue;
+            if (!notes[size_t(k)].empty()) {
+                for (const Note& n : notes[size_t(k)]) {
+                    std::vector<float> one;
+                    if (t == BUBBLE && !n.sub) bubble(one, n.f0 * 0.6f, n.f1 * 1.15f, n.ms, n.gain);
+                    else tone(one, n.f0, n.f1, n.ms, n.gain);
+                    for (auto& v : one) v *= volume;
+                    place(dst, one, size_t(n.start * rate / 1000), n.az, n.sub);
+                }
+                for (auto& v : dst) v = std::clamp(v, -1.f, 1.f);
+                continue;
+            }
+            const auto& in = bank[size_t(t)][size_t(k)];
+            if (in.empty()) continue;
+            if (layout != LAYOUT_51) {  // navegação: no centro, igual nos dois lados
+                dst.resize(in.size() * 2);
+                for (size_t i = 0; i < in.size(); ++i) dst[i * 2] = dst[i * 2 + 1] = in[i];
+                continue;
+            }
+            // 5.1: centro e frontais na hora, traseiros 12 ms depois (a sala "responde"), subwoofer só com os graves.
+            constexpr float aSub = 0.01695f;  // 1 - exp(-2*pi*120/44100)
+            dst.assign((in.size() + delay) * 6, 0.f);
+            float lp1 = 0, lp2 = 0;
+            for (size_t i = 0; i < dst.size() / 6; ++i) {
                 const float s = i < in.size() ? in[i] : 0.f, d = i >= delay && i - delay < in.size() ? in[i - delay] : 0.f;
                 lp1 += aSub * (s - lp1); lp2 += aSub * (lp1 - lp2);
-                float* o = &out[i * 6];
+                float* o = &dst[i * 6];
                 o[0] = 0.75f * s; o[1] = 0.75f * s; o[2] = 0.8f * s;
                 o[3] = std::clamp(2.f * lp2, -1.f, 1.f);
                 o[4] = 0.6f * d; o[5] = 0.6f * d;
             }
         }
-    }
-    // Troca o stream entre mono e 6 canais na hora (mesma ideia do player).
-    void setSurround(bool on) {
-        if (!stream) return;
-        if (on && bank6[CLASSIC][MOVE].empty()) buildSurround();
-        SDL_AudioSpec spec{SDL_AUDIO_F32, on ? 6 : 1, rate};
-        SDL_ClearAudioStream(stream);
-        if (SDL_SetAudioStreamFormat(stream, &spec, nullptr)) surround = on;
-        else SDL_Log("sons da interface %s: %s", on ? "5.1" : "mono", SDL_GetError());
     }
     void close() { if (stream) SDL_DestroyAudioStream(stream); stream = nullptr; }
     ~Player() { close(); }
@@ -132,12 +214,27 @@ struct Player {
         bubble(b[SUBMIT], 400, 900, 45, 0.6f); bubble(b[SUBMIT], 600, 1400, 45, 0.55f, 50); bubble(b[SUBMIT], 900, 2100, 70, 0.5f, 100);
 
         for (auto& set : bank) for (auto& buf : set) for (auto& s : buf) s = std::clamp(s * volume, -1.f, 1.f);
+
+        // Menu de atualização. As notas andam pelo espaço: no estéreo de um lado ao outro, no 3D e no 5.1 também por trás.
+        notes[UPD_OPEN] = {{523, 540, 70, 0.4f, 0, -55}, {659, 680, 70, 0.4f, 55, 0}, {784, 820, 120, 0.42f, 110, 55}};
+        notes[UPD_FOUND] = {{1047, 1047, 120, 0.4f, 0, -70}, {1319, 1319, 120, 0.4f, 90, -25}, {1568, 1568, 130, 0.4f, 180, 25},
+                            {2093, 2093, 240, 0.42f, 270, 70}, {2637, 2700, 260, 0.18f, 380, 180}, {110, 82, 160, 0.55f, 0, 0, true}};
+        notes[UPD_TICK] = {{1760, 1700, 32, 0.3f, 0, -35}, {1760, 1700, 32, 0.14f, 70, 35}};
+        notes[UPD_READY] = {{523, 523, 420, 0.32f, 0, -30}, {659, 659, 420, 0.32f, 0, 30}, {784, 784, 440, 0.32f, 0, 0},
+                            {98, 70, 280, 0.6f, 0, 0, true}};
+        {
+            const float f[6] = {2093, 2349, 2637, 3136, 2637, 3520}, az[6] = {0, 60, 120, 180, -120, -60};
+            for (int i = 0; i < 6; ++i) notes[UPD_READY].push_back({f[i], f[i] * 1.02f, 110, 0.2f, 140.f + 75.f * float(i), az[i]});
+        }
+        notes[UPD_ERROR] = {{220, 196, 140, 0.5f, 0, 0, true}, {207, 180, 200, 0.5f, 170, 0, true}};
+        notes[UPD_CURRENT] = {{880, 880, 90, 0.4f, 0, -20}, {1175, 1175, 160, 0.4f, 85, 20}};
+        notes[UPD_CANCEL] = {{784, 700, 90, 0.4f, 0, 40}, {523, 466, 160, 0.42f, 85, -40}};
     }
 
     // pitch > 1 sobe o tom (p. ej. segundo a posição no menu); SDL reamostra o búfer pronto.
     void play(Kind kind, float pitch = 1) {
         if (theme == THEME_OFF || !stream) return;
-        const auto& buf = surround ? bank6[theme][kind] : bank[theme][kind];
+        const auto& buf = out[size_t(theme)][size_t(kind)];
         // Bolhas nunca soam idênticas: ±6 % de tom em cada movimento.
         if (theme == BUBBLE && (kind == MOVE || kind == KEY)) { jitter = jitter * 1664525u + 1013904223u; pitch *= 0.94f + 0.12f * float(jitter >> 8) / float(1u << 24); }
         if (buf.empty()) return;

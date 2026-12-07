@@ -2896,7 +2896,7 @@ int run(int argc, char** argv) {
   int railLastSel = -1; uint64_t railSelAt = 0;  // onda vermelha ao chegar em um item
   PlayerExtras extras; extras.init();
   sponsorblock::Worker sponsorWorker; sponsorWorker.init();
-  uisound::Player uiSound; uiSound.init(); uiSound.theme = settings.uiSounds; uiSound.setSurround(settings.surround==audio::SURROUND51);
+  uisound::Player uiSound; uiSound.theme = settings.uiSounds; uiSound.init(settings.surround); updateUI.sound = &uiSound;
   ui::fxSetting = settings.animations;
   ui::rgbSelector = settings.rgbSelector; ui::playerBar = settings.playerBar; ui::androidColor = settings.androidColor; ultraStyle = settings.ultraStyle;
   uint64_t playerBarAt = 0;  // pulo da prévia ao trocar de estilo
@@ -4070,7 +4070,7 @@ int run(int argc, char** argv) {
       }
       if (settingsRow==24 && (direction || in.hit(Input::A))) {  // som: estéreo, amplo, fones 3D, 5.1; aplicado na hora
         settings.surround=(settings.surround+(direction<0 ? audio::MODE_COUNT-1 : 1))%audio::MODE_COUNT;
-        pl.setAudioMode(settings.surround); uiSound.setSurround(settings.surround==audio::SURROUND51); saveSettings();
+        pl.setAudioMode(settings.surround); uiSound.setMode(settings.surround); saveSettings();
         playerBarAt=now;  // a prévia "pula" a cada troca
         if (settings.surround==audio::SURROUND51) { toast=tr(K::SurroundOnToast); toastUntil=now+6000; }
         if (settings.surround==audio::HEADPHONES) { toast=tr(K::Surround3DToast); toastUntil=now+6000; }
@@ -5890,7 +5890,7 @@ int run(int argc, char** argv) {
       drawSleep(g, sleepView, sleepPanel, sleepWarning, shutdownAt, sleepChoice, info, sleepLeft, settings.lang, now);
     }
 
-    if ((screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt) || (screen==SETTINGS && updateUI.open)) updateUI.draw(g,settings.lang);
+    if ((screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt) || (screen==SETTINGS && updateUI.showing())) updateUI.draw(g,settings.lang);
 
     if (g.arabicAttempted && !g.arabicAtlas.img) {
       gfx::rect(g,ui::X0,8,ui::W-ui::X0-32,88,ui::SURFACE2,14);

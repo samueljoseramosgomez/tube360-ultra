@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 50406,
-  "version": "4.4.2",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.4.2/tube360.xex",
-  "size": 12120064,
-  "sha256": "8cc278eb7cb21be28abfa382c4960203e89b17183f7cf1f86378a99ba3f37e9a",
+  "build": 50500,
+  "version": "4.5.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v4.5/tube360.xex",
+  "size": 12169216,
+  "sha256": "3fb764cf9a1bcbcaa9867ac9aac50b124b7770d8f3ebef0a26a5d799ebc41ce1",
   "notes": {
-    "en": "Tube360 Ultra 4.4.2: Settings grouped in 7 groups with three animated layouts: Tiles (default), Categories and Tabs (LB/RB). Choose it in Settings > Appearance > Settings layout.",
-    "pt": "Tube360 Ultra 4.4.2: configurações em 7 grupos com três layouts animados: Mosaico (padrão), Categorias e Abas (LB/RB). Escolha em Configurações > Aparência > Layout das configurações.",
-    "es": "Tube360 Ultra 4.4.2: Configuración en 7 grupos con tres diseños animados: Mosaico (predeterminado), Categorías y Pestañas (LB/RB). Elígelo en Configuración > Apariencia > Diseño de Configuración."
+    "en": "Animated update menu with an illustration for each state, release notes, progress steps and big buttons. Update sounds follow your sound mode: stereo, wide, 3D headphones or 5.1.",
+    "pt": "Menu de atualização animado com ilustração para cada estado, novidades, etapas de progresso e botões grandes. Os sons da atualização seguem o seu modo de som: estéreo, amplo, fones 3D ou 5.1.",
+    "es": "Menú de actualización animado con una ilustración para cada estado, novedades, pasos de progreso y botones grandes. Los sonidos de la actualización siguen tu modo de sonido: estéreo, amplio, auriculares 3D o 5.1."
   }
 }
