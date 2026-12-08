@@ -1,18 +1,23 @@
 // Ranking compartido de Tube360 Ultra: Cloudflare Worker + base D1 (SQLite).
 //
-//   POST /v1/submit  (formulario) uid, key, name, xp, level, streak, week, wxp, v  ->  "ok\t<xp>\t<wxp>"
+//   POST /v1/submit  (formulario) uid, key, name, xp, level, streak, week, wxp, frame, title, v  ->  "ok\t<xp>\t<wxp>"
 //   GET  /v1/top?b=week|all&uid=<uid>&n=10                                        ->  texto con tabulaciones:
-//        "#\t<jugadores>\t<mi puesto>\t<mis puntos>"  y luego  "<puesto>\t<apodo>\t<nivel>\t<puntos>\t<racha>\t<soy yo 0/1>"
+//        "#\t<jugadores>\t<mi puesto>\t<mis puntos>"  y luego  "<puesto>\t<apodo>\t<nivel>\t<puntos>\t<racha>\t<soy yo 0/1>\t<marco>\t<título>"
 //
-// Texto plano en vez de JSON: la Xbox 360 lo lee sin un analizador. Privacidad: solo un id aleatorio y un apodo
-// generado por la app; nada de la cuenta de YouTube ni de la consola.
+// Texto plano en vez de JSON: la Xbox 360 lo lee sin un analizador. Privacidad: un id aleatorio y el nombre que el
+// jugador elige mostrar (el de su cuenta o un apodo generado); ningún correo ni dato de la consola.
 // Antitrampas: la clave secreta de cada consola protege su fila, y la EXP solo puede subir lo que la app da como
 // máximo en el tiempo transcurrido (la app tiene topes diarios; aquí el tope es más generoso).
 
 const MAX_PER_DAY = 900;     // EXP máxima por día que acepta el servidor
 const FIRST_MAX = 5000;      // primer envío (EXP ganada antes de que existiera el servidor)
 const MIN_GAP_MS = 30_000;   // un envío cada 30 s por consola
-const NAME_RE = /^[\p{L}\p{N} ]{3,24}$/u;
+// Nombre de la cuenta (o apodo): letras, números, espacios y . ' - _; hasta 24 caracteres.
+const cleanName = (raw, uid) => {
+  const n = [...String(raw || '').normalize('NFC').replace(/[^\p{L}\p{N}\p{M} .'_-]/gu, ' ').replace(/\s+/g, ' ').trim()]
+    .slice(0, 24).join('').trim();
+  return [...n].length >= 3 ? n : 'Player ' + uid.slice(0, 4);
+};
 
 const dayNow = () => Math.floor(Date.now() / 86_400_000);
 const weekOf = (day) => Math.floor((day + 3) / 7);  // semanas de lunes a domingo, igual que la app
@@ -32,14 +37,14 @@ export async function submit(req, env, now = Date.now()) {
   const f = await req.formData();
   const uid = String(f.get('uid') || ''), key = String(f.get('key') || '');
   if (!/^[0-9a-f]{16}$/.test(uid) || !/^[0-9a-f]{32}$/.test(key)) return text('err\tbad_id', 400);
-  let name = String(f.get('name') || '').normalize('NFC').trim().replace(/\s+/g, ' ');
-  if (!NAME_RE.test(name)) name = 'Player ' + uid.slice(0, 4);
+  const name = cleanName(f.get('name'), uid);
+  const frame = int(f.get('frame'), 0, 31), title = int(f.get('title'), 0, 31);
   const xp = int(f.get('xp'), 0, 100_000_000), streak = int(f.get('streak'), 0, 100_000);
   const week = int(f.get('week'), 0, 10_000_000), wxp = int(f.get('wxp'), 0, 100_000_000);
   const serverWeek = weekOf(Math.floor(now / 86_400_000));
   const hash = await sha256(key);
 
-  const row = await env.DB.prepare('SELECT keyhash, name, xp, streak, week, wxp, updated, created FROM players WHERE uid = ?').bind(uid).first();
+  const row = await env.DB.prepare('SELECT keyhash, name, frame, title, xp, streak, week, wxp, updated, created FROM players WHERE uid = ?').bind(uid).first();
   if (row && row.keyhash !== hash) return text('err\tbad_key', 403);
   if (row && now - row.updated < MIN_GAP_MS) return text(`ok\t${row.xp}\t${row.wxp}`);
 
@@ -53,15 +58,16 @@ export async function submit(req, env, now = Date.now()) {
   const newWxp = week === serverWeek ? Math.max(prevWxp, Math.min(wxp, prevWxp + gained, MAX_PER_DAY * 7, newXp)) : prevWxp;
   const newStreak = row ? Math.min(streak, row.streak + Math.ceil(days) + 1) : Math.min(streak, 3650);
   // Escrituras: si nada cambió (consola abierta en un menú), no se escribe; D1 cobra cada fila e índice escritos.
-  if (row && newXp === row.xp && newWxp === row.wxp && serverWeek === row.week && newStreak === row.streak && name === row.name)
+  if (row && newXp === row.xp && newWxp === row.wxp && serverWeek === row.week && newStreak === row.streak && name === row.name
+      && frame === row.frame && title === row.title)
     return text(`ok\t${newXp}\t${newWxp}`);
 
   await env.DB.prepare(
-    `INSERT INTO players (uid, keyhash, name, xp, level, streak, week, wxp, updated, created)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)
+    `INSERT INTO players (uid, keyhash, name, xp, level, streak, week, wxp, frame, title, updated, created)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?9, ?9)
      ON CONFLICT(uid) DO UPDATE SET name = excluded.name, xp = excluded.xp, level = excluded.level, streak = excluded.streak,
-       week = excluded.week, wxp = excluded.wxp, updated = excluded.updated`
-  ).bind(uid, hash, name, newXp, levelOf(newXp), newStreak, serverWeek, newWxp, now).run();
+       week = excluded.week, wxp = excluded.wxp, frame = excluded.frame, title = excluded.title, updated = excluded.updated`
+  ).bind(uid, hash, name, newXp, levelOf(newXp), newStreak, serverWeek, newWxp, now, frame, title).run();
   return text(`ok\t${newXp}\t${newWxp}`);
 }
 
@@ -78,8 +84,8 @@ async function standings(env, weekly, wk, now) {
   const c = boards.get(key);
   if (c && c.wk === wk && now - c.at < CACHE_MS && now >= c.at) return c;
   const stmt = env.DB.prepare(weekly
-    ? 'SELECT uid, name, level, wxp AS score, streak FROM players WHERE week = ?1 AND wxp > 0 ORDER BY wxp DESC, updated ASC'
-    : 'SELECT uid, name, level, xp AS score, streak FROM players WHERE xp > 0 ORDER BY xp DESC, updated ASC');
+    ? 'SELECT uid, name, level, wxp AS score, streak, frame, title FROM players WHERE week = ?1 AND wxp > 0 ORDER BY wxp DESC, updated ASC'
+    : 'SELECT uid, name, level, xp AS score, streak, frame, title FROM players WHERE xp > 0 ORDER BY xp DESC, updated ASC');
   const { results } = await (weekly ? stmt.bind(wk) : stmt).all();
   const fresh = { at: now, wk, top: results.slice(0, TOP_MAX), scores: results.map((r) => r.score),
     uids: new Set(results.map((r) => r.uid)) };
@@ -103,14 +109,14 @@ export async function top(url, env, now = Date.now()) {
   let rows = s.top.slice(0, n);
   if (/^[0-9a-f]{16}$/.test(uid)) {
     // Una sola fila: los puntos actuales del jugador, que pueden ser más nuevos que la tabla en memoria.
-    const me = await env.DB.prepare('SELECT name, xp, week, wxp, level, streak FROM players WHERE uid = ?').bind(uid).first();
+    const me = await env.DB.prepare('SELECT name, xp, week, wxp, level, streak, frame, title FROM players WHERE uid = ?').bind(uid).first();
     const mine = me ? (weekly ? (me.week === wk ? me.wxp : 0) : me.xp) : 0;
     if (mine > 0) {
       myScore = mine;
       myRank = 1 + above(s.scores, mine);
       if (!s.uids.has(uid)) total++;
       // En la lista, el jugador ve sus puntos de ahora y no los de hace unos minutos.
-      const self = { uid, name: me.name, level: me.level, score: mine, streak: me.streak };
+      const self = { uid, name: me.name, level: me.level, score: mine, streak: me.streak, frame: me.frame, title: me.title };
       rows = rows.filter((r) => r.uid !== uid);
       if (myRank <= n) rows.splice(myRank - 1, 0, self);
       rows = rows.slice(0, n);
@@ -118,7 +124,7 @@ export async function top(url, env, now = Date.now()) {
   }
   const clean = (v) => String(v).replace(/[\t\r\n]/g, ' ');
   const lines = [`#\t${total}\t${myRank}\t${myScore}`];
-  rows.forEach((r, i) => lines.push(`${i + 1}\t${clean(r.name)}\t${r.level}\t${r.score}\t${r.streak}\t${r.uid === uid ? 1 : 0}`));
+  rows.forEach((r, i) => lines.push(`${i + 1}\t${clean(r.name)}\t${r.level}\t${r.score}\t${r.streak}\t${r.uid === uid ? 1 : 0}\t${r.frame ?? 0}\t${r.title ?? 0}`));
   return text(lines.join('\n') + '\n');
 }
 

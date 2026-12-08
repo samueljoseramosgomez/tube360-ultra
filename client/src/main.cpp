@@ -48,6 +48,7 @@
 #include "settings.hpp"
 #include "audio_track_label.hpp"
 #include "account.hpp"
+#include "progress.hpp"
 #include "local_library.hpp"
 #include "yt/console_account.hpp"
 #include "sleep.hpp"
@@ -1727,6 +1728,22 @@ inline Theme theme(int s) {
   }
 }
 }
+// Objeto "Barra del vídeo" do Progresso: preenche a parte assistida nos estilos Clássico, Vidro e Mínimo (0 = cor do estilo).
+static int barSkin = 0;
+static void barSkinFill(gfx::Gfx& g, int skin, float x, float y, float w, float h, float r, double t, float a = 1) {
+  if (w <= 0) return;
+  if (skin == prog::BAR_RAINBOW) {
+    const int parts = 12;
+    for (int i = 0; i < parts; ++i) {
+      float s0 = w * i / parts, s1 = w * (i + 1) / parts;
+      gfx::hgrad(g, x + s0, y, s1 - s0 + .5f, h, hsv(float(t * 0.15) + i / 14.f, .8f, 1, a), hsv(float(t * 0.15) + (i + 1) / 14.f, .8f, 1, a), i == 0 || i == parts - 1 ? r : 0);
+    }
+    return;
+  }
+  const auto& b = prog::barInfo(skin);
+  gfx::hgrad(g, x, y, w, h, ui::alpha(rgb(b.c1), a), ui::alpha(rgb(b.c2), a), r);
+  if (w > 2 * r) gfx::hgrad(g, x + w / 2, y, w / 2, h, ui::alpha(rgb(b.c2), a), ui::alpha(rgb(b.c3), a), r);
+}
 // Linha do tempo (trilho + parte assistida). amp = amplitude da onda do Android (achata em pausa).
 static void barTrack(gfx::Gfx& g, int s, float bx, float by, float bw, float frac, float amp, double t, float k = 1) {
   float len = bw * frac, th = 4 * k;
@@ -1744,11 +1761,11 @@ static void barTrack(gfx::Gfx& g, int s, float bx, float by, float bw, float fra
     }
     case barstyle::GLASS:
       gfx::rect(g, bx, by, bw, th, {1,1,1,.19f}, 2 * k);
-      if (len > 0) gfx::rect(g, bx, by, len, th, rgb(0xffffff), 2 * k);
+      if (len > 0) { if (barSkin) barSkinFill(g, barSkin, bx, by, len, th, 2 * k, t); else gfx::rect(g, bx, by, len, th, rgb(0xffffff), 2 * k); }
       break;
     case barstyle::MINIMAL:
       gfx::rect(g, bx, by + k, bw, 2 * k, {1,1,1,.25f}, k);
-      if (len > 0) gfx::rect(g, bx, by + k, len, 2 * k, rgb(0xffffff), k);
+      if (len > 0) { if (barSkin) barSkinFill(g, barSkin, bx, by + k, len, 2 * k, k, t); else gfx::rect(g, bx, by + k, len, 2 * k, rgb(0xffffff), k); }
       break;
     case barstyle::X360:
       gfx::vgrad(g, bx, by - 2 * k, bw, 8 * k, rgb(0x3a3a3a), rgb(0x1c1c1c), 4 * k);
@@ -1771,7 +1788,7 @@ static void barTrack(gfx::Gfx& g, int s, float bx, float by, float bw, float fra
     }
     default:
       gfx::rect(g, bx, by, bw, th, {1,1,1,.25f}, 2 * k);
-      if (len > 0) gfx::rect(g, bx, by, len, th, rgb(0xff0033), 2 * k);
+      if (len > 0) { if (barSkin) barSkinFill(g, barSkin, bx, by, len, th, 2 * k, t); else gfx::rect(g, bx, by, len, th, rgb(0xff0033), 2 * k); }
   }
 }
 static void barThumb(gfx::Gfx& g, int s, float x, float by, double t, float k = 1) {
@@ -3027,14 +3044,22 @@ int run(int argc, char** argv) {
   quality=720;
   bool& nestOut = settings.nest; int& nestOffsetMs = settings.syncMs;
   // Progreso: EXP, racha, rangos, objetos e ranking compartilhado (progress.hpp, progress_ui.hpp, rank.hpp).
-  prog::Progress progress; progress.begin(assets, settings.lang, SDL_GetPerformanceCounter());
-  rank::Client rankNet; rankNet.start(assets, progress.uid);
+  // Só com sessão iniciada: cada conta tem o seu arquivo (progress-<hash>.txt) e aparece no ranking com o nome da conta.
+  prog::Progress progress; progress.dir = assets;
+  rank::Client rankNet; rankNet.start(assets, "");
   progui::ProgressUI progressUI; progressUI.p = &progress; progressUI.net = &rankNet; progressUI.sound = &uiSound; progressUI.version = updates::appVersion;
-  progressUI.welcomePending = !progress.welcomed;  // novos e quem atualizou: boas-vindas e guia
-  if (progress.season && progress.seasonal) progressUI.greetSeason = progress.season;
   auto applyAccent = [&]() { const auto& ac = prog::accentInfo(progress.accent); ui::A1 = rgb(ac.c1); ui::A2 = rgb(ac.c2); };
-  applyAccent();
-  LOG("progresso: nivel %d, %d EXP, racha %d, temporada %s", progress.level(), progress.xp, progress.streak, prog::seasonInfo(progress.season).key);
+  std::string progressOwner; bool progressInit = false;
+  auto switchProgress = [&](const std::string& acct) {
+    progress.open(assets, acct, settings.lang, SDL_GetPerformanceCounter());
+    rankNet.setUid(progress.uid);
+    progressUI.reset();
+    progressUI.welcomePending = progress.active && !progress.welcomed;  // novos e quem atualizou: boas-vindas e guia
+    if (progress.active && progress.season && progress.seasonal) progressUI.greetSeason = progress.season;
+    applyAccent();
+    LOG("progresso: %s, nivel %d, %d EXP, racha %d, temporada %s", progress.active ? progress.file.c_str() : "sem sessao", progress.level(), progress.xp, progress.streak,
+        prog::seasonInfo(progress.season).key);
+  };
   uint64_t watchTick = 0;
   auto saveSettings = [&]() {
     if (!settings.save(assets)) { toast = tr(K::SaveFailed); toastUntil = SDL_GetTicks() + 4000; }
@@ -3500,9 +3525,21 @@ int run(int argc, char** argv) {
       const bool watching = screen == PLAYER && pl.state == player::PLAYING && !pl.paused && !playing.id.empty();
       if (watching && watchTick) progress.watch(int(now - watchTick), playing.id);
       watchTick = watching ? now : 0;
+      {  // a conta manda: entrou, saiu ou trocou -> abre o progresso dela
+        bool known = accountKnown; std::string want = account.signedIn() ? (account.name.empty() ? std::string("account") : account.name) : std::string();
+#ifndef __XSDK__
+        if (const char* fake = std::getenv("XT_ACCOUNT")) { known = true; want = fake; }  // testes no PC
+        static const char* gain = std::getenv("XT_GAIN");  // testes no PC: "ms:exp" ganha EXP com o chip à vista
+        if (gain) { int at = 0, amt = 0; if (std::sscanf(gain, "%d:%d", &at, &amt) == 2 && now - runStart >= uint64_t(at)) { progress.add(amt, prog::R_VIDEO); gain = nullptr; } }
+#endif
+        if (known && (!progressInit || want != progressOwner)) { progressInit = true; progressOwner = want; switchProgress(want); }
+      }
       if (screen == SETTINGS) progress.step(prog::STEP_OPEN_SETTINGS);
       if (progressUI.accentDirty) { progressUI.accentDirty = false; applyAccent(); progress.tick(now, true); }
-      progressUI.pump(screen != PLAYER && introMode != 1 && !usbNotice.open && !thanksUI.open && !progressUI.welcomeOpen);
+      if (progress.active && progress.accent == prog::ACCENT_RAINBOW && !ui::fxOff()) { const float h = float(std::fmod(now / 1000.0 * 0.04, 1.0)); ui::A1 = hsv(h, .85f, 1); ui::A2 = hsv(h + .12f, .7f, 1); }
+      barSkin = progress.active ? progress.bar : 0;
+      if (progressUI.loginRequested) { progressUI.loginRequested = false; progressUI.open = false; screen = SETTINGS; beginLogin(); }
+      progressUI.pump(screen != PLAYER && introMode != 1 && !usbNotice.open && !thanksUI.open && !progressUI.welcomeOpen, progressUI.chipVisible());
       progressUI.sync();
       progress.tick(now);
     }
@@ -5192,7 +5229,7 @@ int run(int argc, char** argv) {
       // topo fixo: o nome e as categorias (a grade passa por baixo)
       gfx::rect(g, 0, 0, ui::W, 118, ui::BG, 0);
       gfx::vgrad(g, 0, 118, ui::W, 36, ui::BG, ui::alpha(ui::BG, 0));
-      wordmark(g, ui::X0, 22, 1, ui::BG);
+      const float brandW = wordmark(g, ui::X0, 22, 1, ui::BG);
       {
         float hw = 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::Refresh)) + 26 + 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::Search)) + 26 + 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::MoreOptions));
         float lx = ui::W - 88 - hw, pillRight = lx - 18;
@@ -5214,6 +5251,10 @@ int run(int argc, char** argv) {
         }
         if (!castWho.empty() && !ui::narrow && !ui::large) pill(tr(K::PhonePrefix) + castWho, rgb(0x34c759));
         accountPhoto();
+        {  // chip do Progresso ao lado do logo: nível, EXP animada, racha e posição da semana
+          const float cx = ui::X0 + brandW + 18, right = (ui::narrow || ui::large) ? (account.signedIn() && !account.avatar.empty() ? ui::W - 90 : ui::W - 40) : pillRight - 6;
+          if (introMode != 1) progressUI.drawChip(g, settings.lang, t, cx, 18, right - cx);
+        }
         float hx3 = hint(g, lx, hintY, "X", XX, tr(K::Refresh));
         float hx4 = hint(g, hx3, hintY, "Y", XY, tr(K::Search));
         hint(g, hx4, hintY, "Menu", XG, tr(K::MoreOptions));
@@ -5884,6 +5925,10 @@ int run(int argc, char** argv) {
           }
         }
         icon(g, symbols[i], 56 + nudge, y, ic, cut, railHot[i], t);
+        if (i == 6 && !progress.active) {  // Progresso sem sessão: cadeado no troféu
+          progui::circle(g, 68 + nudge, y + 12, 8, ui::mix(ui::SURFACE2, cut, 0.3f));
+          progui::lock(g, 68 + nudge, y + 14, 5.5f, ui::mix(ui::TEXT, focusInk, cover), ui::mix(ui::SURFACE2, cut, 0.3f));
+        }
         if (railOpen > 0.05f) {
           // Etiquetas entram em cascata, de cima para baixo.
           float a = std::clamp((railOpen - i * 0.04f) / 0.72f, 0.f, 1.f);
@@ -6628,6 +6673,7 @@ int run(int argc, char** argv) {
       const bool guideSpot = (screen == HOME || screen == SETTINGS || screen == SEARCH || screen == NAV) && introMode != 1 && !progressUI.welcomeOpen && !progressUI.open &&
                              !usbNotice.open && !thanksUI.open && !cacheNotice.open && !updateUI.showing() && !quitPanel && !phonePanel && !loginPanel && !logoutPanel;
       progressUI.drawGuide(g, settings.lang, guideSpot);
+      progressUI.drawLevelBanner(g, settings.lang, t);
       progressUI.drawToast(g, settings.lang, t);
     }
     usbNotice.draw(g,settings.lang); cacheNotice.draw(g,settings.lang);

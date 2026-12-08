@@ -61,7 +61,8 @@ inline Date today() {
 }
 
 // ---------- Efeitos de partículas (objetos e temporadas) ----------
-enum Fx { FX_NONE, FX_BUBBLES, FX_STARS, FX_FIREFLIES, FX_SNOW, FX_PETALS, FX_CONFETTI, FX_HEARTS, FX_AURORA, FX_BATS, FX_BALLOONS, FX_COUNT };
+enum Fx { FX_NONE, FX_BUBBLES, FX_STARS, FX_FIREFLIES, FX_SNOW, FX_PETALS, FX_CONFETTI, FX_HEARTS, FX_AURORA, FX_BATS, FX_BALLOONS,
+          FX_NOTES, FX_LEAVES, FX_RAIN, FX_PIXELS, FX_LIGHTNING, FX_FIREWORKS, FX_COUNT };
 
 // ---------- Datas comemorativas: todos veem, conforme o calendário ----------
 enum Season { S_NONE, S_NEW_YEAR, S_VALENTINE, S_WOMEN, S_CHILD, S_MOTHER, S_FATHER, S_FRIENDSHIP, S_HALLOWEEN, S_MEN, S_CHRISTMAS, S_COUNT };
@@ -125,9 +126,11 @@ inline const RankInfo& rankInfo(int i) {
 }
 inline int rankOf(int level) { int r = 0; while (r + 1 < RANK_COUNT && level >= rankInfo(r + 1).level) ++r; return r; }
 
-// ---------- Objetos: cor de destaque do app e efeito da tela inicial ----------
+// ---------- Objetos: cor do app, efeito do início, moldura do emblema, título e barra do vídeo ----------
+// level 0 = objeto de data comemorativa: libera ao receber o presente de qualquer data (gift).
+inline constexpr int ACCENT_RAINBOW = 17;  // muda de cor sem parar (main recalcula A1/A2 a cada quadro)
 struct AccentInfo { int level; Name name; uint32_t c1, c2; };
-inline constexpr int ACCENT_COUNT = 12;
+inline constexpr int ACCENT_COUNT = 18;
 inline const AccentInfo& accentInfo(int i) {
     static const AccentInfo table[ACCENT_COUNT] = {
         {1,  {{"Tube360 red", "Vermelho Tube360", "Rojo Tube360", "أحمر Tube360"}}, 0xff0f3c, 0xff5a52},
@@ -142,11 +145,17 @@ inline const AccentInfo& accentInfo(int i) {
         {27, {{"Sunset", "Pôr do sol", "Atardecer", "غروب"}}, 0xf43f5e, 0xf59e0b},
         {33, {{"Midnight", "Meia-noite", "Medianoche", "منتصف الليل"}}, 0x4338ca, 0xec4899},
         {45, {{"Legend", "Lenda", "Leyenda", "أسطورة"}}, 0xff0f3c, 0xffd700},
+        {13, {{"Turquoise", "Turquesa", "Turquesa", "فيروزي"}}, 0x0d9488, 0x5eead4},
+        {38, {{"Neon", "Neon", "Neón", "نيون"}}, 0x22d3ee, 0xa855f7},
+        {42, {{"Ice", "Gelo", "Hielo", "جليد"}}, 0x0284c7, 0xbae6fd},
+        {50, {{"Lava", "Lava", "Lava", "حمم"}}, 0xb91c1c, 0xf97316},
+        {55, {{"Galaxy", "Galáxia", "Galaxia", "مجرة"}}, 0x6d28d9, 0xec4899},
+        {70, {{"Rainbow", "Arco-íris", "Arcoíris", "قوس قزح"}}, 0xff0f3c, 0x22d3ee},
     };
     return table[std::clamp(i, 0, ACCENT_COUNT - 1)];
 }
 struct EffectInfo { int level; Name name; Fx fx; };
-inline constexpr int EFFECT_COUNT = 9;
+inline constexpr int EFFECT_COUNT = 15;
 inline const EffectInfo& effectInfo(int i) {
     static const EffectInfo table[EFFECT_COUNT] = {
         {1,  {{"None", "Nenhum", "Ninguno", "بدون"}}, FX_NONE},
@@ -158,8 +167,113 @@ inline const EffectInfo& effectInfo(int i) {
         {20, {{"Confetti", "Confete", "Confeti", "قصاصات"}}, FX_CONFETTI},
         {25, {{"Hearts", "Corações", "Corazones", "قلوب"}}, FX_HEARTS},
         {35, {{"Aurora", "Aurora", "Aurora", "شفق"}}, FX_AURORA},
+        {18, {{"Music notes", "Notas musicais", "Notas musicales", "نوتات موسيقية"}}, FX_NOTES},
+        {23, {{"Autumn leaves", "Folhas de outono", "Hojas de otoño", "أوراق الخريف"}}, FX_LEAVES},
+        {28, {{"Rain", "Chuva", "Lluvia", "مطر"}}, FX_RAIN},
+        {32, {{"Pixels", "Pixels", "Píxeles", "بكسلات"}}, FX_PIXELS},
+        {40, {{"Lightning", "Raios", "Rayos", "برق"}}, FX_LIGHTNING},
+        {50, {{"Fireworks", "Fogos de artifício", "Fuegos artificiales", "ألعاب نارية"}}, FX_FIREWORKS},
     };
     return table[std::clamp(i, 0, EFFECT_COUNT - 1)];
+}
+// Moldura do emblema (perfil, cabeçalho e ranking). style: 0 liso, 1 chamas, 2 neon, 3 diamante, 4 coroa, 5 arco-íris.
+struct FrameInfo { int level; Name name; uint32_t c1, c2; int style; int season; };
+inline constexpr int FRAME_COUNT = 12;
+inline const FrameInfo& frameInfo(int i) {
+    static const FrameInfo table[FRAME_COUNT] = {
+        {1,  {{"Basic", "Básica", "Básico", "أساسي"}}, 0x52525b, 0x71717a, 0, 0},
+        {8,  {{"Bronze", "Bronze", "Bronce", "برونزي"}}, 0x92400e, 0xd97706, 0, 0},
+        {15, {{"Silver", "Prata", "Plata", "فضي"}}, 0x9ca3af, 0xf4f4f5, 0, 0},
+        {20, {{"Gold", "Ouro", "Oro", "ذهبي"}}, 0xb8860b, 0xffd700, 0, 0},
+        {30, {{"Flames", "Chamas", "Llamas", "لهب"}}, 0xef4444, 0xfde047, 1, 0},
+        {40, {{"Neon", "Neon", "Neón", "نيون"}}, 0x22d3ee, 0xa855f7, 2, 0},
+        {50, {{"Diamond", "Diamante", "Diamante", "ماسي"}}, 0x7dd3fc, 0xf0f9ff, 3, 0},
+        {60, {{"Crown", "Coroa", "Corona", "تاج"}}, 0xd97706, 0xffd700, 4, 0},
+        {99, {{"Ultra", "Ultra", "Ultra", "ألترا"}}, 0xff0f3c, 0xffd23f, 5, 0},
+        {0,  {{"Halloween", "Halloween", "Halloween", "الهالوين"}}, 0xff7a00, 0x8b5cf6, 0, S_HALLOWEEN},
+        {0,  {{"Christmas", "Natal", "Navidad", "عيد الميلاد"}}, 0xe11d48, 0x22c55e, 0, S_CHRISTMAS},
+        {0,  {{"Valentine", "Namorados", "San Valentín", "عيد الحب"}}, 0xff3d7f, 0xff9ec4, 0, S_VALENTINE},
+    };
+    return table[std::clamp(i, 0, FRAME_COUNT - 1)];
+}
+// Título que aparece embaixo do nome no ranking e no perfil.
+struct TitleInfo { int level; Name name; uint32_t color; };
+inline constexpr int TITLE_COUNT = 12;
+inline const TitleInfo& titleInfo(int i) {
+    static const TitleInfo table[TITLE_COUNT] = {
+        {1,  {{"Rookie", "Novato", "Novato", "مبتدئ"}}, 0xa1a1aa},
+        {5,  {{"Early bird", "Madrugador", "Madrugador", "مبكر"}}, 0x38bdf8},
+        {7,  {{"Night owl", "Coruja", "Noctámbulo", "سهران"}}, 0x818cf8},
+        {10, {{"Music lover", "Melômano", "Melómano", "عاشق الموسيقى"}}, 0xc084fc},
+        {15, {{"Cinephile", "Cinéfilo", "Cinéfilo", "عاشق السينما"}}, 0xfb7185},
+        {20, {{"Marathoner", "Maratonista", "Maratonista", "عداء ماراثون"}}, 0xfbbf24},
+        {25, {{"Collector", "Colecionador", "Coleccionista", "جامع"}}, 0x34d399},
+        {30, {{"Iron streak", "Sequência de ferro", "Racha de hierro", "سلسلة حديدية"}}, 0xfb923c},
+        {35, {{"Explorer", "Explorador", "Explorador", "مستكشف"}}, 0x2dd4bf},
+        {45, {{"Legend", "Lenda", "Leyenda", "أسطورة"}}, 0xffd700},
+        {0,  {{"Holiday fan", "Fã das datas", "Fan de temporada", "محب المناسبات"}}, 0xf472b6},
+        {60, {{"Ultra", "Ultra", "Ultra", "ألترا"}}, 0xff5a52},
+    };
+    return table[std::clamp(i, 0, TITLE_COUNT - 1)];
+}
+// Barra do vídeo (preenchimento da linha do tempo nos estilos Clássico, Vidro e Mínimo).
+struct BarInfo { int level; Name name; uint32_t c1, c2, c3; };
+inline constexpr int BAR_COUNT = 6, BAR_RAINBOW = 2;
+inline const BarInfo& barInfo(int i) {
+    static const BarInfo table[BAR_COUNT] = {
+        {1,  {{"Classic", "Clássica", "Clásica", "كلاسيكي"}}, 0xff0033, 0xff0033, 0xff0033},
+        {9,  {{"Ocean", "Oceano", "Océano", "محيط"}}, 0x06b6d4, 0x3b82f6, 0x3b82f6},
+        {17, {{"Rainbow", "Arco-íris", "Arcoíris", "قوس قزح"}}, 0xef4444, 0x84cc16, 0x8b5cf6},
+        {26, {{"Fire", "Fogo", "Fuego", "نار"}}, 0xb91c1c, 0xf97316, 0xfde047},
+        {36, {{"Galaxy", "Galáxia", "Galaxia", "مجرة"}}, 0x4c1d95, 0x7c3aed, 0xec4899},
+        {48, {{"Gold", "Ouro", "Oro", "ذهبي"}}, 0xb45309, 0xfbbf24, 0xfde68a},
+    };
+    return table[std::clamp(i, 0, BAR_COUNT - 1)];
+}
+enum Cat { CAT_ACCENT, CAT_EFFECT, CAT_FRAME, CAT_TITLE, CAT_BAR, CAT_COUNT };
+inline int catCount(int c) { const int n[CAT_COUNT] = {ACCENT_COUNT, EFFECT_COUNT, FRAME_COUNT, TITLE_COUNT, BAR_COUNT}; return n[std::clamp(c, 0, CAT_COUNT - 1)]; }
+inline int itemLevel(int c, int i) {
+    switch (c) {
+    case CAT_ACCENT: return accentInfo(i).level;
+    case CAT_EFFECT: return effectInfo(i).level;
+    case CAT_FRAME: return frameInfo(i).level;
+    case CAT_TITLE: return titleInfo(i).level;
+    default: return barInfo(i).level;
+    }
+}
+inline const char* itemName(int c, int i, i18n::Lang l) {
+    switch (c) {
+    case CAT_ACCENT: return accentInfo(i).name.get(l);
+    case CAT_EFFECT: return effectInfo(i).name.get(l);
+    case CAT_FRAME: return frameInfo(i).name.get(l);
+    case CAT_TITLE: return titleInfo(i).name.get(l);
+    default: return barInfo(i).name.get(l);
+    }
+}
+
+// Nome da conta para o ranking: letras (de qualquer idioma), números, espaço e . ' - _; sem emojis nem símbolos.
+// Até 24 letras; com menos de 3 volta vazio (o app usa o apelido).
+inline string cleanName(const string& in) {
+    string out; bool space = false; int count = 0;
+    for (size_t i = 0; i < in.size() && count < 24;) {
+        const unsigned char c = (unsigned char)in[i];
+        const int n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
+        if (i + n > in.size()) break;
+        bool keep;
+        if (n == 1) keep = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.' || c == '\'' || c == '-' || c == '_';
+        else keep = n <= 3 && !(n == 2 && c == 0xc2) && !(n == 3 && c == 0xe2);  // fora: U+0080-00BF e U+2000-2FFF (símbolos)
+        if (keep) { if (space && !out.empty()) out += ' '; space = false; out.append(in, i, (size_t)n); ++count; }
+        else space = true;
+        i += (size_t)n;
+    }
+    return count >= 3 ? out : string();
+}
+// Arquivo do progresso de cada conta: progress-<hash do nome>.txt.
+inline string accountFile(const string& account) {
+    uint32_t h = 2166136261u;
+    for (unsigned char c : account) { h ^= c; h *= 16777619u; }
+    char buf[32]; std::snprintf(buf, sizeof(buf), "progress-%08x.txt", h);
+    return buf;
 }
 
 // ---------- Guia de boas-vindas ----------
@@ -201,10 +315,13 @@ struct Progress {
     bool goalDone = false;
     int minutes = 0, videos = 0;
     unsigned guide = 0; bool welcomed = false, guideDone = false;
-    int accent = 0, effect = 0; bool seasonal = true;
+    int accent = 0, effect = 0, frame = 0, title = 0, bar = 0; bool seasonal = true;
     int gift[S_COUNT] = {};  // ano do último presente de cada temporada
-    string uid, key, name;
+    string uid, key, name;   // name = apelido aleatório ("Zorro Veloz 42")
+    bool useNick = false;    // no ranking: apelido em vez do nome da conta
     // Sessão
+    bool active = false;     // só com sessão iniciada: sem conta não ganha EXP nem entra no ranking
+    string account, file = "progress.txt";
     bool existed = false, dirty = false;
     uint64_t savedAt = 0;
     int season = S_NONE;
@@ -215,8 +332,18 @@ struct Progress {
 
     int level() const { return levelOf(xp); }
     int rank() const { return rankOf(level()); }
-    bool unlockedAccent(int i) const { return level() >= accentInfo(i).level; }
-    bool unlockedEffect(int i) const { return level() >= effectInfo(i).level; }
+    bool anyGift() const { for (int s = 1; s < S_COUNT; ++s) if (gift[s]) return true; return false; }
+    bool unlocked(int cat, int i) const {
+        if (cat == CAT_FRAME && frameInfo(i).season) return gift[frameInfo(i).season] != 0;
+        const int lv = itemLevel(cat, i);
+        return lv == 0 ? anyGift() : level() >= lv;
+    }
+    bool unlockedAccent(int i) const { return unlocked(CAT_ACCENT, i); }
+    bool unlockedEffect(int i) const { return unlocked(CAT_EFFECT, i); }
+    int& equipped(int cat) { int* v[CAT_COUNT] = {&accent, &effect, &frame, &title, &bar}; return *v[std::clamp(cat, 0, CAT_COUNT - 1)]; }
+    int equippedC(int cat) const { const int v[CAT_COUNT] = {accent, effect, frame, title, bar}; return v[std::clamp(cat, 0, CAT_COUNT - 1)]; }
+    // Nome no ranking: o da conta (limpo) ou o apelido.
+    string displayName() const { string c = useNick ? string() : cleanName(account); return c.empty() ? name : c; }
     bool guideActive() const { return welcomed && !guideDone; }
     int guideStep() const { for (int s = 0; s < STEP_COUNT; ++s) if (!(guide & (1u << s))) return s; return STEP_COUNT; }
     int guideCount() const { int n = 0; for (int s = 0; s < STEP_COUNT; ++s) n += (guide >> s) & 1; return n; }
@@ -225,7 +352,7 @@ struct Progress {
     bool activeOn(int day) const { int k = lastDay - day; return lastDay > 0 && k >= 0 && k < 32 && ((activeMask >> k) & 1u); }
 
     void add(int amount, Reason why) {
-        if (amount <= 0) return;
+        if (amount <= 0 || !active) return;
         int before = level();
         xp += amount; weekXp += amount; todayXp += amount; dirty = true;
         Event e; e.xp = amount; e.why = why; e.oldLevel = before; e.level = level();
@@ -282,21 +409,37 @@ struct Progress {
     }
     void rename(i18n::Lang lang, uint64_t seed) { name = randomName(lang, seed); dirty = true; }
 
+    // Abre o progresso da conta (salva e fecha o anterior). Conta vazia = sem sessão: tudo bloqueado.
+    // O progress.txt antigo (da 5.0, sem conta) passa para a primeira conta que entrar neste console.
+    void open(const string& directory, const string& acct, i18n::Lang lang, uint64_t seed) {
+        if (active && dirty) save();
+        Progress fresh; *this = fresh; dir = directory;
+        if (acct.empty()) return;
+        account = acct; file = accountFile(acct);
+        if (FILE* f = std::fopen((dir + file).c_str(), "r")) std::fclose(f);
+        else if (FILE* legacy = std::fopen((dir + "progress.txt").c_str(), "r")) {
+            std::fclose(legacy);
+            std::rename((dir + "progress.txt").c_str(), (dir + file).c_str());
+        }
+        active = true;
+        begin(directory, lang, seed);
+    }
     void begin(const string& directory, i18n::Lang lang, uint64_t seed) {
         dir = directory; load();
         Rng r(seed ^ uint64_t(std::time(nullptr)) * 0x9e3779b97f4a7c15ull);
         if (uid.size() != 16) { uid = r.hex(16); dirty = true; }
         if (key.size() != 32) { key = r.hex(32); dirty = true; }
         if (name.empty()) { name = randomName(lang, r.next()); dirty = true; }
-        accent = std::clamp(accent, 0, ACCENT_COUNT - 1); effect = std::clamp(effect, 0, EFFECT_COUNT - 1);
-        if (!unlockedAccent(accent)) accent = 0;
-        if (!unlockedEffect(effect)) effect = 0;
+        for (int c = 0; c < CAT_COUNT; ++c) {
+            int& v = equipped(c); v = std::clamp(v, 0, catCount(c) - 1);
+            if (!unlocked(c, v)) v = 0;
+        }
         roll();
         checkIn();  // os avisos "+EXP" ficam na fila até a Home estar livre
     }
 
     void load() {
-        FILE* f = std::fopen((dir + "progress.txt").c_str(), "r");
+        FILE* f = std::fopen((dir + file).c_str(), "r");
         if (!f) return;
         existed = true;
         char line[256];
@@ -334,23 +477,27 @@ struct Progress {
                 else if (k == "accent") accent = i;
                 else if (k == "effect") effect = i;
                 else if (k == "seasonal") seasonal = i != 0;
+                else if (k == "frame") frame = i;
+                else if (k == "title") title = i;
+                else if (k == "bar") bar = i;
+                else if (k == "nick") useNick = i != 0;
             }
         }
         std::fclose(f);
     }
     bool save() {
-        if (dir.empty() && !existed && uid.empty()) return false;
-        string tmp = dir + "progress.tmp", dest = dir + "progress.txt";
+        if (!active || uid.empty()) return false;
+        string tmp = dir + "progress.tmp", dest = dir + file;
         FILE* f = std::fopen(tmp.c_str(), "w"); if (!f) return false;
         bool ok = std::fprintf(f, "uid=%s\nkey=%s\nname=%s\nxp=%d\nweek=%d\nweek_xp=%d\nstreak=%d\nbest=%d\nlast_day=%d\nactive=%u\n",
                                uid.c_str(), key.c_str(), name.c_str(), xp, week, weekXp, streak, best, lastDay, unsigned(activeMask)) > 0;
         ok = ok && std::fprintf(f, "today=%d\ntoday_xp=%d\ntoday_watch=%d\ntoday_video=%d\ngoal_done=%d\nminutes=%d\nvideos=%d\n",
                                 todayDay, todayXp, todayWatch, todayVideo, goalDone ? 1 : 0, minutes, videos) > 0;
-        ok = ok && std::fprintf(f, "guide=%u\nwelcomed=%d\nguide_done=%d\naccent=%d\neffect=%d\nseasonal=%d\n",
-                                guide, welcomed ? 1 : 0, guideDone ? 1 : 0, accent, effect, seasonal ? 1 : 0) > 0;
+        ok = ok && std::fprintf(f, "guide=%u\nwelcomed=%d\nguide_done=%d\naccent=%d\neffect=%d\nseasonal=%d\nframe=%d\ntitle=%d\nbar=%d\nnick=%d\n",
+                                guide, welcomed ? 1 : 0, guideDone ? 1 : 0, accent, effect, seasonal ? 1 : 0, frame, title, bar, useNick ? 1 : 0) > 0;
         for (int i = 1; i < S_COUNT && ok; ++i) if (gift[i]) ok = std::fprintf(f, "gift_%s=%d\n", seasonInfo(i).key, gift[i]) > 0;
         if (std::fclose(f) != 0) ok = false;
-        if (ok) ok = std::rename(tmp.c_str(), dest.c_str()) == 0;
+        if (ok && std::rename(tmp.c_str(), dest.c_str()) != 0) { std::remove(dest.c_str()); ok = std::rename(tmp.c_str(), dest.c_str()) == 0; }  // onde o rename não substitui
         if (!ok) std::remove(tmp.c_str());
         dirty = !ok; existed = existed || ok;
         return ok;

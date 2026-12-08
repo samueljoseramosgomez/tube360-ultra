@@ -4,6 +4,13 @@
 
 ### Added
 
+- Progress 5.1 (version 5.1, build 60100):
+  - Level chip in the Home header, next to the logo: level ring, rank, XP bar with a counter, streak and weekly position. When you earn XP the counter climbs, a "+N XP" floats beside it, and a level-up adds a burst of rings and rays plus a banner under the chip with what was unlocked. Holiday toasts now appear under the chip instead of covering it.
+  - Progress needs a signed-in account. Signed out, the chip and the Progress screen show a lock with a Sign in button. Each account has its own `progress-<hash>.txt`; the old `progress.txt` moves to the first account that signs in.
+  - The ranking shows the account name. Y in Profile switches between the account name and the random nickname.
+  - 63 items instead of 21, in five sections: 18 app colors (with an animated Rainbow), 15 Home effects (Notes, Leaves, Rain, Pixels, Lightning, Fireworks…), 12 avatar frames (3 for holidays), 12 titles and 6 video bar skins (Classic, Glass and Minimal styles).
+  - Ranking rows show each player's frame around the level and their title in color. The server keeps them in two new columns (`server/rank/migrate-5.1.sql`) and still answers 5.0 consoles.
+  - PC tests: `XT_ACCOUNT` fakes a signed-in account, `XT_GAIN=ms:xp` gives XP after a delay, `XT_RANK_BOARD` reads the ranking from a file.
 - Progress (version 5.0, build 60000): a **Progress** item (trophy) in the side menu, between Phone and Settings.
   - XP: daily visit +10 plus +2 per streak day (up to +14); +2 per minute of video playing (up to 120 a day); +5 per video watched for 3 minutes (up to 50 a day); +10 for the 30 XP daily goal.
   - 99 levels and 9 ranks, from Rookie to Ultra.

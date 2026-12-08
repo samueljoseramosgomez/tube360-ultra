@@ -31,15 +31,19 @@ assert.match(await send({ ...a, key: 'c'.repeat(32), xp: 99999 }), /^err\tbad_ke
 // Tope: 1 hora después no se puede saltar a 50 000
 now += 3_600_000;
 assert.equal(await send({ ...a, xp: 50000, wxp: 50000 }), 'ok\t338\t158');
-// Nombre con caracteres raros -> nombre neutro
+// Nombre con caracteres raros -> se limpian; marco y título se guardan
 now += 3_600_000;
-await send({ ...b, name: 'x\t<script>', xp: 950, wxp: 90 });
+await send({ ...b, name: 'x\t<script>', xp: 950, wxp: 90, frame: 3, title: 5 });
 let all = await board('all', a.uid);
 console.log(all);
 const lines = all.trim().split('\n');
 assert.equal(lines[0], '#\t2\t2\t338');
-assert.match(lines[1], /^1\tPlayer bbbb\t8\t950\t9\t0$/);
-assert.match(lines[2], /^2\tZorro Veloz 42\t4\t338\t3\t1$/);
+assert.match(lines[1], /^1\tx script\t8\t950\t9\t0\t3\t5$/);
+assert.match(lines[2], /^2\tZorro Veloz 42\t4\t338\t3\t1\t0\t0$/);
+// Nombre demasiado corto -> nombre neutro (la tabla en memoria tarda 5 min; se mira la fila propia)
+now += 3_600_000;
+await send({ ...b, name: '<>', xp: 960, wxp: 95, frame: 3, title: 5 });
+assert.match((await board('all', b.uid)).split('\n')[1], /^1\tPlayer bbbb\t/);
 const wk = await board('week', a.uid);
 console.log(wk);
 assert.equal(wk.trim().split('\n')[1].split('\t')[1], 'Zorro Veloz 42');
@@ -65,13 +69,13 @@ now += 3_600_000;
 assert.equal(await send({ ...a, xp: 400, wxp: 220 }), 'ok\t400\t220');
 all = (await board('all', a.uid)).trim().split('\n');
 assert.equal(all[0], '#\t102\t2\t400');
-assert.match(all[2], /^2\tZorro Veloz 42\t5\t400\t3\t1$/);
+assert.match(all[2], /^2\tZorro Veloz 42\t5\t400\t3\t1\t0\t0$/);
 // Un jugador nuevo cuenta en el total aunque la tabla en memoria todavía no lo tenga
 const d = { uid: 'dddddddddddddddd', key: 'd'.repeat(32), name: 'Nuevo Jugador', xp: 5000, level: 1, streak: 1, week, wxp: 100 };
 await send(d);
 all = (await board('all', d.uid)).trim().split('\n');
 assert.equal(all[0], '#\t103\t1\t5000');
-assert.match(all[1], /^1\tNuevo Jugador\t\d+\t5000\t1\t1$/);
+assert.match(all[1], /^1\tNuevo Jugador\t\d+\t5000\t1\t1\t0\t0$/);
 assert.equal(all.length, 11);
 // Semana nueva: la tabla semanal arranca vacía
 now += 7 * DAY;

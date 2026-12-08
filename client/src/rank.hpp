@@ -19,9 +19,9 @@ namespace rank {
 using std::string;
 enum State { IDLE, LOADING, READY, OFFLINE, NO_SERVER };
 enum BoardId { WEEK, GLOBAL, BOARD_COUNT };
-struct Row { int rank = 0; string name; int level = 0, score = 0, streak = 0; bool me = false; };
+struct Row { int rank = 0; string name; int level = 0, score = 0, streak = 0; bool me = false; int frame = 0, title = 0; };
 struct Board { State state = IDLE; std::vector<Row> rows; int players = 0, myRank = 0, myScore = 0; uint64_t at = 0; };
-struct Snapshot { string uid, key, name; int xp = 0, level = 1, streak = 0, week = 0, weekXp = 0; string version; };
+struct Snapshot { string uid, key, name; int xp = 0, level = 1, streak = 0, week = 0, weekXp = 0, frame = 0, title = 0; string version; };
 
 inline string urlEncode(const string& s) {
     static const char* hex = "0123456789ABCDEF";
@@ -49,6 +49,7 @@ inline bool parseBoard(const string& body, Board& b) {
         if (f.size() < 6 || b.rows.size() >= 20) continue;
         Row r; r.rank = std::atoi(f[0].c_str()); r.name = f[1].substr(0, 40); r.level = std::atoi(f[2].c_str());
         r.score = std::atoi(f[3].c_str()); r.streak = std::atoi(f[4].c_str()); r.me = f[5] == "1";
+        if (f.size() >= 8) { r.frame = std::atoi(f[6].c_str()); r.title = std::atoi(f[7].c_str()); }  // marco e título (5.1)
         if (r.rank > 0) b.rows.push_back(r);
     }
     return header;
@@ -94,6 +95,12 @@ struct Client {
         unlock();
     }
     void submit(const Snapshot& s) { lock(); pending = s; wantSubmit = true; unlock(); }
+    // Outra conta: outro jogador. Esquece as tabelas (o "você" mudou) e o envio pendente.
+    void setUid(const string& id) {
+        lock();
+        if (uid != id) { uid = id; wantSubmit = false; sentXp = -1; for (auto& bd : boards) bd = Board{}; }
+        unlock();
+    }
     Board board(BoardId b) { lock(); Board copy = boards[b]; unlock(); return copy; }
     int accepted() { lock(); int v = sentXp; unlock(); return v; }
 
@@ -136,6 +143,10 @@ struct Client {
             unlock();
             if (!doSubmit && which < 0) continue;
             string b = resolve(*net);
+#ifndef __XSDK__
+            const char* fakeBoard = std::getenv("XT_RANK_BOARD");  // testes no PC: tabela lida de um arquivo
+            if (fakeBoard) { b = "https://test.invalid/"; doSubmit = false; }
+#endif
             if (b.empty()) {
                 lock(); for (auto& bd : boards) if (bd.state == LOADING) { bd.state = NO_SERVER; bd.at = SDL_GetTicks(); } unlock();
                 continue;
@@ -144,15 +155,24 @@ struct Client {
                 yt::Request r; r.url = b + "v1/submit"; r.form = true; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 4096;
                 r.body = "uid=" + urlEncode(s.uid) + "&key=" + urlEncode(s.key) + "&name=" + urlEncode(s.name) +
                          "&xp=" + std::to_string(s.xp) + "&level=" + std::to_string(s.level) + "&streak=" + std::to_string(s.streak) +
-                         "&week=" + std::to_string(s.week) + "&wxp=" + std::to_string(s.weekXp) + "&v=" + urlEncode(s.version);
+                         "&week=" + std::to_string(s.week) + "&wxp=" + std::to_string(s.weekXp) + "&frame=" + std::to_string(s.frame) +
+                         "&title=" + std::to_string(s.title) + "&v=" + urlEncode(s.version);
                 auto res = net->send(r);
                 if (res.status == 200 && res.body.compare(0, 2, "ok") == 0) { lock(); sentXp = s.xp; unlock(); }
                 LOG("ranking: envio http %ld %s", res.status, res.body.substr(0, 40).c_str());
             }
             if (which >= 0) {
                 yt::Request r; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 16384;
-                r.url = b + "v1/top?b=" + (which == WEEK ? "week" : "all") + "&uid=" + urlEncode(uid) + "&n=10";
+                lock(); const string me = uid; unlock();
+                r.url = b + "v1/top?b=" + (which == WEEK ? "week" : "all") + "&uid=" + urlEncode(me) + "&n=10";
+#ifndef __XSDK__
+                decltype(net->send(r)) res;
+                if (fakeBoard) {
+                    if (FILE* f = std::fopen(fakeBoard, "rb")) { char buf[4096]; size_t n; while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) res.body.append(buf, n); std::fclose(f); res.status = 200; }
+                } else res = net->send(r);
+#else
                 auto res = net->send(r);
+#endif
                 Board got; bool ok = res.status == 200 && parseBoard(res.body, got);
                 lock();
                 if (ok) { got.state = READY; got.at = SDL_GetTicks(); boards[which] = got; }
