@@ -19,6 +19,7 @@ struct Thanks {
     i18n::Lang language = i18n::Lang::EN;
     float width = -1, fontH = -1;
     uisound::Player* sound = nullptr;
+    int rewardXp = 0;  // EXP ganha por atualizar (0 = sem sessão: não mostra)
     uint64_t openAt = 0, pressAt = 0, bursts[4] = {}, lastDraw = 0;
     int focus = 0, pressed = -1, burstCount = 0, rowsShown = NOTE_ROWS;
     // Cuadro lento (la consola tarda en el primer cuadro de la ventana): la animación salta al final y sin efectos, para
@@ -153,7 +154,7 @@ struct Thanks {
         // Alto según las fuentes de verdad (texto grande, SD): cabecera + título + versión + notas + botones, y las notas
         // pierden filas hasta que el panel quepa en la pantalla con margen.
         const float lineH = std::max(26.f, g.fonts[ui::F_SMALL].lineH + 2), titleH = g.fonts[ui::F_H2].lineH + 10;
-        const float base = 232 + titleH + 46, buttonsH = 16 + 52 + 24, room = 720 - 32;
+        const float base = 232 + titleH + 46 + (rewardXp > 0 ? 50.f : 0.f), buttonsH = 16 + 52 + 24, room = 720 - 32;
         int fitRows = NOTE_ROWS;
         while (fitRows > 1 && base + 62 + float(fitRows) * lineH + buttonsH > room) --fitRows;
         rowsShown = fitRows;
@@ -217,6 +218,17 @@ struct Thanks {
             gfx::hgrad(g, x + lw, y, vw, 28, ui::alpha(ui::mix(A, B, shine), a), ui::alpha(ui::mix(B, A, shine), a), 14);
             gfx::text(g, ui::F_BADGE, version, x + lw + 12, y + 5, ui::alpha(ui::TEXT, a));
             y += 46;
+        }
+        if (rewardXp > 0) {  // recompensa por atualizar, em dourado
+            float a = in(0.65f), pop = ui::fxOff() ? 1 : 0.8f + 0.2f * a;
+            char line[96]; std::snprintf(line, sizeof line, tr(K::ThanksReward), rewardXp);
+            const Color gold = rgb(0xffd23f), ink = rgb(0x1a1300);
+            float pw = (gfx::textWidth(g, ui::F_SMALL, line) + 56) * pop, ph = 36 * pop, px = cx - pw / 2;
+            if (!calm) gfx::rect(g, px - 6, y - 6, pw + 12, ph + 12, ui::alpha(gold, (0.15f + 0.08f * std::sin(t * 3)) * a), ph / 2 + 6, 10);
+            gfx::hgrad(g, px, y, pw, ph, ui::alpha(rgb(0xffe58a), a), ui::alpha(gold, a), ph / 2);
+            UI::starShape(g, px + 22, y + ph / 2, 8, ui::alpha(ink, a));
+            gfx::text(g, ui::F_SMALL, line, px + 38, y + (ph - g.fonts[ui::F_SMALL].lineH) / 2, ui::alpha(ink, a));
+            y += ph + 14;
         }
         if (!notes.empty()) {
             const float bh = 44 + float(rows) * lineH;

@@ -278,7 +278,8 @@ inline string accountFile(const string& account) {
 
 // ---------- Guia de boas-vindas ----------
 enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
-enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE };
+enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE, R_UPDATE };
+inline constexpr int UPDATE_XP = 100;  // uma vez por versão nova instalada
 
 // ---------- Missões semanais ----------
 // Três por semana, sorteadas pela semana e pelo uid (cada console tem as suas); fácil, média e difícil.
@@ -381,6 +382,7 @@ struct Progress {
     unsigned wkDone = 0;     // missões cumpridas na semana (bits 0-2; bit 3 = bônus)
     uint32_t ach = 0;        // conquistas (bit i = achInfo(i))
     int goalsTotal = 0, missionsTotal = 0, weeksDone = 0;
+    int updBuild = 0;        // última versão do app que já deu a recompensa de atualizar
     // Sessão
     bool checking = false;
     bool active = false;     // só com sessão iniciada: sem conta não ganha EXP nem entra no ranking
@@ -463,6 +465,14 @@ struct Progress {
         case A_GIFT: return anyGift() ? 1 : 0;
         default: return referred ? 1 : 0;
         }
+    }
+    // Recompensa por atualizar: +UPDATE_XP na primeira abertura de cada versão nova, por conta.
+    // Sem registro ainda (arquivo de antes da 5.4) só ganha se esta abertura é a de uma versão nova.
+    void updated(int build, bool justUpdated) {
+        if (!active || build <= 0 || updBuild >= build) return;
+        const bool give = (updBuild > 0 || justUpdated) && welcomed;
+        updBuild = build; dirty = true;
+        if (give) add(UPDATE_XP, R_UPDATE);
     }
     bool achieved(int i) const { return (ach >> i) & 1u; }
     int achCount() const { int n = 0; for (int i = 0; i < ACH_COUNT; ++i) n += achieved(i) ? 1 : 0; return n; }
@@ -632,6 +642,7 @@ struct Progress {
                 else if (k == "goals_total") goalsTotal = std::max(0, i);
                 else if (k == "missions_total") missionsTotal = std::max(0, i);
                 else if (k == "weeks_done") weeksDone = std::max(0, i);
+                else if (k == "upd_build") updBuild = std::max(0, i);
             }
         }
         std::fclose(f);
@@ -647,8 +658,8 @@ struct Progress {
         ok = ok && std::fprintf(f, "guide=%u\nwelcomed=%d\nguide_done=%d\naccent=%d\neffect=%d\nseasonal=%d\nframe=%d\ntitle=%d\nbar=%d\nnick=%d\n",
                                 guide, welcomed ? 1 : 0, guideDone ? 1 : 0, accent, effect, seasonal ? 1 : 0, frame, title, bar, useNick ? 1 : 0) > 0;
         ok = ok && std::fprintf(f, "bonus=%d\ninvited=%d\nreferred=%d\nreferrer=%s\n", bonusGot, invited, referred ? 1 : 0, referrer.c_str()) > 0;
-        ok = ok && std::fprintf(f, "wk_min=%d\nwk_vid=%d\nwk_goals=%d\nwk_bonus=%d\nwk_done=%u\nach=%u\ngoals_total=%d\nmissions_total=%d\nweeks_done=%d\n",
-                                wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach), goalsTotal, missionsTotal, weeksDone) > 0;
+        ok = ok && std::fprintf(f, "wk_min=%d\nwk_vid=%d\nwk_goals=%d\nwk_bonus=%d\nwk_done=%u\nach=%u\ngoals_total=%d\nmissions_total=%d\nweeks_done=%d\nupd_build=%d\n",
+                                wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach), goalsTotal, missionsTotal, weeksDone, updBuild) > 0;
         for (int i = 1; i < S_COUNT && ok; ++i) if (gift[i]) ok = std::fprintf(f, "gift_%s=%d\n", seasonInfo(i).key, gift[i]) > 0;
         if (std::fclose(f) != 0) ok = false;
         if (ok && std::rename(tmp.c_str(), dest.c_str()) != 0) { std::remove(dest.c_str()); ok = std::rename(tmp.c_str(), dest.c_str()) == 0; }  // onde o rename não substitui

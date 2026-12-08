@@ -309,7 +309,7 @@ struct ProgressUI {
     uint64_t welcomeAt = 0;
     // Avisos
     struct Toast { int xp = 0; prog::Reason why = prog::R_DAILY; int level = 0, oldLevel = 0; int season = 0; int item = -1; uint64_t at = 0;
-                   bool special() const { return why == prog::R_MISSION || why == prog::R_ACHIEVE; } };
+                   bool special() const { return why == prog::R_MISSION || why == prog::R_ACHIEVE || why == prog::R_UPDATE; } };
     std::vector<Toast> queue;
     Toast cur; bool showing = false;
     int greetSeason = 0;
@@ -540,7 +540,7 @@ struct ProgressUI {
         if (!p) return;
         for (auto& e : p->events) {
             bool levelUp = e.level > e.oldLevel;
-            const bool special = e.why == prog::R_MISSION || e.why == prog::R_ACHIEVE;
+            const bool special = e.why == prog::R_MISSION || e.why == prog::R_ACHIEVE || e.why == prog::R_UPDATE;
             if (!levelUp && !special && !queue.empty() && queue.back().level <= queue.back().oldLevel && !queue.back().season && !queue.back().special()) { queue.back().xp += e.xp; continue; }  // um aviso só com a soma
             Toast t; t.xp = e.xp; t.why = e.why; t.level = e.level; t.oldLevel = e.oldLevel; t.item = e.item; queue.push_back(t);
         }
@@ -573,6 +573,7 @@ struct ProgressUI {
         case prog::R_INVITE: return K::ProgWhyInvite;
         case prog::R_MISSION: return K::ProgWhyMission;
         case prog::R_ACHIEVE: return K::ProgWhyAchieve;
+        case prog::R_UPDATE: return K::ProgWhyUpdate;
         default: return K::ProgWhyGift;
         }
     }

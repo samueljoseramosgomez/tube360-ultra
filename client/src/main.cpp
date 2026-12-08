@@ -2952,7 +2952,7 @@ int run(int argc, char** argv) {
   int railLastSel = -1; uint64_t railSelAt = 0;  // onda vermelha ao chegar em um item
   PlayerExtras extras; extras.init();
   sponsorblock::Worker sponsorWorker; sponsorWorker.init();
-  uisound::Player uiSound; uiSound.theme = settings.uiSounds; uiSound.init(settings.surround); updateUI.sound = &uiSound;
+  uisound::Player uiSound; uiSound.theme = settings.uiSounds; uiSound.init(settings.surround); updateUI.sound = &uiSound; updateUI.rewardXp = prog::UPDATE_XP;
   ui::fxSetting = settings.animations;
   ui::rgbSelector = settings.rgbSelector; ui::playerBar = settings.playerBar; ui::androidColor = settings.androidColor; ultraStyle = settings.ultraStyle;
   uint64_t playerBarAt = 0;  // pulo da prévia ao trocar de estilo
@@ -3050,8 +3050,11 @@ int run(int argc, char** argv) {
   progui::ProgressUI progressUI; progressUI.p = &progress; progressUI.net = &rankNet; progressUI.sound = &uiSound; progressUI.version = updates::appVersion;
   auto applyAccent = [&]() { const auto& ac = prog::accentInfo(progress.accent); ui::A1 = rgb(ac.c1); ui::A2 = rgb(ac.c2); };
   std::string progressOwner; bool progressInit = false;
+  // Abriu uma versão mais nova que a última vista: cada conta ganha +100 EXP uma vez por versão (progress.updated).
+  const bool justUpdated = (settings.existed && settings.seenBuild < unsigned(updates::buildId)) || std::getenv("XT_THANKS");
   auto switchProgress = [&](const std::string& acct) {
     progress.open(assets, acct, settings.lang, SDL_GetPerformanceCounter());
+    progress.updated(int(updates::buildId), justUpdated);
     rankNet.setUid(progress.uid);
     progressUI.reset();
     progressUI.welcomePending = progress.active && !progress.welcomed;  // novos e quem atualizou: boas-vindas e guia
@@ -6700,6 +6703,7 @@ int run(int argc, char** argv) {
     }
 
     if ((screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt) || (screen==SETTINGS && updateUI.showing())) updateUI.draw(g,settings.lang);
+    thanksUI.rewardXp = progress.active && progress.updBuild >= int(updates::buildId) ? prog::UPDATE_XP : 0;
     thanksUI.draw(g,settings.lang);  // por cima de tudo menos da intro
     {
       const bool guideSpot = (screen == HOME || screen == SETTINGS || screen == SEARCH || screen == NAV) && introMode != 1 && !progressUI.welcomeOpen && !progressUI.open &&

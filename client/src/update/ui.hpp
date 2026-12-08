@@ -20,7 +20,7 @@ struct UI {
     enum Action { DOWNLOAD, NOTES, CLOSE, CHECK, ASK_CANCEL, CANCEL, KEEP, RESTART, QUIT };
     // Depois de baixar, os passos ficam visíveis: Verificar assinatura 5 s, Guardar 4 s, e só então "pronto".
     static constexpr uint64_t VERIFY_MS = 5000, SAVE_MS = 4000;
-    static constexpr uint64_t BANNER_MS = 15000;
+    static constexpr uint64_t BANNER_MS = 20000;
     static constexpr int NOTE_ROWS = 6;  // linhas com as novidades expandidas (Y); ↑/↓ rolam o resto  // o aviso do Início some sozinho depois de 15 s
     struct Button { const char* glyph; Color color; K label; Action action; };
 
@@ -34,6 +34,7 @@ struct UI {
     int notesTop = 0, versions = 0;
     i18n::Lang language = i18n::Lang::EN;
     uisound::Player* sound = nullptr;
+    int rewardXp = 0;  // EXP por atualizar (Progresso); 0 = o aviso não fala de EXP
 
     State last = State::IDLE;
     bool seen = false, confirm = false, expanded = false, bannerSeen = false, restartRequested = false, closeRequested = false;
@@ -372,32 +373,76 @@ struct UI {
         }
     }
 
+    // Aviso do Início: cartão com borda dourada girando, presente que pulsa, destellos e a recompensa em EXP.
+    static void starShape(gfx::Gfx& g, float cx, float cy, float r, Color c) {
+        gfx::triangle(g, cx, cy - r, cx - r * 0.28f, cy, cx + r * 0.28f, cy, c);
+        gfx::triangle(g, cx, cy + r, cx - r * 0.28f, cy, cx + r * 0.28f, cy, c);
+        gfx::triangle(g, cx - r, cy, cx, cy - r * 0.28f, cx, cy + r * 0.28f, c);
+        gfx::triangle(g, cx + r, cy, cx, cy - r * 0.28f, cx, cy + r * 0.28f, c);
+    }
     void drawBanner(gfx::Gfx& g, i18n::Lang lang, double t) {
         bannerK.step(bannerVisible() ? 1.f : 0.f, 0.12f, 0.7f);
         if (bannerK.x < 0.01f) return;
-        const float w = std::min(470.f, ui::W - 160), h = 60, y = 584;
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const bool calm = ui::reduced();
+        const Color gold = rgb(0xffd23f), ink = rgb(0x1a1300);
+        const float w = std::min(560.f, ui::W - 160), h = 104, y = 560;
         const float x = ui::W - 40 - w + (1 - bannerK.x) * (w + 60);
-        const Color col = stateColor(status);
         const float since = float(clock() - bannerAt) / 1000.f;
-        if (!ui::reduced()) gfx::shadow(g, x, y + 6, w, h, 18, 22, 0.45f);
-        gfx::rect(g, x, y, w, h, ui::SURFACE2, 18);
-        gfx::hgrad(g, x, y, 6, h, col, ui::alpha(col, 0.4f), 3);
-        // Sino que balança (mais forte na chegada, depois de vez em quando).
-        float ring = ui::reduced() ? 0 : std::sin(float(t) * 16) * (std::exp(-since * 1.5f) * 6 + (std::fmod(float(t), 4.f) < 0.6f ? 2.5f : 0));
-        float bx = x + 34 + ring, by = y + h / 2;
-        gfx::rect(g, bx - 22, by - 22, 44, 44, ui::alpha(col, 0.18f), 22);
-        gfx::rect(g, bx - 9, by - 11, 18, 16, ui::TEXT, 8);
-        gfx::rect(g, bx - 12, by + 1, 24, 5, ui::TEXT, 2);
-        gfx::rect(g, bx - 3 - ring * 0.4f, by + 6, 6, 5, ui::TEXT, 3);
-        gfx::rect(g, bx + 10, by - 14, 9, 9, col, 4.5f);
-        float blink = ui::reduced() ? 1 : 0.55f + 0.45f * std::sin(float(t) * 4);
-        float gx = x + 70;
-        float gw = buttonGlyph(g, gx, by - 15, "LB", ui::alpha(XG, blink));
-        gfx::text(g, ui::F_SMALL, banner, gx + gw + 10, by - 13, ui::TEXT);
-        // Cuenta atrás: a barra embaixo encolhe até o aviso sair (15 s).
+        if (!calm) {
+            gfx::shadow(g, x, y + 8, w, h, 26, 26, 0.5f);
+            gfx::rect(g, x - 10, y - 10, w + 20, h + 20, ui::alpha(gold, 0.07f + 0.04f * std::sin(float(t) * 2.5f)), 32, 14);
+        }
+        // Borda: dourado → vermelho, com um cometa que dá a volta.
+        gfx::hgrad(g, x - 2, y - 2, w + 4, h + 4, ui::alpha(gold, 0.9f), ui::alpha(ui::A1, 0.9f), 28);
+        if (!calm) {
+            const float per = 2 * (w + h);
+            for (int i = 0; i < 9; ++i) {
+                float d = std::fmod(float(t) * 360.f - i * 14.f + per * 4, per), px, py;
+                if (d < w) { px = x + d; py = y; } else if (d < w + h) { px = x + w; py = y + d - w; }
+                else if (d < 2 * w + h) { px = x + w - (d - w - h); py = y + h; } else { px = x; py = y + h - (d - 2 * w - h); }
+                float z = 7 - i * 0.6f;
+                gfx::rect(g, px - z, py - z, 2 * z, 2 * z, ui::alpha(rgb(0xfff3b0), (1 - i / 9.f) * 0.9f), z, z);
+            }
+        }
+        gfx::rect(g, x, y, w, h, ui::SURFACE, 26);
+        // Presente com anel que pulsa.
+        const float gx = x + 54, gy = y + h / 2;
+        gfx::rect(g, gx - 34, gy - 34, 68, 68, rgb(0x2a2210), 34);
+        if (!calm) { float k = std::fmod(since, 1.8f) / 1.8f; float r = 36 + 16 * k; gfx::rect(g, gx - r, gy - r, 2 * r, 2 * r, ui::alpha(gold, 0.35f * (1 - k)), r, 4); }
+        const float bob = calm ? 0 : std::sin(float(t) * 3) * 2, s = 15;
+        gfx::rect(g, gx - s, gy - s * 0.35f + bob, 2 * s, s * 1.25f, ui::A1, s * 0.12f);
+        gfx::rect(g, gx - s * 1.12f, gy - s * 0.7f + bob, 2.24f * s, s * 0.45f, ui::A1, s * 0.1f);
+        gfx::rect(g, gx - s * 0.16f, gy - s * 0.7f + bob, s * 0.32f, s * 1.6f, gold, 0);
+        gfx::rect(g, gx - s * 0.66f, gy - s * 1.18f + bob, s * 0.6f, s * 0.6f, gold, s * 0.3f);
+        gfx::rect(g, gx + s * 0.06f, gy - s * 1.18f + bob, s * 0.6f, s * 0.6f, gold, s * 0.3f);
+        // Destellos.
+        if (!calm) {
+            const float sp[4][3] = {{18, 6, 0}, {w - 150, 4, 0.6f}, {22, h - 8, 1.1f}, {w * 0.5f, h - 4, 1.6f}};
+            for (auto& q : sp) { float k = 0.5f + 0.5f * std::sin(float(t) * 3.5f + q[2] * 3); starShape(g, x + q[0], y + q[1], 3 + 4 * k, ui::alpha(gold, 0.4f + 0.6f * k)); }
+        }
+        // Textos: versão, título e a recompensa.
+        const float tx = x + 104, tw = w - 104 - 100;
+        gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, banner, tw), tx, y + 14, ui::MUTED);
+        const string head = rewardXp > 0 && status.state != State::READY ? tr(K::UpdateEarnTitle) : tr(status.state == State::READY ? K::UpdateReadyTitle : K::UpdateNewTitle);
+        gfx::text(g, ui::F_BODY, gfx::ellipsize(g, ui::F_BODY, head, tw), tx, y + 14 + g.fonts[ui::F_TINY].lineH + 2, ui::TEXT);
+        if (rewardXp > 0) {
+            char chip[96]; std::snprintf(chip, sizeof chip, tr(K::UpdateEarnChip), rewardXp);
+            const float cw = gfx::textWidth(g, ui::F_TINY, chip) + 46, ch = g.fonts[ui::F_TINY].lineH + 10, cy = y + h - ch - 14;
+            gfx::hgrad(g, tx, cy, std::min(cw, tw), ch, rgb(0xffe58a), gold, ch / 2);
+            starShape(g, tx + 16, cy + ch / 2, 7, ink);
+            gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, chip, tw - 46), tx + 30, cy + 5, ink);
+        }
+        // Botão: LB que pisca e "Actualizar".
+        float blink = calm ? 1 : 0.55f + 0.45f * std::sin(float(t) * 4);
+        const float bx = x + w - 56;
+        const float lw = gfx::textWidth(g, ui::F_TINY, tr(K::UpdateDownload));
+        buttonGlyph(g, bx - 18, y + 26, "LB", ui::alpha(XG, blink));
+        gfx::text(g, ui::F_TINY, tr(K::UpdateDownload), bx + 2, y + 62, ui::MUTED, 1);
+        (void)lw;
+        // Cuenta atrás: a barra embaixo encolhe até o aviso sair.
         const float left = 1.f - std::clamp(since * 1000.f / float(BANNER_MS), 0.f, 1.f);
-        gfx::rect(g, x + 18, y + h - 7, (w - 36) * left, 3, ui::alpha(col, 0.75f), 1.5f);
-        (void)lang;
+        gfx::rect(g, x + 26, y + h - 5, (w - 52) * left, 3, ui::alpha(gold, 0.75f), 1.5f);
     }
 
     void draw(gfx::Gfx& g, i18n::Lang lang) {
@@ -492,6 +537,17 @@ struct UI {
                 float c3 = inState(0.45f);
                 gfx::rect(g, cx, cy + (1 - c3) * 10, w3, 30, ui::alpha(col, 0.16f * c3), 15);
                 gfx::text(g, ui::F_TINY, ver, cx + 14, cy + 6 + (1 - c3) * 10, ui::alpha(ui::mix(col, ui::TEXT, 0.4f), c3));
+                cx += w3 + 10;
+                // Recompensa: +100 EXP ao atualizar (dourado, com brilho que respira).
+                if (rewardXp > 0 && (status.state == State::AVAILABLE || status.state == State::DOWNLOADING || status.state == State::READY)) {
+                    char chip[96]; std::snprintf(chip, sizeof chip, tr(K::UpdateEarnChip), rewardXp);
+                    const Color gold = rgb(0xffd23f);
+                    float c4 = inState(0.55f), w4 = gfx::textWidth(g, ui::F_TINY, chip) + 44, oy = cy + (1 - c4) * 10;
+                    if (!calm) gfx::rect(g, cx - 5, oy - 5, w4 + 10, 40, ui::alpha(gold, (0.12f + 0.08f * std::sin(float(t) * 3)) * c4), 20, 8);
+                    gfx::hgrad(g, cx, oy, w4, 30, ui::alpha(rgb(0xffe58a), c4), ui::alpha(gold, c4), 15);
+                    starShape(g, cx + 16, oy + 15, 7, ui::alpha(rgb(0x1a1300), c4));
+                    gfx::text(g, ui::F_TINY, chip, cx + 30, oy + 6, ui::alpha(rgb(0x1a1300), c4));
+                }
             }
         }
 

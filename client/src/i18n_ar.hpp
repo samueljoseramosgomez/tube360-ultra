@@ -164,6 +164,10 @@ inline const char* arabic(Key key) {
     case Key::ProgDone: return "تم";
     case Key::ProgUnlockedOf: return "مفتوحة";
     case Key::ProgBonus: return "مكافأة";
+    case Key::ProgWhyUpdate: return "مكافأة التحديث";
+    case Key::UpdateEarnTitle: return "حدّث واكسب نقاط الخبرة!";
+    case Key::UpdateEarnChip: return "+%d نقطة خبرة للتحديث";
+    case Key::ThanksReward: return "+%d نقطة خبرة مكافأة التحديث";
     case Key::Progress: return "التقدم";
     case Key::ProgProfile: return "الملف";
     case Key::ProgWeekly: return "هذا الأسبوع";

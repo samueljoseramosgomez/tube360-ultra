@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60300,
-  "version": "5.3.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3/tube360.xex",
-  "size": 13844480,
-  "sha256": "10b731f698dc67ae74d448437e6969ee299026c678fb3f421980528c38cfecfc",
+  "build": 60301,
+  "version": "5.3.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.1/tube360.xex",
+  "size": 13852672,
+  "sha256": "f6b56bfde3fc4048823db7492cbb747704d87a4b0af25a639e9addec127bf878",
   "notes": {
-    "en": "Achievements and weekly missions in Progress: 3 missions every Monday and 21 achievements that give XP. Invite codes are easier to type, also from your phone.",
-    "pt": "Conquistas e missões semanais em Progresso: 3 missões toda segunda e 21 conquistas que dão XP. O código de convite ficou mais fácil de digitar, também pelo celular.",
-    "es": "Logros y misiones semanales en Progreso: 3 misiones cada lunes y 21 logros que dan EXP. El código de invitación es más fácil de escribir, también desde el móvil."
+    "en": "Update and earn XP: every new version gives +100 XP the first time you open it. The update notice now stands out.",
+    "pt": "Atualize e ganhe EXP: cada versão nova dá +100 EXP na primeira vez que você a abre. O aviso de atualização agora se destaca.",
+    "es": "Actualiza y gana EXP: cada versión nueva da +100 EXP la primera vez que la abres. El aviso de actualización ahora destaca."
   }
 }

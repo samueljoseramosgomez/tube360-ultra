@@ -4,6 +4,7 @@
 
 ### Added
 
+- Update reward (version 5.3.1, build 60301): the first launch of each new version gives +100 XP once per account (`upd_build` in the progress file; signed out, it is given at the next sign-in). The Home update notice is now a larger card with a turning gold border, a pulsing gift, sparkles, "Update and earn XP!" and a gold "+100 XP for updating" chip; it stays 20 s. The update panel shows the same chip next to the version, and "Thanks for updating!" shows the reward. The "+100 XP" toast is not merged with other XP.
 - Achievements and weekly missions (version 5.3, build 60300): a new **Achievements** tab in Progress, right after Profile.
   - Three weekly missions, picked from the week and the player id (easy +40, medium +60, hard +80 XP): watch minutes, watch videos, open the app on several days, reach the daily goal, earn XP. Finishing all three gives +50 more. They renew every Monday.
   - 21 achievements, once each (+25 to +100 XP): videos, minutes, best streak, level, daily goals, invited friends, using a friend's code, a perfect week, 10 missions, equipping an item and a holiday gift. Locked medals show their progress as a ring; the selected one shows its name, goal and progress. Achievements already earned before 5.3 are given on the first launch.
