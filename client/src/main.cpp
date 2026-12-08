@@ -3905,7 +3905,11 @@ int run(int argc, char** argv) {
     if ((in.fired[Input::A] || in.fired[Input::DOWN]) && !railFocus && screen == HOME && zone == 1 && !inResults) ui::cardPressAt = now;
     // ---------------------------------------------------------------- busca enviada pelo celular
     phoneSearch.lang = int(settings.lang);
-    if (screen != PLAYER && !searchUI.filterOpen) {
+    if (progressUI.open && progressUI.tab == progui::ProgressUI::TAB_INVITE) progressUI.phoneUrl = phoneSearch.url();
+    if (progressUI.wantsCode()) {  // Convidar esperando um código: o texto do celular vira o código
+      std::string phoneCode;
+      if (phoneSearch.take(phoneCode)) { LOG("convite: codigo pelo celular (%u bytes)", unsigned(phoneCode.size())); progressUI.typeCode(phoneCode); }
+    } else if (screen != PLAYER && !searchUI.filterOpen) {
       std::string phoneQuery;
       if (phoneSearch.take(phoneQuery)) {
         LOG("busca-celular: abrindo busca (%u bytes)", unsigned(phoneQuery.size()));

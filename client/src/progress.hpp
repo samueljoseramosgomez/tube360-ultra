@@ -278,7 +278,51 @@ inline string accountFile(const string& account) {
 
 // ---------- Guia de boas-vindas ----------
 enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
-enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE };
+enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE };
+
+// ---------- Missões semanais ----------
+// Três por semana, sorteadas pela semana e pelo uid (cada console tem as suas); fácil, média e difícil.
+// Completar as três dá um bônus. Renovam toda segunda-feira.
+enum MissionKind { M_MINUTES, M_VIDEOS, M_DAYS, M_GOALS, M_XP, M_KIND_COUNT };
+inline constexpr int MISSION_COUNT = 3, MISSION_BONUS = 50;
+inline constexpr int MISSION_XP[MISSION_COUNT] = {40, 60, 80};
+inline int missionTarget(int kind, int tier) {
+    static const int t[M_KIND_COUNT][MISSION_COUNT] = {{45, 90, 180}, {4, 8, 15}, {3, 4, 5}, {2, 3, 5}, {150, 300, 500}};
+    return t[std::clamp(kind, 0, M_KIND_COUNT - 1)][std::clamp(tier, 0, MISSION_COUNT - 1)];
+}
+struct Mission { int kind = 0, target = 0, xp = 0; };
+
+// ---------- Conquistas ----------
+// Uma vez só cada; o tipo diz o que conta e o alvo, quanto.
+enum AchKind { A_VIDEOS, A_MINUTES, A_STREAK, A_LEVEL, A_GOALS, A_FRIENDS, A_WEEKS, A_MISSIONS, A_EQUIP, A_GIFT, A_REFERRED };
+struct AchInfo { int kind, target, xp; uint32_t color; Name name; };
+inline constexpr int ACH_COUNT = 21;
+inline const AchInfo& achInfo(int i) {
+    static const AchInfo table[ACH_COUNT] = {
+        {A_VIDEOS, 1, 25, 0xf87171, {{"First video", "Primeiro vídeo", "Primer vídeo", "أول فيديو"}}},
+        {A_VIDEOS, 10, 25, 0xfb7185, {{"Getting hooked", "Pegando o gosto", "Enganchado", "بداية الشغف"}}},
+        {A_VIDEOS, 100, 50, 0xf43f5e, {{"Binge watcher", "Maratonista de vídeos", "Maratón de vídeos", "مشاهد نهم"}}},
+        {A_VIDEOS, 500, 100, 0xe11d48, {{"Video legend", "Lenda dos vídeos", "Leyenda del vídeo", "أسطورة الفيديو"}}},
+        {A_MINUTES, 60, 25, 0x38bdf8, {{"First hour", "Primeira hora", "Primera hora", "الساعة الأولى"}}},
+        {A_MINUTES, 600, 50, 0x0ea5e9, {{"Ten hours", "Dez horas", "Diez horas", "عشر ساعات"}}},
+        {A_MINUTES, 3000, 100, 0x0284c7, {{"Fifty hours", "Cinquenta horas", "Cincuenta horas", "خمسون ساعة"}}},
+        {A_STREAK, 3, 25, 0xfb923c, {{"On a roll", "Embalado", "En racha", "على الطريق"}}},
+        {A_STREAK, 7, 50, 0xf97316, {{"Full week", "Semana completa", "Semana completa", "أسبوع كامل"}}},
+        {A_STREAK, 30, 100, 0xea580c, {{"Unstoppable", "Imparável", "Imparable", "لا يمكن إيقافه"}}},
+        {A_LEVEL, 10, 25, 0xa78bfa, {{"Level 10", "Nível 10", "Nivel 10", "المستوى 10"}}},
+        {A_LEVEL, 25, 50, 0x8b5cf6, {{"Level 25", "Nível 25", "Nivel 25", "المستوى 25"}}},
+        {A_LEVEL, 50, 100, 0x7c3aed, {{"Level 50", "Nível 50", "Nivel 50", "المستوى 50"}}},
+        {A_GOALS, 7, 50, 0x34d399, {{"Goal getter", "Cumpridor de metas", "Cumplidor", "محقق الأهداف"}}},
+        {A_FRIENDS, 1, 50, 0xfbbf24, {{"Friendly", "Amigável", "Amistoso", "ودود"}}},
+        {A_FRIENDS, 5, 100, 0xf59e0b, {{"Squad leader", "Líder da turma", "Líder del grupo", "قائد الفريق"}}},
+        {A_REFERRED, 1, 25, 0xfde047, {{"Welcome, friend", "Bem-vindo, amigo", "Bienvenido, amigo", "أهلًا يا صديق"}}},
+        {A_WEEKS, 1, 50, 0x2dd4bf, {{"Perfect week", "Semana perfeita", "Semana perfecta", "أسبوع مثالي"}}},
+        {A_MISSIONS, 10, 100, 0x14b8a6, {{"Mission expert", "Especialista em missões", "Experto en misiones", "خبير المهام"}}},
+        {A_EQUIP, 1, 25, 0xf472b6, {{"New look", "Visual novo", "Nuevo look", "مظهر جديد"}}},
+        {A_GIFT, 1, 25, 0xec4899, {{"Party time", "Hora da festa", "Hora de fiesta", "وقت الاحتفال"}}},
+    };
+    return table[std::clamp(i, 0, ACH_COUNT - 1)];
+}
 
 // Convites: código de 8 caracteres tirado dos primeiros 40 bits do uid (igual ao servidor), sem 0/O nem 1/I.
 inline constexpr const char* CODE_ABC = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -315,7 +359,7 @@ inline string randomName(i18n::Lang lang, uint64_t seed) {
     return string(adjEn[a]) + " " + nounEn[n] + " " + std::to_string(num);
 }
 
-struct Event { int xp = 0; Reason why = R_DAILY; int level = 0, oldLevel = 0; };
+struct Event { int xp = 0; Reason why = R_DAILY; int level = 0, oldLevel = 0; int item = -1; };  // item: missão (0-2, 3 = bônus) ou conquista
 
 struct Progress {
     // Guardado
@@ -333,7 +377,12 @@ struct Progress {
     int bonusGot = 0;        // EXP de convites já somada (o servidor manda o total)
     int invited = 0;         // amigos que usaram o meu código
     bool referred = false; string referrer;  // já usei o código de alguém (e de quem)
+    int wkMin = 0, wkVid = 0, wkGoals = 0, wkBonus = 0;  // da semana: minutos, vídeos, metas e EXP de missões/conquistas
+    unsigned wkDone = 0;     // missões cumpridas na semana (bits 0-2; bit 3 = bônus)
+    uint32_t ach = 0;        // conquistas (bit i = achInfo(i))
+    int goalsTotal = 0, missionsTotal = 0, weeksDone = 0;
     // Sessão
+    bool checking = false;
     bool active = false;     // só com sessão iniciada: sem conta não ganha EXP nem entra no ranking
     string account, file = "progress.txt";
     bool existed = false, dirty = false;
@@ -356,8 +405,8 @@ struct Progress {
     bool unlockedEffect(int i) const { return unlocked(CAT_EFFECT, i); }
     int& equipped(int cat) { int* v[CAT_COUNT] = {&accent, &effect, &frame, &title, &bar}; return *v[std::clamp(cat, 0, CAT_COUNT - 1)]; }
     int equippedC(int cat) const { const int v[CAT_COUNT] = {accent, effect, frame, title, bar}; return v[std::clamp(cat, 0, CAT_COUNT - 1)]; }
-    // Nome no ranking: o da conta (limpo) ou o apelido.
-    string displayName() const { string c = useNick ? string() : cleanName(account); return c.empty() ? name : c; }
+    // Nome no ranking: sempre o da conta (limpo); o apelido só se o nome da conta não servir. Não dá para trocar.
+    string displayName() const { string c = cleanName(account); return c.empty() ? name : c; }
     bool guideActive() const { return welcomed && !guideDone; }
     int guideStep() const { for (int s = 0; s < STEP_COUNT; ++s) if (!(guide & (1u << s))) return s; return STEP_COUNT; }
     int guideCount() const { int n = 0; for (int s = 0; s < STEP_COUNT; ++s) n += (guide >> s) & 1; return n; }
@@ -365,13 +414,77 @@ struct Progress {
     // Dia da semana atual (0 = segunda) teve atividade?
     bool activeOn(int day) const { int k = lastDay - day; return lastDay > 0 && k >= 0 && k < 32 && ((activeMask >> k) & 1u); }
 
-    void add(int amount, Reason why) {
+    void add(int amount, Reason why, int item = -1) {
         if (amount <= 0 || !active) return;
         int before = level();
         xp += amount; weekXp += amount; todayXp += amount; dirty = true;
-        Event e; e.xp = amount; e.why = why; e.oldLevel = before; e.level = level();
+        if (why == R_MISSION || why == R_ACHIEVE) wkBonus += amount;
+        Event e; e.xp = amount; e.why = why; e.oldLevel = before; e.level = level(); e.item = item;
         events.push_back(e);
-        if (!goalDone && todayXp >= DAILY_GOAL && why != R_GOAL) { goalDone = true; add(10, R_GOAL); }
+        if (!goalDone && todayXp >= DAILY_GOAL && why != R_GOAL) { goalDone = true; ++wkGoals; ++goalsTotal; add(10, R_GOAL); }
+        check();
+    }
+
+    // ----- Missões e conquistas -----
+    Mission mission(int slot) const {
+        uint64_t h = 1469598103934665603ull;
+        for (char c : uid) { h ^= (unsigned char)c; h *= 1099511628211ull; }
+        Rng r(h ^ (uint64_t(unsigned(week)) * 0x9e3779b97f4a7c15ull));
+        int kinds[M_KIND_COUNT]; for (int i = 0; i < M_KIND_COUNT; ++i) kinds[i] = i;
+        for (int i = M_KIND_COUNT - 1; i > 0; --i) std::swap(kinds[i], kinds[int(r.next() % uint64_t(i + 1))]);
+        slot = std::clamp(slot, 0, MISSION_COUNT - 1);
+        Mission m; m.kind = kinds[slot]; m.target = missionTarget(m.kind, slot); m.xp = MISSION_XP[slot];
+        return m;
+    }
+    int daysThisWeek() const { int n = 0; const int start = week * 7 - 3; for (int d = start; d < start + 7; ++d) n += activeOn(d) ? 1 : 0; return n; }
+    int missionValue(int kind) const {
+        switch (kind) {
+        case M_MINUTES: return wkMin;
+        case M_VIDEOS: return wkVid;
+        case M_DAYS: return daysThisWeek();
+        case M_GOALS: return wkGoals;
+        default: return std::max(0, weekXp - wkBonus);
+        }
+    }
+    bool missionDone(int slot) const { return (wkDone >> slot) & 1u; }
+    int missionsDoneCount() const { int n = 0; for (int i = 0; i < MISSION_COUNT; ++i) n += missionDone(i) ? 1 : 0; return n; }
+    bool equippedAny() const { return accent || effect || frame || title || bar; }
+    int achValue(int i) const {
+        switch (achInfo(i).kind) {
+        case A_VIDEOS: return videos;
+        case A_MINUTES: return minutes;
+        case A_STREAK: return std::max(best, streak);
+        case A_LEVEL: return level();
+        case A_GOALS: return goalsTotal;
+        case A_FRIENDS: return invited;
+        case A_WEEKS: return weeksDone;
+        case A_MISSIONS: return missionsTotal;
+        case A_EQUIP: return equippedAny() ? 1 : 0;
+        case A_GIFT: return anyGift() ? 1 : 0;
+        default: return referred ? 1 : 0;
+        }
+    }
+    bool achieved(int i) const { return (ach >> i) & 1u; }
+    int achCount() const { int n = 0; for (int i = 0; i < ACH_COUNT; ++i) n += achieved(i) ? 1 : 0; return n; }
+    // Dá o que foi cumprido (repete: a EXP de uma pode subir o nível e cumprir outra).
+    void check() {
+        if (!active || !welcomed || checking || uid.empty()) return;
+        checking = true;
+        for (bool again = true; again;) {
+            again = false;
+            for (int s = 0; s < MISSION_COUNT; ++s) {
+                if (missionDone(s)) continue;
+                const Mission m = mission(s);
+                if (missionValue(m.kind) < m.target) continue;
+                wkDone |= 1u << s; ++missionsTotal; dirty = true; add(m.xp, R_MISSION, s); again = true;
+            }
+            if (missionsDoneCount() == MISSION_COUNT && !(wkDone & 8u)) { wkDone |= 8u; ++weeksDone; dirty = true; add(MISSION_BONUS, R_MISSION, 3); again = true; }
+            for (int i = 0; i < ACH_COUNT; ++i) {
+                if (achieved(i) || achValue(i) < achInfo(i).target) continue;
+                ach |= 1u << i; dirty = true; add(achInfo(i).xp, R_ACHIEVE, i); again = true;
+            }
+        }
+        checking = false;
     }
 
     // Troca de dia e de semana (também à meia-noite com o app aberto).
@@ -381,7 +494,7 @@ struct Progress {
         if (d.day == date.day && date.valid) return;
         date = d; season = seasonOf(d);
         if (d.day != todayDay) { todayDay = d.day; todayXp = todayWatch = todayVideo = 0; goalDone = false; dirty = true; }
-        if (weekOf(d.day) != week) { week = weekOf(d.day); weekXp = 0; dirty = true; }
+        if (weekOf(d.day) != week) { week = weekOf(d.day); weekXp = wkMin = wkVid = wkGoals = wkBonus = 0; wkDone = 0; dirty = true; }
     }
     // Visita do dia: conta a racha e dá o bônus. Só depois das boas-vindas.
     void checkIn() {
@@ -396,6 +509,7 @@ struct Progress {
             if (streak > 1) add(std::min(streak, 7) * 2, R_STREAK);
         }
         if (season != S_NONE && gift[season] != date.y) { gift[season] = date.y; add(30, R_GIFT); }
+        check();
     }
     void step(Step s) {
         if (!guideActive() || (guide & (1u << s))) return;
@@ -410,16 +524,17 @@ struct Progress {
         if (id != videoId) { videoId = id; videoMs = 0; videoCounted = false; }
         watchMs += ms; videoMs += ms;
         if (watchMs >= 60000) {
-            watchMs -= 60000; ++minutes; dirty = true;
+            watchMs -= 60000; ++minutes; ++wkMin; dirty = true;
             step(STEP_WATCH);
             int gain = std::min(2 * mult, WATCH_CAP * mult - todayWatch);
             if (gain > 0) { todayWatch += gain; add(gain, R_WATCH); }
         }
         if (!videoCounted && videoMs >= 180000) {
-            videoCounted = true; ++videos; dirty = true;
+            videoCounted = true; ++videos; ++wkVid; dirty = true;
             int gain = std::min(5 * mult, VIDEO_CAP * mult - todayVideo);
             if (gain > 0) { todayVideo += gain; add(gain, R_VIDEO); }
         }
+        check();
     }
     void rename(i18n::Lang lang, uint64_t seed) { name = randomName(lang, seed); dirty = true; }
     string code() const { return inviteCode(uid); }
@@ -428,6 +543,7 @@ struct Progress {
         if (!active) return;
         if (friends != invited || wasReferred != referred) { invited = friends; referred = referred || wasReferred; dirty = true; }
         if (total > bonusGot) { int gain = total - bonusGot; bonusGot = total; dirty = true; add(gain, R_INVITE); }
+        check();
     }
 
     // Abre o progresso da conta (salva e fecha o anterior). Conta vazia = sem sessão: tudo bloqueado.
@@ -456,6 +572,7 @@ struct Progress {
             if (!unlocked(c, v)) v = 0;
         }
         roll();
+        check();    // conquistas que já estavam cumpridas antes da 5.3
         checkIn();  // os avisos "+EXP" ficam na fila até a Home estar livre
     }
 
@@ -506,6 +623,15 @@ struct Progress {
                 else if (k == "bonus") bonusGot = std::max(0, i);
                 else if (k == "invited") invited = std::max(0, i);
                 else if (k == "referred") referred = i != 0;
+                else if (k == "wk_min") wkMin = std::max(0, i);
+                else if (k == "wk_vid") wkVid = std::max(0, i);
+                else if (k == "wk_goals") wkGoals = std::max(0, i);
+                else if (k == "wk_bonus") wkBonus = std::max(0, i);
+                else if (k == "wk_done") wkDone = unsigned(i) & 15u;
+                else if (k == "ach") ach = uint32_t(std::strtoul(v.c_str(), nullptr, 10)) & ((1u << ACH_COUNT) - 1);
+                else if (k == "goals_total") goalsTotal = std::max(0, i);
+                else if (k == "missions_total") missionsTotal = std::max(0, i);
+                else if (k == "weeks_done") weeksDone = std::max(0, i);
             }
         }
         std::fclose(f);
@@ -521,6 +647,8 @@ struct Progress {
         ok = ok && std::fprintf(f, "guide=%u\nwelcomed=%d\nguide_done=%d\naccent=%d\neffect=%d\nseasonal=%d\nframe=%d\ntitle=%d\nbar=%d\nnick=%d\n",
                                 guide, welcomed ? 1 : 0, guideDone ? 1 : 0, accent, effect, seasonal ? 1 : 0, frame, title, bar, useNick ? 1 : 0) > 0;
         ok = ok && std::fprintf(f, "bonus=%d\ninvited=%d\nreferred=%d\nreferrer=%s\n", bonusGot, invited, referred ? 1 : 0, referrer.c_str()) > 0;
+        ok = ok && std::fprintf(f, "wk_min=%d\nwk_vid=%d\nwk_goals=%d\nwk_bonus=%d\nwk_done=%u\nach=%u\ngoals_total=%d\nmissions_total=%d\nweeks_done=%d\n",
+                                wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach), goalsTotal, missionsTotal, weeksDone) > 0;
         for (int i = 1; i < S_COUNT && ok; ++i) if (gift[i]) ok = std::fprintf(f, "gift_%s=%d\n", seasonInfo(i).key, gift[i]) > 0;
         if (std::fclose(f) != 0) ok = false;
         if (ok && std::rename(tmp.c_str(), dest.c_str()) != 0) { std::remove(dest.c_str()); ok = std::rename(tmp.c_str(), dest.c_str()) == 0; }  // onde o rename não substitui

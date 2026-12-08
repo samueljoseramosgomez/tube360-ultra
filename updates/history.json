@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60300,
+   "version": "5.3.0",
+   "notes": {
+    "en": "Achievements and weekly missions in Progress: 3 missions every Monday and 21 achievements that give XP. Invite codes are easier to type, also from your phone.",
+    "pt": "Conquistas e missões semanais em Progresso: 3 missões toda segunda e 21 conquistas que dão XP. O código de convite ficou mais fácil de digitar, também pelo celular.",
+    "es": "Logros y misiones semanales en Progreso: 3 misiones cada lunes y 21 logros que dan EXP. El código de invitación es más fácil de escribir, también desde el móvil."
+   }
+  },
+  {
    "build": 60200,
    "version": "5.2.0",
    "notes": {

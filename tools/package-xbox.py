@@ -160,7 +160,7 @@ def main():
     files["default.xex"] = launcher
     files["tube360.xex"] = executable
     files["START-HERE.txt"] = (
-        f"Tube360 {args.version} - Xbox 360\n\n"
+        f"Tube360 Ultra {args.version} - Xbox 360\n\n"
         "EN: Copy this entire folder to writable Xbox storage. Open default.xex with Aurora, FSD or XeXMenu.\n"
         "Keep default.xex (launcher), tube360.xex (app) and all eight fonts (inter-*.ttf + noto-sans-arabic-*.ttf) together.\n"
         "Arabic: Settings > Language; connected letters and RTL text, controller navigation stays the same.\n"
@@ -221,7 +221,7 @@ def main():
     for name, data in (("tube360.xex", executable),):
         (args.output_dir / name).write_bytes(data)
         (args.output_dir / (name + ".sha256")).write_text(f"{digest(data)}  {name}\n")
-    folder_name = "Tube360 Teste" if args.test_package else "Tube360"
+    folder_name = "Tube360 Teste" if args.test_package else "Tube360 Ultra"
     output = args.output_dir / f"tube360-v{args.version}-xbox360.zip"
     fd, temporary = tempfile.mkstemp(prefix=output.name + ".", dir=args.output_dir)
     try:

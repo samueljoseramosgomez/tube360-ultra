@@ -129,8 +129,8 @@ async function standings(env, weekly, wk, now) {
   const c = boards.get(key);
   if (c && c.wk === wk && now - c.at < CACHE_MS && now >= c.at) return c;
   const stmt = env.DB.prepare(weekly
-    ? 'SELECT uid, name, level, wxp AS score, streak, frame, title FROM players WHERE week = ?1 AND wxp > 0 ORDER BY wxp DESC, updated ASC'
-    : 'SELECT uid, name, level, xp - base AS score, streak, frame, title FROM players WHERE xp > base ORDER BY xp - base DESC, updated ASC');
+    ? 'SELECT uid, name, level, wxp AS score, streak, frame, title FROM players WHERE week = ?1 ORDER BY wxp DESC, updated ASC'
+    : 'SELECT uid, name, level, xp - base AS score, streak, frame, title FROM players ORDER BY xp - base DESC, updated ASC');
   const { results } = await (weekly ? stmt.bind(wk) : stmt).all();
   const fresh = { at: now, wk, top: results.slice(0, TOP_MAX), scores: results.map((r) => r.score),
     uids: new Set(results.map((r) => r.uid)) };
@@ -156,7 +156,8 @@ export async function top(url, env, now = Date.now()) {
     // Una sola fila: los puntos actuales del jugador, que pueden ser más nuevos que la tabla en memoria.
     const me = await env.DB.prepare('SELECT name, xp, base, week, wxp, level, streak, frame, title FROM players WHERE uid = ?').bind(uid).first();
     const mine = me ? (weekly ? (me.week === wk ? me.wxp : 0) : me.xp - me.base) : 0;
-    if (mine > 0) {
+    // Todos aparecen, también con 0 puntos (en la semanal, si ya entraron esta semana).
+    if (me && (!weekly || me.week === wk)) {
       myScore = mine;
       myRank = 1 + above(s.scores, mine);
       if (!s.uids.has(uid)) total++;

@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60200,
-  "version": "5.2.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.2/tube360.xex",
-  "size": 13811712,
-  "sha256": "22b5c53fb336187da0c1d2f0b4eb19fac6340c94c7313272147603d3b156d292",
+  "build": 60300,
+  "version": "5.3.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3/tube360.xex",
+  "size": 13844480,
+  "sha256": "10b731f698dc67ae74d448437e6969ee299026c678fb3f421980528c38cfecfc",
   "notes": {
-    "en": "Invite friends: share your code from Progress. When a friend enters it, you get +150 XP and they get +100 XP. The Progress item in the menu now stands out.",
-    "pt": "Convide amigos: compartilhe seu código em Progresso. Quando um amigo digitar, você ganha 150 XP e ele 100 XP. O item Progresso no menu agora se destaca.",
-    "es": "Invita a tus amigos: comparte tu código desde Progreso. Cuando un amigo lo escriba, tú ganas 150 EXP y él 100 EXP. La opción Progreso del menú ahora destaca."
+    "en": "Achievements and weekly missions in Progress: 3 missions every Monday and 21 achievements that give XP. Invite codes are easier to type, also from your phone.",
+    "pt": "Conquistas e missões semanais em Progresso: 3 missões toda segunda e 21 conquistas que dão XP. O código de convite ficou mais fácil de digitar, também pelo celular.",
+    "es": "Logros y misiones semanales en Progreso: 3 misiones cada lunes y 21 logros que dan EXP. El código de invitación es más fácil de escribir, también desde el móvil."
   }
 }

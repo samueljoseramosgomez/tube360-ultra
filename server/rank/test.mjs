@@ -31,7 +31,8 @@ const b = { uid: 'bbbbbbbbbbbbbbbb', key: 'b'.repeat(32), name: 'Panda Feliz 10'
 // Al entrar, la EXP que la consola ya tenía no cuenta: todos empiezan el ranking en 0
 assert.equal(await send(a), 'ok\t300\t0');
 assert.equal(await send(b), 'ok\t900\t0');
-assert.equal((await board('all', a.uid)).trim(), '#\t0\t0\t0');
+// Todos aparecen desde el principio, también con 0 puntos
+assert.equal((await board('all', a.uid)).trim(), '#\t2\t1\t0\n1\tZorro Veloz 42\t4\t0\t3\t1\t0\t0\n2\tPanda Feliz 10\t8\t0\t9\t0\t0\t0');
 // Otra consola no puede pisar la fila de A
 assert.match(await send({ ...a, key: 'c'.repeat(32), xp: 99999 }), /^err\tbad_key/);
 // Tope: 1 hora después solo puede ganar lo de 1 hora (900/24 -> 38)
@@ -78,7 +79,7 @@ assert.match(all[1], /^1\tZorro Veloz 42\t\d+\t100\t3\t1\t0\t0$/);
 // Un jugador nuevo con mucha EXP entra con 0 y cuenta en cuanto gana algo
 const d = { uid: 'dddddddddddddddd', key: 'd'.repeat(32), name: 'Nuevo Jugador', xp: 5000, level: 1, streak: 1, week, wxp: 100 };
 assert.equal(await send(d), 'ok\t5000\t0');
-assert.equal((await rows('all', d.uid))[0], '#\t102\t0\t0');
+assert.equal((await rows('all', d.uid))[0], '#\t103\t103\t0');  // ya aparece, al final, con 0
 now += HOUR;
 await send({ ...d, xp: 5030, wxp: 130 });
 all = await rows('all', d.uid);

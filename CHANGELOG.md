@@ -4,6 +4,14 @@
 
 ### Added
 
+- Achievements and weekly missions (version 5.3, build 60300): a new **Achievements** tab in Progress, right after Profile.
+  - Three weekly missions, picked from the week and the player id (easy +40, medium +60, hard +80 XP): watch minutes, watch videos, open the app on several days, reach the daily goal, earn XP. Finishing all three gives +50 more. They renew every Monday.
+  - 21 achievements, once each (+25 to +100 XP): videos, minutes, best streak, level, daily goals, invited friends, using a friend's code, a perfect week, 10 missions, equipping an item and a holiday gift. Locked medals show their progress as a ring; the selected one shows its name, goal and progress. Achievements already earned before 5.3 are given on the first launch.
+  - Mission and achievement toasts show the achievement name and are not merged with other XP.
+- Invite code keyboard (version 5.3): the code is typed on an on-screen keyboard with the 32 valid characters (A types, X deletes, Y clears) and is sent on its own when the 8 characters are in. It can also be typed on the phone through the QR code next to the keyboard.
+- The ranking always uses the account name; the Y "Use a nickname" switch in Profile is gone (the random nickname is only used when the account name has no valid letters).
+- Ranking server: every player shows in the tables from the start, also with 0 points (the weekly table lists those who played this week).
+- The release zip now unpacks to a **Tube360 Ultra** folder (test packages: `Tube360 Teste`).
 - Invitations (version 5.2, build 60200): a new **Invite** tab in Progress.
   - Each player has an 8-character invite code made from the first 40 bits of their ranking id, without 0/O or 1/I.
   - A new player enters a friend's code with the D-pad (↑↓ change the character, ←→ move, A sends, X clears) during their first 14 days in the ranking. The friend gets +150 XP and the new player +100 XP, once per player, up to 20 friends per code, and never your own code or one back and forth.
