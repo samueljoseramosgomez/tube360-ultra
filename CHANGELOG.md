@@ -4,6 +4,7 @@
 
 ### Added
 
+- Mini player (version 5.3.2, build 60302): R3 in the video player keeps the video playing in a small frame (384x216) while you browse Home, Search, the side menu pages and Settings. The right stick moves it, R3 opens it full screen again from the same point and L3 closes it; it also closes when the video ends. In the mini player the video plays at 480p (or 360p when there is no 480p) and goes back to the chosen quality when expanded; a video without 480p or 360p, and Music or Shorts, can't go mini. Opening another video leaves the mini player. PC: P = R3, O = L3, I/J/K/L = right stick.
 - Update reward (version 5.3.1, build 60301): the first launch of each new version gives +100 XP once per account (`upd_build` in the progress file; signed out, it is given at the next sign-in). The Home update notice is now a larger card with a turning gold border, a pulsing gift, sparkles, "Update and earn XP!" and a gold "+100 XP for updating" chip; it stays 20 s. The update panel shows the same chip next to the version, and "Thanks for updating!" shows the reward. The "+100 XP" toast is not merged with other XP.
 - Achievements and weekly missions (version 5.3, build 60300): a new **Achievements** tab in Progress, right after Profile.
   - Three weekly missions, picked from the week and the player id (easy +40, medium +60, hard +80 XP): watch minutes, watch videos, open the app on several days, reach the daily goal, earn XP. Finishing all three gives +50 more. They renew every Monday.

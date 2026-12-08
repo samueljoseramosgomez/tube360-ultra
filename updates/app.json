@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60301,
-  "version": "5.3.1",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.1/tube360.xex",
-  "size": 13852672,
-  "sha256": "f6b56bfde3fc4048823db7492cbb747704d87a4b0af25a639e9addec127bf878",
+  "build": 60302,
+  "version": "5.3.2",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.2/tube360.xex",
+  "size": 13860864,
+  "sha256": "32b47307a417bbbe456b33b0df460cad5ae9da451cf845a96b3cb6c178edb0ed",
   "notes": {
-    "en": "Update and earn XP: every new version gives +100 XP the first time you open it. The update notice now stands out.",
-    "pt": "Atualize e ganhe EXP: cada versão nova dá +100 EXP na primeira vez que você a abre. O aviso de atualização agora se destaca.",
-    "es": "Actualiza y gana EXP: cada versión nueva da +100 EXP la primera vez que la abres. El aviso de actualización ahora destaca."
+    "en": "Mini player: press R3 in the video player to keep watching in a small window while you browse. Move it with the right stick; R3 expands it and L3 closes it. It plays at 480p or 360p.",
+    "pt": "Miniatura: aperte R3 no player para continuar assistindo numa janela pequena enquanto navega. Mova com o analógico direito; R3 amplia e L3 fecha. Toca em 480p ou 360p.",
+    "es": "Miniatura: pulsa R3 en el reproductor para seguir viendo en una ventana pequeña mientras navegas. Muévela con el joystick derecho; R3 la amplía y L3 la cierra. Se ve en 480p o 360p."
   }
 }

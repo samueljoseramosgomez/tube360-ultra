@@ -168,6 +168,11 @@ inline const char* arabic(Key key) {
     case Key::UpdateEarnTitle: return "حدّث واكسب نقاط الخبرة!";
     case Key::UpdateEarnChip: return "+%d نقطة خبرة للتحديث";
     case Key::ThanksReward: return "+%d نقطة خبرة مكافأة التحديث";
+    case Key::PipHint: return "مشغل مصغر";
+    case Key::PipExpand: return "تكبير";
+    case Key::PipClose: return "إغلاق";
+    case Key::PipWait: return "انتظر تحميل الفيديو لتحويله إلى مشغل مصغر.";
+    case Key::PipNoLow: return "هذا الفيديو لا يحتوي على 360p أو 480p، لذا لا يمكن تشغيله مصغرًا.";
     case Key::Progress: return "التقدم";
     case Key::ProgProfile: return "الملف";
     case Key::ProgWeekly: return "هذا الأسبوع";

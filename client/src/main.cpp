@@ -557,7 +557,7 @@ struct Thumbs {
 
 // ---------------------------------------------------------------- entrada com repetição
 struct Input {
-  enum { UP, DOWN, LEFT, RIGHT, A, B, X, Y, START, BACK, LB, RB, LT, RT, N };
+  enum { UP, DOWN, LEFT, RIGHT, A, B, X, Y, START, BACK, LB, RB, LT, RT, LS, RS, N };
   bool held[N] = {}; uint64_t since[N] = {}, lastRep[N] = {}; bool fired[N] = {};
   void set(int b, bool down, uint64_t now) {
     if (down && !held[b]) { fired[b] = true; since[b] = now; lastRep[b] = now; }
@@ -3040,6 +3040,10 @@ int run(int argc, char** argv) {
   std::string likeState; Video upNext; bool ratePanel = false; int rateSel = 0; uint64_t nextAt = 0; bool endedSent = false; uint64_t nextDeadline = 0; bool nextPending = false;
   uint64_t musicFailAt = 0; int musicFailStreak = 0;
   bool livePaused = false;
+  // Miniatura (segundo plano): o vídeo continua num quadro pequeno enquanto se navega. R3 no player liga; o analógico
+  // direito move; R3 amplia de volta; L3 fecha. Na miniatura o vídeo toca em 480p (ou 360p); sem essas alturas não liga.
+  struct Pip { bool on = false; int mode = 0; float x = -1, y = -1; uint64_t at = 0; } pip;
+  float stickX = 0, stickY = 0;  // analógico direito (-1..1, já com zona morta)
   int& quality = settings.quality;
   quality=720;
   bool& nestOut = settings.nest; int& nestOffsetMs = settings.syncMs;
@@ -3167,6 +3171,9 @@ int run(int argc, char** argv) {
     control.add(j);
   };
   auto startVideo = [&](const Video& v, double t, bool fromRemote, std::string track = {}) {
+    const bool pipStay = pip.on && v.id == playing.id;
+    if (pip.on && !pipStay) { pip.on = false; LOG("miniatura: outro video, volta a tela cheia"); }
+    const int playMode = pipStay ? pip.mode : settings.videoMode;
     bool localOpening=v.id!=playing.id || screen!=PLAYER;
     if(localOpening){recordLocal();localUI.checkpoint=SDL_GetTicks()+30000;}
     ++playerPositionRevision;
@@ -3232,9 +3239,10 @@ int run(int argc, char** argv) {
     pl.localHeight = offline.height; pl.localFps = offline.fps; pl.localItag = offline.itag; pl.localDuration = offline.duration;
     pl.outputHeight = (int)g.extent.height;  // saída SD: o Automático para em 480p (player_h264.hpp)
     pl.start(srv, v.id, t, v.title, v.dur > 0 ? v.dur : fromDisk ? offline.duration : v.dur, quality, !fromDisk && nestOut && nestAvailable && !nestSkip,
-             fromDisk || !fromRemote || !net::serverEnabled || phonePlaybackSerial != 0,false,settings.videoMode,track,v.members != yt::Membership::None);
-    if (screen != PLAYER) { backTo = screen; nav.musicNow = nav.musicSession; }
+             fromDisk || !fromRemote || !net::serverEnabled || phonePlaybackSerial != 0,false,playMode,track,v.members != yt::Membership::None);
     seekHold.cancel();
+    if (pipStay) return;  // continua na miniatura, na tela onde a pessoa está
+    if (screen != PLAYER) { backTo = screen; nav.musicNow = nav.musicSession; }
     screen = PLAYER; playerUI.reset(SDL_GetTicks());
   };
   auto requestVideo = [&](const Video& v,double t=0) {
@@ -3462,14 +3470,26 @@ int run(int argc, char** argv) {
         bool d = e.type == SDL_EVENT_KEY_DOWN; SDL_Keycode k = e.key.key;
         int b = k == SDLK_UP ? Input::UP : k == SDLK_DOWN ? Input::DOWN : k == SDLK_LEFT ? Input::LEFT : k == SDLK_RIGHT ? Input::RIGHT
               : k == SDLK_RETURN ? Input::A : k == SDLK_ESCAPE ? Input::B : k == SDLK_BACKSPACE ? Input::X : k == SDLK_TAB ? Input::Y
-              : k == SDLK_Q ? Input::LT : k == SDLK_E ? Input::RT : k == SDLK_PAGEUP ? Input::LB : k == SDLK_PAGEDOWN ? Input::RB : k == SDLK_F10 ? Input::BACK : k == SDLK_F2 ? Input::START : -1;
+              : k == SDLK_Q ? Input::LT : k == SDLK_E ? Input::RT : k == SDLK_PAGEUP ? Input::LB : k == SDLK_PAGEDOWN ? Input::RB : k == SDLK_F10 ? Input::BACK : k == SDLK_F2 ? Input::START
+              : k == SDLK_P ? Input::RS : k == SDLK_O ? Input::LS : -1;
         if (b >= 0) in.set(b, d, now);
       }
       if (e.type == SDL_EVENT_TEXT_INPUT && screen == SEARCH && !searchUI.filterOpen && query.size()+std::strlen(e.text.text)<=256) { query += e.text.text; searchUI.typed = e.text.text; }
 #endif
     }
+    stickX = stickY = 0;
+#ifndef __XSDK__
+    if (const bool* ks = SDL_GetKeyboardState(nullptr)) {
+      stickX = (ks[SDL_SCANCODE_L] ? 1.f : 0.f) - (ks[SDL_SCANCODE_J] ? 1.f : 0.f);
+      stickY = (ks[SDL_SCANCODE_K] ? 1.f : 0.f) - (ks[SDL_SCANCODE_I] ? 1.f : 0.f);
+    }
+#endif
     if (pad) {
       auto bt = [&](SDL_GamepadButton b) { return SDL_GetGamepadButton(pad, b); };
+      float rx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX) / 32767.f, ry = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32767.f;
+      auto dead = [](float v) { return std::fabs(v) < 0.25f ? 0.f : (v - std::copysign(0.25f, v)) / 0.75f; };
+      if (dead(rx) != 0 || dead(ry) != 0) { stickX = dead(rx); stickY = dead(ry); }
+      in.set(Input::LS, bt(SDL_GAMEPAD_BUTTON_LEFT_STICK), now); in.set(Input::RS, bt(SDL_GAMEPAD_BUTTON_RIGHT_STICK), now);
       float lx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.f, ly = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.f;
       in.set(Input::UP, bt(SDL_GAMEPAD_BUTTON_DPAD_UP) || ly < -0.6f, now); in.set(Input::DOWN, bt(SDL_GAMEPAD_BUTTON_DPAD_DOWN) || ly > 0.6f, now);
       in.set(Input::LEFT, bt(SDL_GAMEPAD_BUTTON_DPAD_LEFT) || lx < -0.6f, now); in.set(Input::RIGHT, bt(SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || lx > 0.6f, now);
@@ -3493,7 +3513,7 @@ int run(int argc, char** argv) {
       if (script && step >= 0 && step % 24 == 0 && step / 24 <= (int)std::strlen(script)) {
         char k = script[step / 24];
         int b = k == 'U' ? Input::UP : k == 'D' ? Input::DOWN : k == 'L' ? Input::LEFT : k == 'R' ? Input::RIGHT : k == 'A' ? Input::A
-              : k == 'B' ? Input::B : k == 'X' ? Input::X : k == 'Y' ? Input::Y : k == 'S' ? Input::START : k == '[' ? Input::LB : k == ']' ? Input::RB : k == 'l' ? Input::LT : k == 'r' ? Input::RT : k == 'v' ? Input::BACK : -1;
+              : k == 'B' ? Input::B : k == 'X' ? Input::X : k == 'Y' ? Input::Y : k == 'S' ? Input::START : k == '[' ? Input::LB : k == ']' ? Input::RB : k == 'p' ? Input::RS : k == 'o' ? Input::LS : k == 'l' ? Input::LT : k == 'r' ? Input::RT : k == 'v' ? Input::BACK : -1;
         in.set(Input::LT,k=='l',now);in.set(Input::RT,k=='r',now);
         if (b >= 0) in.fired[b] = true;
       }
@@ -3959,6 +3979,22 @@ int run(int argc, char** argv) {
     if (screen==PLAYER && !pl.live && !nav.musicNow && !shutdownAt) {
       auto action=sponsors.update(pl.position(),pl.duration,now,settings.sponsorBlock,pl.state==player::PLAYING && !pl.paused);
       if (action) sponsorSeek(action);
+    }
+    if (pip.on && screen == PLAYER) pip.on = false;
+    if (pip.on) {
+      // Analógico direito move a miniatura (mais rápido quanto mais inclinado); fica dentro da tela.
+      const float pw = 384, ph = 216;
+      if (stickX != 0 || stickY != 0) { pip.x += stickX * 16 * ui::dt60; pip.y += stickY * 16 * ui::dt60; }
+      pip.x = std::clamp(pip.x, 24.f, ui::W - pw - 24); pip.y = std::clamp(pip.y, 24.f, ui::H - ph - 64);
+      const bool ended = pl.state == player::ENDED || pl.state == player::FAILED;
+      if (in.hit(Input::RS) && !ended) {  // ampliar: volta à tela cheia na qualidade de sempre, do mesmo ponto
+        pip.on = false; double pos = pl.live ? 0 : pl.position(); bool paused = pl.paused;
+        LOG("miniatura: ampliar em %.3f", pos); uiSound.play(uisound::SELECT);
+        startVideo(playing, pos, playerFromRemote); pl.setPaused(paused);
+      } else if (in.hit(Input::LS) || ended) {  // fechar (ou o vídeo acabou): para e fica onde está
+        LOG("miniatura: fechar (%s)", ended ? "fim" : "L3"); uiSound.play(uisound::BACK);
+        const Screen keep = screen; pip.on = false; stopVideo(); screen = keep;
+      }
     }
     int optionCount = behindLive ? PlayerUI::COUNT : PlayerUI::EDGE;
     if (playerUI.selected >= optionCount) playerUI.selected = PlayerUI::CHANNEL;
@@ -4894,7 +4930,23 @@ int run(int argc, char** argv) {
         if(commit){double to=seekHold.target;bool paused=seekHold.wasPaused;LOG("busca: soltou em %.3f",to);startVideo(playing,to,playerFromRemote);pl.setPaused(paused);any=true;}
       }
       if (any) playerUI.touch(now);
-      if (in.hit(Input::BACK)) stopVideo();
+      if (in.hit(Input::RS)) {
+        // Miniatura: só vídeo (não Music nem Shorts), com 480p ou 360p disponíveis. Toca nessa altura enquanto estiver pequena.
+        auto offers = [&](int m) { for (int i = 0; i < offeredQualities.count; ++i) if (offeredQualities.modes[i] == m) return true; return false; };
+        const int m = offers(playback::FIXED480) ? playback::FIXED480 : offers(playback::FIXED360) ? playback::FIXED360 : -1;
+        if (!qualityKnown || pl.state == player::CONNECTING) { toast = tr(K::PipWait); toastUntil = now + 3500; uiSound.play(uisound::BUMP); }
+        else if (m < 0) { toast = tr(K::PipNoLow); toastUntil = now + 5000; uiSound.play(uisound::BUMP); LOG("miniatura: sem 480p/360p (mascara %d modos)", offeredQualities.count); }
+        else {
+          pip.on = true; pip.mode = m; pip.at = now;
+          if (pip.x < 0) { pip.x = ui::W - 384 - 32; pip.y = ui::H - 216 - 64; }
+          double pos = pl.live ? 0 : pl.position(); bool paused = pl.paused;
+          LOG("miniatura: ligar em %s, %.3f", playback::modeName(m), pos);
+          startVideo(playing, pos, playerFromRemote); pl.setPaused(paused);
+          ratePanel = sleepPanel = false; playerUI.panel = PlayerUI::NONE; playerUI.options = false; nextAt = 0;
+          screen = backTo == PLAYER ? HOME : backTo; uiSound.play(uisound::SELECT);
+        }
+      }
+      else if (in.hit(Input::BACK)) stopVideo();
       else if (in.hit(Input::B)) {
         if(seekHold.active){bool paused=seekHold.wasPaused;seekHold.cancel(true);pl.setPaused(paused);}
         else if(!playerUI.back(now)) {
@@ -5080,7 +5132,7 @@ int run(int argc, char** argv) {
 #endif
     gfx::begin(g);
     g.clearColor = ui::BG;  // o fundo vem da limpeza do quadro, sem pintar um retângulo de tela cheia
-    if (screen == PLAYER) {
+    if (screen == PLAYER || pip.on) {
       if (player::Frame* f = pl.take()) {
         if (f->surface) gfx::videoUse(g,videoTex,f->surface,f->pts);
         else {
@@ -6072,7 +6124,7 @@ int run(int argc, char** argv) {
           overlayMeta.update(g, ui::F_META, meta.c_str(), ui::W-80);
         }
         overlayTitle.update(g, ui::F_VIDEO_TITLE, title.c_str(), options && !transportFocus ? ui::W-520 : ui::W-80);
-        if(!panelOpen && pl.state!=player::FAILED)hint(g,40,ui::large?508:523,"Y",XY,tr(K::PlayerQuality));
+        if(!panelOpen && pl.state!=player::FAILED){float hx=hint(g,40,ui::large?508:523,"Y",XY,tr(K::PlayerQuality));hint(g,hx,ui::large?508:523,"R3",XG,tr(K::PipHint));}
         gfx::textBox(g, ui::F_VIDEO_TITLE, overlayTitle.text, 40, ui::large ? 548 : 563, ui::W-80, ui::TEXT);
         gfx::textBox(g, ui::F_META, overlayMeta.text, 40, 591, ui::W-80, rgb(0xd4d4d8));
 
@@ -6689,6 +6741,34 @@ int run(int argc, char** argv) {
       float lineH=g.fonts[ui::F_SMALL].lineH+2;
       gfx::rect(g,x,24,w,24+lineH*manualNoticeLines.size(),ui::SURFACE2,16);
       float y=36;for(const auto& line:manualNoticeLines){gfx::textBox(g,ui::F_SMALL,line,x+20,y,w-40,ui::TEXT);y+=lineH;}
+    }
+    if (pip.on && screen != PLAYER) {
+      // Miniatura: moldura em degradê, sombra, o vídeo, barra de progresso e as dicas embaixo.
+      const float pw = 384, ph = 216, x = pip.x, y = pip.y;
+      const float in = ui::fxOff() ? 1.f : std::min(1.f, float(now - pip.at) / 260.f), grow = 0.85f + 0.15f * in;
+      const float w = pw * grow, h = ph * grow, bx = x + (pw - w) / 2, by = y + (ph - h) / 2;
+      gfx::shadow(g, bx, by + 8, w, h, 16, 24, 0.6f * in);
+      gfx::hgrad(g, bx - 3, by - 3, w + 6, h + 6, ui::alpha(ui::A1, in), ui::alpha(ui::A2, in), 16);
+      gfx::rect(g, bx, by, w, h, ui::alpha(rgb(0x000000), in), 13);
+      g.video = &videoTex; pl.uiBusy = false;
+      if (videoTex.ready) gfx::videoQuad(g, bx, by, w, h, in, false);
+      else gfx::text(g, ui::F_SMALL, tr(K::Loading), bx + w / 2, by + h / 2 - 10, ui::alpha(ui::MUTED, in), 1);
+      if (!pl.live && pl.duration > 0) {
+        const float f = std::clamp(float(pl.position() / pl.duration), 0.f, 1.f);
+        gfx::rect(g, bx + 10, by + h - 10, w - 20, 4, ui::alpha(rgb(0xffffff), 0.25f * in), 2);
+        gfx::hgrad(g, bx + 10, by + h - 10, (w - 20) * f, 4, ui::alpha(ui::A1, in), ui::alpha(ui::A2, in), 2);
+      }
+      if (pl.paused) { gfx::rect(g, bx + w / 2 - 22, by + h / 2 - 22, 44, 44, ui::alpha(rgb(0x000000), 0.55f * in), 22);
+        gfx::rect(g, bx + w / 2 - 9, by + h / 2 - 10, 6, 20, ui::alpha(ui::TEXT, in), 2); gfx::rect(g, bx + w / 2 + 3, by + h / 2 - 10, 6, 20, ui::alpha(ui::TEXT, in), 2); }
+      const char* q = pip.mode == playback::FIXED480 ? "480p" : "360p";
+      const float qw = gfx::textWidth(g, ui::F_TINY, q) + 16;
+      gfx::rect(g, bx + w - qw - 8, by + 8, qw, 22, ui::alpha(rgb(0x000000), 0.6f * in), 11);
+      gfx::text(g, ui::F_TINY, q, bx + w - qw / 2 - 8, by + 11, ui::alpha(ui::TEXT, in), 1);
+      if (in > 0.6f) {
+        const float hy = by + h + 10;
+        float hx = hint(g, bx, hy, "R3", XG, tr(K::PipExpand));
+        hint(g, hx, hy, "L3", XG, tr(K::PipClose));
+      }
     }
     if (!toast.empty() && now < toastUntil) {
       std::string shown = gfx::ellipsize(g, ui::F_BODY, toast, ui::W - 100);
