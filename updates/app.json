@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60303,
-  "version": "5.3.3",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.3/tube360.xex",
-  "size": 13869056,
-  "sha256": "9955fc2522a7239e50afd0716c9d3e5c2a3a5b6fbf888b7361ca60062b0241a6",
+  "build": 60304,
+  "version": "5.3.4",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.4/tube360.xex",
+  "size": 15515648,
+  "sha256": "931a533c69f7e5813af4de6000eb70573ced2a46331e9b11cbeb52fe4281fa33",
   "notes": {
-    "en": "Tube360 Ultra now has its own icon and name in Aurora and FSD. To see it, copy the new default.xex from the 5.3.3 zip. The zip also has a box cover, background and banner for Aurora (aurora-assets folder).",
-    "pt": "O Tube360 Ultra agora tem icone e nome proprios no Aurora e no FSD. Para ver, copie o novo default.xex do zip 5.3.3. O zip tambem traz capa, fundo e banner para o Aurora (pasta aurora-assets).",
-    "es": "Tube360 Ultra ahora tiene icono y nombre propios en Aurora y FSD. Para verlo, copia el nuevo default.xex del zip 5.3.3. El zip trae también carátula, fondo y banner para Aurora (carpeta aurora-assets)."
+    "en": "Tube360 Ultra now puts its box cover and background in Aurora on its own: open the app once, then go back to Aurora. If you don't see it, refresh the artwork or restart Aurora.",
+    "pt": "O Tube360 Ultra agora coloca sozinho a capa e o fundo no Aurora: abra o app uma vez e volte ao Aurora. Se nao aparecer, atualize a arte ou reinicie o Aurora.",
+    "es": "Tube360 Ultra ahora pone sola su carátula y su fondo en Aurora: abre la app una vez y vuelve a Aurora. Si no la ves, refresca el arte o reinicia Aurora."
   }
 }

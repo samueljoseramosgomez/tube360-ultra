@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60304,
+   "version": "5.3.4",
+   "notes": {
+    "en": "Tube360 Ultra now puts its box cover and background in Aurora on its own: open the app once, then go back to Aurora. If you don't see it, refresh the artwork or restart Aurora.",
+    "pt": "O Tube360 Ultra agora coloca sozinho a capa e o fundo no Aurora: abra o app uma vez e volte ao Aurora. Se nao aparecer, atualize a arte ou reinicie o Aurora.",
+    "es": "Tube360 Ultra ahora pone sola su carátula y su fondo en Aurora: abre la app una vez y vuelve a Aurora. Si no la ves, refresca el arte o reinicia Aurora."
+   }
+  },
+  {
    "build": 60303,
    "version": "5.3.3",
    "notes": {

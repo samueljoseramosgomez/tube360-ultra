@@ -2654,6 +2654,22 @@ static void spinner(gfx::Gfx& g, float cx, float cy, float r, double t) {
 #include "update/ui.hpp"
 #include "update/thanks.hpp"
 #include "notices.hpp"
+#include "aurora_art.hpp"
+#ifdef __XSDK__
+extern "C" const unsigned char tube360_aurora_gc[], tube360_aurora_gc_end[], tube360_aurora_bk[], tube360_aurora_bk_end[];
+// Carátula e fundo no Aurora (aurora_art.hpp): em segundo plano, depois do arranque, uma vez por versão.
+static int auroraArtMain(void* data) {
+  std::unique_ptr<std::string> dir(static_cast<std::string*>(data));
+  SDL_Delay(15000);
+  const aurora_art::Art art[] = {
+      {"GC58545542.asset", tube360_aurora_gc, size_t(tube360_aurora_gc_end - tube360_aurora_gc)},
+      {"BK58545542.asset", tube360_aurora_bk, size_t(tube360_aurora_bk_end - tube360_aurora_bk)}};
+  bool skipped = false;
+  auto r = aurora_art::installOnce(*dir + "aurora-art.txt", updates::buildId, {"hdd:/", "usb0:/", "usb1:/", "usb2:/"}, art, 2, &skipped);
+  if (!skipped) LOG("aurora: %d instalação(ões), %d pasta(s) do título, %d arquivo(s) escrito(s), %d falha(s)", r.roots, r.folders, r.written, r.failed);
+  return 0;
+}
+#endif
 #include "progress.hpp"
 #include "rank.hpp"
 #include "progress_ui.hpp"
@@ -3075,6 +3091,9 @@ int run(int argc, char** argv) {
   // "¡Gracias por actualizar!": uma vez, na primeira abertura de uma versão mais nova que a última vista.
   // Instalação nova (sem settings.txt) só registra a versão. XT_THANKS=1 força a janela para teste.
   updates::Thanks thanksUI; thanksUI.sound = &uiSound;
+#ifdef __XSDK__
+  if (SDL_Thread* t = SDL_CreateThread(auroraArtMain, "aurora-art", new std::string(assets))) SDL_DetachThread(t);
+#endif
   notices::UsbNotice usbNotice; usbNotice.sound = &uiSound; usbNotice.begin();  // aberto de um pendrive: pedir para copiar ao HD
   notices::CacheNotice cacheNotice; cacheNotice.sound = &uiSound;              // cache acima de 90%: oferecer esvaziar
   bool thanksNotesSaved = false;
