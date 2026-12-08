@@ -2657,15 +2657,16 @@ static void spinner(gfx::Gfx& g, float cx, float cy, float r, double t) {
 #include "aurora_art.hpp"
 #ifdef __XSDK__
 extern "C" const unsigned char tube360_aurora_gc[], tube360_aurora_gc_end[], tube360_aurora_bk[], tube360_aurora_bk_end[];
-// Carátula e fundo no Aurora (aurora_art.hpp): em segundo plano, depois do arranque, uma vez por versão.
+// Carátula e fundo no Aurora (aurora_art.hpp): em segundo plano, depois do arranque; tenta a cada abertura até conseguir, depois uma vez por versão.
 static int auroraArtMain(void* data) {
   std::unique_ptr<std::string> dir(static_cast<std::string*>(data));
   SDL_Delay(15000);
   const aurora_art::Art art[] = {
-      {"GC58545542.asset", tube360_aurora_gc, size_t(tube360_aurora_gc_end - tube360_aurora_gc)},
-      {"BK58545542.asset", tube360_aurora_bk, size_t(tube360_aurora_bk_end - tube360_aurora_bk)}};
+      {"GC58545542.asset", 2, tube360_aurora_gc, size_t(tube360_aurora_gc_end - tube360_aurora_gc)},
+      {"BK58545542.asset", 4, tube360_aurora_bk, size_t(tube360_aurora_bk_end - tube360_aurora_bk)}};
+  std::remove((*dir + "aurora-art.txt").c_str());  // 5.3.4 marcou pastas sem escrever nada (GC/BK vazios do Aurora)
   bool skipped = false;
-  auto r = aurora_art::installOnce(*dir + "aurora-art.txt", updates::buildId, {"hdd:/", "usb0:/", "usb1:/", "usb2:/"}, art, 2, &skipped);
+  auto r = aurora_art::installOnce(*dir + "aurora-art2.txt", updates::buildId, {"hdd:/", "usb0:/", "usb1:/", "usb2:/"}, art, 2, &skipped);
   if (!skipped) LOG("aurora: %d instalação(ões), %d pasta(s) do título, %d arquivo(s) escrito(s), %d falha(s)", r.roots, r.folders, r.written, r.failed);
   return 0;
 }

@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60304,
-  "version": "5.3.4",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.4/tube360.xex",
+  "build": 60305,
+  "version": "5.3.5",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.5/tube360.xex",
   "size": 15515648,
-  "sha256": "931a533c69f7e5813af4de6000eb70573ced2a46331e9b11cbeb52fe4281fa33",
+  "sha256": "60e0fa767b171ac31de6f337eb5d28a80bb6aff4e5cb86a091d14d4bca38d41e",
   "notes": {
-    "en": "Tube360 Ultra now puts its box cover and background in Aurora on its own: open the app once, then go back to Aurora. If you don't see it, refresh the artwork or restart Aurora.",
-    "pt": "O Tube360 Ultra agora coloca sozinho a capa e o fundo no Aurora: abra o app uma vez e volte ao Aurora. Se nao aparecer, atualize a arte ou reinicie o Aurora.",
-    "es": "Tube360 Ultra ahora pone sola su carátula y su fondo en Aurora: abre la app una vez y vuelve a Aurora. Si no la ves, refresca el arte o reinicia Aurora."
+    "en": "Fix: the Aurora cover now shows. Aurora leaves empty cover files and 5.3.4 didn't replace them. Open Tube360 once, wait a few seconds and go back to Aurora (refresh the artwork or restart Aurora if needed).",
+    "pt": "Correcao: a capa no Aurora agora aparece. O Aurora deixa arquivos de capa vazios e a 5.3.4 nao os substituia. Abra o Tube360 uma vez, espere alguns segundos e volte ao Aurora (atualize a arte ou reinicie o Aurora se precisar).",
+    "es": "Arreglo: ahora sí aparece la carátula en Aurora. Aurora deja archivos de carátula vacíos y la 5.3.4 no los reemplazaba. Abre Tube360 una vez, espera unos segundos y vuelve a Aurora (refresca el arte o reinicia Aurora si hace falta)."
   }
 }
