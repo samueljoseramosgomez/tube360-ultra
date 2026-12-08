@@ -190,7 +190,7 @@ public:
         Trace trace{this,&r.trace,res.timing,r.media}; Headers incoming{&res,&trace};
         tlsDiagnostic={0,&trace,&certificateFlags};
         std::memset(errorBuffer,0,sizeof(errorBuffer));
-        bool publicRoots=r.update || url=="https://tube360.hypermind.space/api/report";
+        bool publicRoots=r.update || r.publicCa || url=="https://tube360.hypermind.space/api/report";
         curl_blob ca{const_cast<char*>(publicRoots ? updateRoots : ytRoots), publicRoots ? sizeof(updateRoots) : sizeof(ytRoots), CURL_BLOB_NOCOPY};
         curl_slist* headers = nullptr;
         CURLcode setup = CURLE_OK;

@@ -1,0 +1,104 @@
+// Ranking compartido de Tube360 Ultra: Cloudflare Worker + base D1 (SQLite).
+//
+//   POST /v1/submit  (formulario) uid, key, name, xp, level, streak, week, wxp, v  ->  "ok\t<xp>\t<wxp>"
+//   GET  /v1/top?b=week|all&uid=<uid>&n=10                                        ->  texto con tabulaciones:
+//        "#\t<jugadores>\t<mi puesto>\t<mis puntos>"  y luego  "<puesto>\t<apodo>\t<nivel>\t<puntos>\t<racha>\t<soy yo 0/1>"
+//
+// Texto plano en vez de JSON: la Xbox 360 lo lee sin un analizador. Privacidad: solo un id aleatorio y un apodo
+// generado por la app; nada de la cuenta de YouTube ni de la consola.
+// Antitrampas: la clave secreta de cada consola protege su fila, y la EXP solo puede subir lo que la app da como
+// máximo en el tiempo transcurrido (la app tiene topes diarios; aquí el tope es más generoso).
+
+const MAX_PER_DAY = 900;     // EXP máxima por día que acepta el servidor
+const FIRST_MAX = 5000;      // primer envío (EXP ganada antes de que existiera el servidor)
+const MIN_GAP_MS = 30_000;   // un envío cada 30 s por consola
+const NAME_RE = /^[\p{L}\p{N} ]{3,24}$/u;
+
+const dayNow = () => Math.floor(Date.now() / 86_400_000);
+const weekOf = (day) => Math.floor((day + 3) / 7);  // semanas de lunes a domingo, igual que la app
+const xpAt = (level) => { const l = Math.min(Math.max(level, 1), 99) - 1; return 60 * l + 10 * l * (l - 1); };
+const levelOf = (xp) => { let l = 1; while (l < 99 && xp >= xpAt(l + 1)) l++; return l; };
+const int = (v, lo, hi) => { const n = Number.parseInt(String(v ?? ''), 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo; };
+
+function text(body, status = 200) {
+  return new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+}
+async function sha256(s) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function submit(req, env, now = Date.now()) {
+  const f = await req.formData();
+  const uid = String(f.get('uid') || ''), key = String(f.get('key') || '');
+  if (!/^[0-9a-f]{16}$/.test(uid) || !/^[0-9a-f]{32}$/.test(key)) return text('err\tbad_id', 400);
+  let name = String(f.get('name') || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  if (!NAME_RE.test(name)) name = 'Player ' + uid.slice(0, 4);
+  const xp = int(f.get('xp'), 0, 100_000_000), streak = int(f.get('streak'), 0, 100_000);
+  const week = int(f.get('week'), 0, 10_000_000), wxp = int(f.get('wxp'), 0, 100_000_000);
+  const serverWeek = weekOf(Math.floor(now / 86_400_000));
+  const hash = await sha256(key);
+
+  const row = await env.DB.prepare('SELECT keyhash, xp, streak, week, wxp, updated, created FROM players WHERE uid = ?').bind(uid).first();
+  if (row && row.keyhash !== hash) return text('err\tbad_key', 403);
+  if (row && now - row.updated < MIN_GAP_MS) return text(`ok\t${row.xp}\t${row.wxp}`);
+
+  const prevXp = row ? row.xp : 0;
+  const days = row ? Math.max(0, now - row.updated) / 86_400_000 : 0;
+  const allowed = row ? prevXp + Math.ceil(MAX_PER_DAY * Math.max(days, 1 / 24)) : FIRST_MAX;
+  const newXp = Math.max(prevXp, Math.min(xp, allowed));
+  const gained = newXp - prevXp;
+  // Semana: solo cuenta si la consola está en la misma semana que el servidor (UTC); no puede crecer más que el total.
+  const prevWxp = row && row.week === serverWeek ? row.wxp : 0;
+  const newWxp = week === serverWeek ? Math.max(prevWxp, Math.min(wxp, prevWxp + gained, MAX_PER_DAY * 7, newXp)) : prevWxp;
+  const newStreak = row ? Math.min(streak, row.streak + Math.ceil(days) + 1) : Math.min(streak, 3650);
+
+  await env.DB.prepare(
+    `INSERT INTO players (uid, keyhash, name, xp, level, streak, week, wxp, updated, created)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)
+     ON CONFLICT(uid) DO UPDATE SET name = excluded.name, xp = excluded.xp, level = excluded.level, streak = excluded.streak,
+       week = excluded.week, wxp = excluded.wxp, updated = excluded.updated`
+  ).bind(uid, hash, name, newXp, levelOf(newXp), newStreak, serverWeek, newWxp, now).run();
+  return text(`ok\t${newXp}\t${newWxp}`);
+}
+
+export async function top(url, env, now = Date.now()) {
+  const weekly = url.searchParams.get('b') === 'week';
+  const n = int(url.searchParams.get('n') || 10, 1, 20);
+  const uid = String(url.searchParams.get('uid') || '');
+  const wk = weekOf(Math.floor(now / 86_400_000));
+  const score = weekly ? 'wxp' : 'xp';
+  const where = weekly ? 'week = ?1 AND wxp > 0' : 'xp > 0';
+  const bind = (stmt, ...rest) => (weekly ? stmt.bind(wk, ...rest) : stmt.bind(...rest));
+  const { results } = await bind(env.DB.prepare(
+    `SELECT uid, name, level, ${score} AS score, streak FROM players WHERE ${where} ORDER BY ${score} DESC, updated ASC LIMIT ${weekly ? '?2' : '?1'}`), n).all();
+  const total = (await bind(env.DB.prepare(`SELECT COUNT(*) AS c FROM players WHERE ${where}`)).first()).c;
+  let myRank = 0, myScore = 0;
+  if (/^[0-9a-f]{16}$/.test(uid)) {
+    const me = await env.DB.prepare('SELECT xp, week, wxp FROM players WHERE uid = ?').bind(uid).first();
+    const mine = me ? (weekly ? (me.week === wk ? me.wxp : 0) : me.xp) : 0;
+    if (mine > 0) {
+      myScore = mine;
+      myRank = 1 + (await bind(env.DB.prepare(`SELECT COUNT(*) AS c FROM players WHERE ${where} AND ${score} > ${weekly ? '?2' : '?1'}`), mine).first()).c;
+    }
+  }
+  const clean = (s) => String(s).replace(/[\t\r\n]/g, ' ');
+  const lines = [`#\t${total}\t${myRank}\t${myScore}`];
+  results.forEach((r, i) => lines.push(`${i + 1}\t${clean(r.name)}\t${r.level}\t${r.score}\t${r.streak}\t${r.uid === uid ? 1 : 0}`));
+  return text(lines.join('\n') + '\n');
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    try {
+      if (req.method === 'POST' && url.pathname === '/v1/submit') return await submit(req, env);
+      if (req.method === 'GET' && url.pathname === '/v1/top') return await top(url, env);
+      if (req.method === 'GET' && url.pathname === '/') return text('Tube360 Ultra rank: ok\n');
+      return text('err\tnot_found', 404);
+    } catch (e) {
+      console.error(e);
+      return text('err\tserver', 500);
+    }
+  },
+};

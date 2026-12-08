@@ -4,6 +4,19 @@
 
 ### Added
 
+- Progress (version 5.0, build 60000): a **Progress** item (trophy) in the side menu, between Phone and Settings.
+  - XP: daily visit +10 plus +2 per streak day (up to +14); +2 per minute of video playing (up to 120 a day); +5 per video watched for 3 minutes (up to 50 a day); +10 for the 30 XP daily goal.
+  - 99 levels and 9 ranks, from Rookie to Ultra.
+  - Daily streak with the current week's days.
+  - Unlockables equipped from the **Items** tab: 12 app colors, which change the accent of the whole interface, and 9 Home particle effects. Saved in `progress.txt`.
+  - Holidays that everyone sees by date, with their own Home particles, a greeting, double XP and a +30 gift once a year: New Year, Valentine's, Women's Day, Children's Day, Mother's Day, Father's Day, Love & Friendship, Halloween, Men's Day and Christmas. They can be turned off in Items.
+  - Welcome panel for new and updated users (+25 XP), then a 5-step guide shown in a corner card (+20 each, +50 at the end). The first steps are opening Settings and changing an option.
+  - "+XP" and "Level up!" toasts. During a video they wait until you leave the player.
+  - Animations are fewer with reduced animations and turned off with animations off.
+- Shared ranking (version 5.0, build 60000): **This week** and **Global top** tabs, read from a Cloudflare Worker + D1 server in `server/rank`. Its address comes from `updates/rank-url.txt` on GitHub or a local `rank-url.txt`.
+  - Each console sends only a random id, the hash of a secret key and a random nickname. Y picks a new nickname.
+  - The server caps XP growth by elapsed time.
+  - Without a server the tabs say the ranking isn't available yet.
 - USB notice (version 4.5.9, build 50509): when Tube360 runs from a USB drive (the kernel's image path is `\Device\Mass…` or `Usb…`), Home opens a panel where files and folders fly from a USB stick to a hard drive while the line between them fills, with "Tube360 is on a USB drive", why it matters (cache, downloads and updates are slower or can fail) and three steps: copy the Tube360 folder, paste it on the hard drive, open default.xex from there. It shows on every launch from USB and A or B closes it; there is no "don't show again". It comes before the "Thanks for updating" window. `XT_USB=1` simulates it on PC.
 - Cache notice (version 4.5.9, build 50509): when the disk cache (200 MB thumbnails + 480 MB media) passes 90 %, Home opens a panel once per session with the usage in a bar ("632 / 680 MB"), A **Clear cache** (empties both rings and the saved Home) or B **Not now**. Checked every 30 s while Home is free. `XT_CACHE_FULL=1` forces it on PC.
 

@@ -1,0 +1,365 @@
+#pragma once
+// Progresso estilo "liga": EXP, racha diária, níveis, rangos, objetos desbloqueáveis e temas de temporada.
+// Só lógica e arquivo (progress.txt ao lado de settings.txt); o desenho fica em progress_ui.hpp e o ranking em rank.hpp.
+//
+// Regras de EXP (com tetos diários para ninguém "farmar" deixando um vídeo rodando a noite toda):
+//   - Visita diária: +10, e +2 por dia de racha (até +14).
+//   - Assistir: +2 por minuto de vídeo tocando, até 120 por dia. Em data comemorativa vale o dobro (teto também).
+//   - Vídeo assistido (3 min do mesmo vídeo): +5, até 50 por dia.
+//   - Meta diária (30 EXP no dia): +10.
+//   - Guia: +25 de boas-vindas, +20 por passo e +50 ao terminar.
+//   - Presente de temporada: +30 na primeira abertura em cada data comemorativa do ano.
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <string>
+#include <vector>
+#include "i18n.hpp"
+
+namespace prog {
+using std::string;
+
+struct Name {
+    const char* t[4];
+    const char* get(i18n::Lang l) const { int i = int(l); return t[i >= 0 && i < 4 ? i : 0]; }
+};
+
+// ---------- Calendário (dias desde 1970-01-01, hora local) ----------
+inline int daysFromCivil(int y, int m, int d) {
+    y -= m <= 2;
+    const int era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = unsigned(y - era * 400);
+    const unsigned doy = unsigned((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1);
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + int(doe) - 719468;
+}
+inline int weekOf(int day) { return (day + 3) / 7; }        // semanas começam na segunda-feira
+inline int weekdayMon0(int day) { return (day + 3) % 7; }   // 0 = segunda ... 6 = domingo
+// n-ésimo dia da semana (0 = segunda) do mês.
+inline int nthWeekday(int y, int m, int weekday, int n) {
+    int first = daysFromCivil(y, m, 1);
+    return first + (weekday - weekdayMon0(first) + 7) % 7 + 7 * (n - 1);
+}
+struct Date { int y = 0, m = 0, d = 0, day = 0; bool valid = false; };
+// Relógio do console. Antes de 2024 o relógio não foi acertado: sem racha nem temporadas.
+// XT_DATE=AAAA-MM-DD simula uma data nos testes.
+inline Date today() {
+    Date r;
+    if (const char* fake = std::getenv("XT_DATE")) {
+        if (std::sscanf(fake, "%d-%d-%d", &r.y, &r.m, &r.d) == 3) { r.day = daysFromCivil(r.y, r.m, r.d); r.valid = true; return r; }
+    }
+    std::time_t t = std::time(nullptr);
+    std::tm* lt = std::localtime(&t);
+    if (!lt) return r;
+    r.y = lt->tm_year + 1900; r.m = lt->tm_mon + 1; r.d = lt->tm_mday;
+    r.day = daysFromCivil(r.y, r.m, r.d);
+    r.valid = r.y >= 2024 && r.y < 2100;
+    return r;
+}
+
+// ---------- Efeitos de partículas (objetos e temporadas) ----------
+enum Fx { FX_NONE, FX_BUBBLES, FX_STARS, FX_FIREFLIES, FX_SNOW, FX_PETALS, FX_CONFETTI, FX_HEARTS, FX_AURORA, FX_BATS, FX_BALLOONS, FX_COUNT };
+
+// ---------- Datas comemorativas: todos veem, conforme o calendário ----------
+enum Season { S_NONE, S_NEW_YEAR, S_VALENTINE, S_WOMEN, S_CHILD, S_MOTHER, S_FATHER, S_FRIENDSHIP, S_HALLOWEEN, S_MEN, S_CHRISTMAS, S_COUNT };
+struct SeasonInfo { Name name; Name greeting; Fx fx; uint32_t c1, c2; const char* key; };
+inline const SeasonInfo& seasonInfo(int s) {
+    static const SeasonInfo table[S_COUNT] = {
+        {{{"", "", "", ""}}, {{"", "", "", ""}}, FX_NONE, 0xff0f3c, 0xff5a52, "none"},
+        {{{"New Year", "Ano Novo", "Año Nuevo", "رأس السنة"}}, {{"Happy New Year!", "Feliz Ano Novo!", "¡Feliz Año Nuevo!", "سنة سعيدة!"}}, FX_CONFETTI, 0xffd23f, 0xfff4c2, "newyear"},
+        {{{"Valentine's Day", "Dia dos Namorados", "San Valentín", "عيد الحب"}}, {{"Happy Valentine's Day!", "Feliz Dia dos Namorados!", "¡Feliz San Valentín!", "عيد حب سعيد!"}}, FX_HEARTS, 0xff3d7f, 0xff9ec4, "valentine"},
+        {{{"Women's Day", "Dia da Mulher", "Día de la Mujer", "يوم المرأة"}}, {{"Happy Women's Day!", "Feliz Dia da Mulher!", "¡Feliz Día de la Mujer!", "يوم امرأة سعيد!"}}, FX_PETALS, 0xa855f7, 0xf0abfc, "women"},
+        {{{"Children's Day", "Dia das Crianças", "Día del Niño", "يوم الطفل"}}, {{"Happy Children's Day!", "Feliz Dia das Crianças!", "¡Feliz Día del Niño!", "يوم طفل سعيد!"}}, FX_BALLOONS, 0x38bdf8, 0xfacc15, "children"},
+        {{{"Mother's Day", "Dia das Mães", "Día de la Madre", "عيد الأم"}}, {{"Happy Mother's Day!", "Feliz Dia das Mães!", "¡Feliz Día de la Madre!", "عيد أم سعيد!"}}, FX_PETALS, 0xf472b6, 0xfbcfe8, "mother"},
+        {{{"Father's Day", "Dia dos Pais", "Día del Padre", "عيد الأب"}}, {{"Happy Father's Day!", "Feliz Dia dos Pais!", "¡Feliz Día del Padre!", "عيد أب سعيد!"}}, FX_STARS, 0x3b82f6, 0x93c5fd, "father"},
+        {{{"Love & Friendship", "Amor e Amizade", "Amor y Amistad", "الحب والصداقة"}}, {{"Happy Love & Friendship Day!", "Feliz Dia do Amor e da Amizade!", "¡Feliz Día del Amor y la Amistad!", "يوم حب وصداقة سعيد!"}}, FX_HEARTS, 0xfacc15, 0xff5a8a, "friendship"},
+        {{{"Halloween", "Halloween", "Halloween", "الهالوين"}}, {{"Happy Halloween!", "Feliz Halloween!", "¡Feliz Halloween!", "هالوين سعيد!"}}, FX_BATS, 0xff7a00, 0x8b5cf6, "halloween"},
+        {{{"Men's Day", "Dia do Homem", "Día del Hombre", "يوم الرجل"}}, {{"Happy Men's Day!", "Feliz Dia do Homem!", "¡Feliz Día del Hombre!", "يوم رجل سعيد!"}}, FX_STARS, 0x0ea5e9, 0x22d3ee, "men"},
+        {{{"Christmas", "Natal", "Navidad", "عيد الميلاد"}}, {{"Merry Christmas!", "Feliz Natal!", "¡Feliz Navidad!", "عيد ميلاد مجيد!"}}, FX_SNOW, 0xe11d48, 0x22c55e, "christmas"},
+    };
+    return table[s >= 0 && s < S_COUNT ? s : 0];
+}
+inline int seasonOf(const Date& d) {
+    if (const char* fake = std::getenv("XT_SEASON")) {
+        for (int s = 1; s < S_COUNT; ++s) if (!std::strcmp(fake, seasonInfo(s).key)) return s;
+    }
+    if (!d.valid) return S_NONE;
+    const int m = d.m, day = d.d, n = d.day;
+    if ((m == 12 && day == 31) || (m == 1 && day <= 2)) return S_NEW_YEAR;
+    if (m == 2 && day >= 12 && day <= 15) return S_VALENTINE;
+    if (m == 3 && day >= 7 && day <= 9) return S_WOMEN;
+    if (m == 4 && day >= 28) return S_CHILD;
+    if (m == 5) { int sun = nthWeekday(d.y, 5, 6, 2); if (n >= sun - 3 && n <= sun) return S_MOTHER; }
+    if (m == 6) { int sun = nthWeekday(d.y, 6, 6, 3); if (n >= sun - 3 && n <= sun) return S_FATHER; }
+    if (m == 9) { int sat = nthWeekday(d.y, 9, 5, 3); if (n >= sat - 3 && n <= sat + 1) return S_FRIENDSHIP; }
+    if ((m == 10 && day >= 25) || (m == 11 && day <= 2)) return S_HALLOWEEN;
+    if (m == 11 && day >= 18 && day <= 20) return S_MEN;
+    if (m == 12 && day <= 30) return S_CHRISTMAS;
+    return S_NONE;
+}
+
+// ---------- Níveis e rangos ----------
+inline constexpr int MAX_LEVEL = 99;
+// EXP total para chegar ao nível L: cada nível pede 20 a mais que o anterior, começando em 60.
+inline int xpAt(int level) { int l = std::clamp(level, 1, MAX_LEVEL) - 1; return 60 * l + 10 * l * (l - 1); }
+inline int levelOf(int xp) { int l = 1; while (l < MAX_LEVEL && xp >= xpAt(l + 1)) ++l; return l; }
+
+struct RankInfo { int level; Name name; uint32_t c1, c2; };
+inline constexpr int RANK_COUNT = 9;
+inline const RankInfo& rankInfo(int i) {
+    static const RankInfo table[RANK_COUNT] = {
+        {1,  {{"Rookie", "Novato", "Novato", "مبتدئ"}}, 0x9ca3af, 0xd4d4d8},
+        {3,  {{"Apprentice", "Aprendiz", "Aprendiz", "متدرب"}}, 0xb45309, 0xf59e0b},
+        {6,  {{"Viewer", "Espectador", "Espectador", "مشاهد"}}, 0x16a34a, 0x4ade80},
+        {10, {{"Fan", "Fã", "Fan", "معجب"}}, 0x2563eb, 0x60a5fa},
+        {15, {{"Cinephile", "Cinéfilo", "Cinéfilo", "عاشق السينما"}}, 0x7c3aed, 0xc084fc},
+        {20, {{"Expert", "Especialista", "Experto", "خبير"}}, 0x0891b2, 0x22d3ee},
+        {30, {{"Master", "Mestre", "Maestro", "أستاذ"}}, 0xb8860b, 0xffd700},
+        {45, {{"Legend", "Lenda", "Leyenda", "أسطورة"}}, 0xdc2626, 0xff7a59},
+        {60, {{"Ultra", "Ultra", "Ultra", "ألترا"}}, 0xff0f3c, 0xffd23f},
+    };
+    return table[std::clamp(i, 0, RANK_COUNT - 1)];
+}
+inline int rankOf(int level) { int r = 0; while (r + 1 < RANK_COUNT && level >= rankInfo(r + 1).level) ++r; return r; }
+
+// ---------- Objetos: cor de destaque do app e efeito da tela inicial ----------
+struct AccentInfo { int level; Name name; uint32_t c1, c2; };
+inline constexpr int ACCENT_COUNT = 12;
+inline const AccentInfo& accentInfo(int i) {
+    static const AccentInfo table[ACCENT_COUNT] = {
+        {1,  {{"Tube360 red", "Vermelho Tube360", "Rojo Tube360", "أحمر Tube360"}}, 0xff0f3c, 0xff5a52},
+        {2,  {{"Ocean blue", "Azul oceano", "Azul océano", "أزرق المحيط"}}, 0x2563eb, 0x38bdf8},
+        {4,  {{"Mint green", "Verde menta", "Verde menta", "أخضر النعناع"}}, 0x16a34a, 0x4ade80},
+        {6,  {{"Violet", "Violeta", "Violeta", "بنفسجي"}}, 0x7c3aed, 0xc084fc},
+        {8,  {{"Orange", "Laranja", "Naranja", "برتقالي"}}, 0xea580c, 0xfbbf24},
+        {11, {{"Pink", "Rosa", "Rosa", "وردي"}}, 0xdb2777, 0xf472b6},
+        {14, {{"Cyan", "Ciano", "Cian", "سماوي"}}, 0x0891b2, 0x22d3ee},
+        {18, {{"Gold", "Dourado", "Dorado", "ذهبي"}}, 0xb8860b, 0xffd700},
+        {22, {{"Xbox green", "Verde Xbox", "Verde Xbox", "أخضر Xbox"}}, 0x107c10, 0x9bf00b},
+        {27, {{"Sunset", "Pôr do sol", "Atardecer", "غروب"}}, 0xf43f5e, 0xf59e0b},
+        {33, {{"Midnight", "Meia-noite", "Medianoche", "منتصف الليل"}}, 0x4338ca, 0xec4899},
+        {45, {{"Legend", "Lenda", "Leyenda", "أسطورة"}}, 0xff0f3c, 0xffd700},
+    };
+    return table[std::clamp(i, 0, ACCENT_COUNT - 1)];
+}
+struct EffectInfo { int level; Name name; Fx fx; };
+inline constexpr int EFFECT_COUNT = 9;
+inline const EffectInfo& effectInfo(int i) {
+    static const EffectInfo table[EFFECT_COUNT] = {
+        {1,  {{"None", "Nenhum", "Ninguno", "بدون"}}, FX_NONE},
+        {3,  {{"Bubbles", "Bolhas", "Burbujas", "فقاعات"}}, FX_BUBBLES},
+        {5,  {{"Stars", "Estrelas", "Estrellas", "نجوم"}}, FX_STARS},
+        {9,  {{"Fireflies", "Vaga-lumes", "Luciérnagas", "يراعات"}}, FX_FIREFLIES},
+        {12, {{"Snow", "Neve", "Nieve", "ثلج"}}, FX_SNOW},
+        {16, {{"Petals", "Pétalas", "Pétalos", "بتلات"}}, FX_PETALS},
+        {20, {{"Confetti", "Confete", "Confeti", "قصاصات"}}, FX_CONFETTI},
+        {25, {{"Hearts", "Corações", "Corazones", "قلوب"}}, FX_HEARTS},
+        {35, {{"Aurora", "Aurora", "Aurora", "شفق"}}, FX_AURORA},
+    };
+    return table[std::clamp(i, 0, EFFECT_COUNT - 1)];
+}
+
+// ---------- Guia de boas-vindas ----------
+enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
+enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT };
+
+inline constexpr int DAILY_GOAL = 30, WATCH_CAP = 120, VIDEO_CAP = 50;
+
+// Gerador simples (xorshift64*) para id, chave e apelido; a entropia vem do relógio e do contador de desempenho.
+struct Rng {
+    uint64_t s;
+    explicit Rng(uint64_t seed) : s(seed ? seed : 0x9e3779b97f4a7c15ull) {}
+    uint64_t next() { s ^= s >> 12; s ^= s << 25; s ^= s >> 27; return s * 2685821657736338717ull; }
+    string hex(int n) { static const char* d = "0123456789abcdef"; string r; while ((int)r.size() < n) { uint64_t v = next(); for (int i = 0; i < 16 && (int)r.size() < n; ++i, v >>= 4) r += d[v & 15]; } return r; }
+};
+// Apelido anônimo e amigável ("Zorro Veloz 42"): ninguém aparece no ranking com dados da conta.
+inline string randomName(i18n::Lang lang, uint64_t seed) {
+    static const char* adjEn[] = {"Swift","Brave","Happy","Wise","Bright","Bold","Calm","Epic","Clever","Loyal","Rapid","Cool"};
+    static const char* nounEn[] = {"Fox","Tiger","Falcon","Wolf","Panda","Owl","Dolphin","Puma","Koala","Dragon","Jaguar","Lion"};
+    static const char* adjPt[] = {"Veloz","Valente","Feliz","Sábio","Brilhante","Audaz","Tranquilo","Épico","Astuto","Leal","Rápido","Genial"};
+    static const char* nounPt[] = {"Lobo","Tigre","Falcão","Panda","Golfinho","Puma","Coala","Dragão","Jaguar","Leão","Urso","Gavião"};
+    static const char* adjEs[] = {"Veloz","Valiente","Feliz","Sabio","Brillante","Audaz","Tranquilo","Épico","Astuto","Leal","Rápido","Genial"};
+    static const char* nounEs[] = {"Zorro","Tigre","Halcón","Lobo","Panda","Búho","Delfín","Puma","Koala","Dragón","Jaguar","León"};
+    Rng r(seed);
+    int a = int(r.next() % 12), n = int(r.next() % 12), num = int(r.next() % 90) + 10;
+    if (lang == i18n::Lang::PT) return string(nounPt[n]) + " " + adjPt[a] + " " + std::to_string(num);
+    if (lang == i18n::Lang::ES) return string(nounEs[n]) + " " + adjEs[a] + " " + std::to_string(num);
+    return string(adjEn[a]) + " " + nounEn[n] + " " + std::to_string(num);
+}
+
+struct Event { int xp = 0; Reason why = R_DAILY; int level = 0, oldLevel = 0; };
+
+struct Progress {
+    // Guardado
+    int xp = 0, week = 0, weekXp = 0;
+    int streak = 0, best = 0, lastDay = 0;
+    uint32_t activeMask = 0;  // bit k = ativo no dia lastDay - k
+    int todayDay = 0, todayXp = 0, todayWatch = 0, todayVideo = 0;
+    bool goalDone = false;
+    int minutes = 0, videos = 0;
+    unsigned guide = 0; bool welcomed = false, guideDone = false;
+    int accent = 0, effect = 0; bool seasonal = true;
+    int gift[S_COUNT] = {};  // ano do último presente de cada temporada
+    string uid, key, name;
+    // Sessão
+    bool existed = false, dirty = false;
+    uint64_t savedAt = 0;
+    int season = S_NONE;
+    Date date;
+    int watchMs = 0, videoMs = 0; string videoId; bool videoCounted = false;
+    std::vector<Event> events;  // para os avisos "+20 EXP" e "¡Subiste de nivel!"
+    string dir;
+
+    int level() const { return levelOf(xp); }
+    int rank() const { return rankOf(level()); }
+    bool unlockedAccent(int i) const { return level() >= accentInfo(i).level; }
+    bool unlockedEffect(int i) const { return level() >= effectInfo(i).level; }
+    bool guideActive() const { return welcomed && !guideDone; }
+    int guideStep() const { for (int s = 0; s < STEP_COUNT; ++s) if (!(guide & (1u << s))) return s; return STEP_COUNT; }
+    int guideCount() const { int n = 0; for (int s = 0; s < STEP_COUNT; ++s) n += (guide >> s) & 1; return n; }
+    bool doubleXp() const { return season != S_NONE; }
+    // Dia da semana atual (0 = segunda) teve atividade?
+    bool activeOn(int day) const { int k = lastDay - day; return lastDay > 0 && k >= 0 && k < 32 && ((activeMask >> k) & 1u); }
+
+    void add(int amount, Reason why) {
+        if (amount <= 0) return;
+        int before = level();
+        xp += amount; weekXp += amount; todayXp += amount; dirty = true;
+        Event e; e.xp = amount; e.why = why; e.oldLevel = before; e.level = level();
+        events.push_back(e);
+        if (!goalDone && todayXp >= DAILY_GOAL && why != R_GOAL) { goalDone = true; add(10, R_GOAL); }
+    }
+
+    // Troca de dia e de semana (também à meia-noite com o app aberto).
+    void roll() {
+        Date d = today();
+        if (!d.valid) { date = d; season = seasonOf(d); return; }
+        if (d.day == date.day && date.valid) return;
+        date = d; season = seasonOf(d);
+        if (d.day != todayDay) { todayDay = d.day; todayXp = todayWatch = todayVideo = 0; goalDone = false; dirty = true; }
+        if (weekOf(d.day) != week) { week = weekOf(d.day); weekXp = 0; dirty = true; }
+    }
+    // Visita do dia: conta a racha e dá o bônus. Só depois das boas-vindas.
+    void checkIn() {
+        if (!welcomed || !date.valid) return;
+        const int day = date.day;
+        if (day > lastDay) {
+            int gap = day - lastDay;
+            streak = lastDay > 0 && gap == 1 ? streak + 1 : 1;
+            activeMask = (lastDay > 0 && gap < 32 ? activeMask << gap : 0) | 1u;
+            lastDay = day; best = std::max(best, streak); dirty = true;
+            add(10, R_DAILY);
+            if (streak > 1) add(std::min(streak, 7) * 2, R_STREAK);
+        }
+        if (season != S_NONE && gift[season] != date.y) { gift[season] = date.y; add(30, R_GIFT); }
+    }
+    void step(Step s) {
+        if (!guideActive() || (guide & (1u << s))) return;
+        guide |= 1u << s; add(20, R_GUIDE);
+        if (guideCount() == STEP_COUNT) { guideDone = true; add(50, R_GUIDE_DONE); }
+    }
+    void welcome() { if (welcomed) return; welcomed = true; dirty = true; add(25, R_WELCOME); checkIn(); }
+    // Tempo de vídeo tocando (não pausado). Chamado a cada quadro com o tempo decorrido.
+    void watch(int ms, const string& id) {
+        if (ms <= 0 || ms > 1000) return;
+        const int mult = doubleXp() ? 2 : 1;
+        if (id != videoId) { videoId = id; videoMs = 0; videoCounted = false; }
+        watchMs += ms; videoMs += ms;
+        if (watchMs >= 60000) {
+            watchMs -= 60000; ++minutes; dirty = true;
+            step(STEP_WATCH);
+            int gain = std::min(2 * mult, WATCH_CAP * mult - todayWatch);
+            if (gain > 0) { todayWatch += gain; add(gain, R_WATCH); }
+        }
+        if (!videoCounted && videoMs >= 180000) {
+            videoCounted = true; ++videos; dirty = true;
+            int gain = std::min(5 * mult, VIDEO_CAP * mult - todayVideo);
+            if (gain > 0) { todayVideo += gain; add(gain, R_VIDEO); }
+        }
+    }
+    void rename(i18n::Lang lang, uint64_t seed) { name = randomName(lang, seed); dirty = true; }
+
+    void begin(const string& directory, i18n::Lang lang, uint64_t seed) {
+        dir = directory; load();
+        Rng r(seed ^ uint64_t(std::time(nullptr)) * 0x9e3779b97f4a7c15ull);
+        if (uid.size() != 16) { uid = r.hex(16); dirty = true; }
+        if (key.size() != 32) { key = r.hex(32); dirty = true; }
+        if (name.empty()) { name = randomName(lang, r.next()); dirty = true; }
+        accent = std::clamp(accent, 0, ACCENT_COUNT - 1); effect = std::clamp(effect, 0, EFFECT_COUNT - 1);
+        if (!unlockedAccent(accent)) accent = 0;
+        if (!unlockedEffect(effect)) effect = 0;
+        roll();
+        checkIn();  // os avisos "+EXP" ficam na fila até a Home estar livre
+    }
+
+    void load() {
+        FILE* f = std::fopen((dir + "progress.txt").c_str(), "r");
+        if (!f) return;
+        existed = true;
+        char line[256];
+        while (std::fgets(line, sizeof(line), f)) {
+            string s = line;
+            while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ')) s.pop_back();
+            size_t eq = s.find('='); if (eq == string::npos) continue;
+            string k = s.substr(0, eq), v = s.substr(eq + 1);
+            if (k == "uid") uid = v.size() == 16 ? v : "";
+            else if (k == "key") key = v.size() == 32 ? v : "";
+            else if (k == "name") name = v.substr(0, 40);
+            else if (k.compare(0, 5, "gift_") == 0) {
+                for (int i = 1; i < S_COUNT; ++i) if (k.substr(5) == seasonInfo(i).key) gift[i] = std::atoi(v.c_str());
+            } else {
+                char* end = nullptr; long n = std::strtol(v.c_str(), &end, 10);
+                if (v.empty() || *end) continue;
+                const int i = int(std::clamp(n, -1000000000L, 1000000000L));
+                if (k == "xp") xp = std::max(0, i);
+                else if (k == "week") week = i;
+                else if (k == "week_xp") weekXp = std::max(0, i);
+                else if (k == "streak") streak = std::max(0, i);
+                else if (k == "best") best = std::max(0, i);
+                else if (k == "last_day") lastDay = std::max(0, i);
+                else if (k == "active") activeMask = uint32_t(std::strtoul(v.c_str(), nullptr, 10));
+                else if (k == "today") todayDay = i;
+                else if (k == "today_xp") todayXp = std::max(0, i);
+                else if (k == "today_watch") todayWatch = std::max(0, i);
+                else if (k == "today_video") todayVideo = std::max(0, i);
+                else if (k == "goal_done") goalDone = i != 0;
+                else if (k == "minutes") minutes = std::max(0, i);
+                else if (k == "videos") videos = std::max(0, i);
+                else if (k == "guide") guide = unsigned(i) & ((1u << STEP_COUNT) - 1);
+                else if (k == "welcomed") welcomed = i != 0;
+                else if (k == "guide_done") guideDone = i != 0;
+                else if (k == "accent") accent = i;
+                else if (k == "effect") effect = i;
+                else if (k == "seasonal") seasonal = i != 0;
+            }
+        }
+        std::fclose(f);
+    }
+    bool save() {
+        if (dir.empty() && !existed && uid.empty()) return false;
+        string tmp = dir + "progress.tmp", dest = dir + "progress.txt";
+        FILE* f = std::fopen(tmp.c_str(), "w"); if (!f) return false;
+        bool ok = std::fprintf(f, "uid=%s\nkey=%s\nname=%s\nxp=%d\nweek=%d\nweek_xp=%d\nstreak=%d\nbest=%d\nlast_day=%d\nactive=%u\n",
+                               uid.c_str(), key.c_str(), name.c_str(), xp, week, weekXp, streak, best, lastDay, unsigned(activeMask)) > 0;
+        ok = ok && std::fprintf(f, "today=%d\ntoday_xp=%d\ntoday_watch=%d\ntoday_video=%d\ngoal_done=%d\nminutes=%d\nvideos=%d\n",
+                                todayDay, todayXp, todayWatch, todayVideo, goalDone ? 1 : 0, minutes, videos) > 0;
+        ok = ok && std::fprintf(f, "guide=%u\nwelcomed=%d\nguide_done=%d\naccent=%d\neffect=%d\nseasonal=%d\n",
+                                guide, welcomed ? 1 : 0, guideDone ? 1 : 0, accent, effect, seasonal ? 1 : 0) > 0;
+        for (int i = 1; i < S_COUNT && ok; ++i) if (gift[i]) ok = std::fprintf(f, "gift_%s=%d\n", seasonInfo(i).key, gift[i]) > 0;
+        if (std::fclose(f) != 0) ok = false;
+        if (ok) ok = std::rename(tmp.c_str(), dest.c_str()) == 0;
+        if (!ok) std::remove(tmp.c_str());
+        dirty = !ok; existed = existed || ok;
+        return ok;
+    }
+    // Grava no máximo a cada 20 s (o HD do Xbox agradece); force grava já (saída, troca de objeto).
+    uint64_t rolledAt = 0;
+    void tick(uint64_t now, bool force = false) {
+        if (now - rolledAt > 5000) { rolledAt = now; roll(); }  // a data só é lida a cada 5 s
+        if (dirty && (force || now - savedAt > 20000)) { savedAt = now; save(); }
+    }
+};
+}  // namespace prog

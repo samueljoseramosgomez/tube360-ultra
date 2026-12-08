@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60000,
+   "version": "5.0.0",
+   "notes": {
+    "en": "New Progress screen: earn XP, keep a daily streak, climb ranks, unlock colors and effects, and compete in weekly and global rankings. Seasonal themes and a welcome guide.",
+    "pt": "Nova tela de Progresso: ganhe XP, mantenha a sequência diária, suba de patente, desbloqueie cores e efeitos e dispute rankings semanal e global. Temas sazonais e um guia de boas-vindas.",
+    "es": "Nueva pantalla de Progreso: gana EXP, mantén tu racha diaria, sube de rango, desbloquea colores y efectos y compite en rankings semanal y global. Temas de temporada y una guía de bienvenida."
+   }
+  },
+  {
    "build": 50509,
    "version": "4.5.9",
    "notes": {

@@ -79,7 +79,8 @@ using K = i18n::Key;
 // ---------------------------------------------------------------- tema
 namespace ui {
 const Color BG = rgb(0x0b0b0e), SURFACE = rgb(0x18181d), SURFACE2 = rgb(0x24242b), TEXT = rgb(0xf5f5f7),
-            MUTED = rgb(0xa1a1aa), FAINT = rgb(0x6b6b74), A1 = rgb(0xff0f3c), A2 = rgb(0xff5a52), INK = rgb(0x0b0b0e);
+            MUTED = rgb(0xa1a1aa), FAINT = rgb(0x6b6b74), INK = rgb(0x0b0b0e);
+inline Color A1 = rgb(0xff0f3c), A2 = rgb(0xff5a52);  // destaque: muda com Progreso → Objetos → Color de la app
 enum { F_BODY, F_SMALL, F_CARD, F_H2, F_LOGO, F_BIG, F_KEY, F_TINY, F_HERO, F_CHAN, F_LOGOL, F_CODE, F_VIDEO_TITLE, F_META, F_DETAIL, F_CLOCK, F_BADGE };
 inline float W = 1280;
 constexpr float H = 720, RAIL = 96, X0 = 136;
@@ -2605,6 +2606,13 @@ static void icon(gfx::Gfx& g, int which, float cx, float cy, Color c, Color bg, 
     float push = (0.5f + 0.5f * s) * 2.5f * a;
     gfx::rect(g, cx - 11, cy - 7, 22, 17, c, 3); gfx::rect(g, cx - 7, cy - 12, 14, 2, c, 1);
     gfx::triangle(g, cx - 3 + push, cy - 3, cx - 3 + push, cy + 6, cx + 5 + push, cy + 1.5f, bg);
+  } else if (which == 8) {  // progresso: troféu que pula e brilha
+    cy -= std::abs(float(std::sin(t * 4.0))) * 3.f * a;
+    gfx::rect(g, cx - 13, cy - 8, 7, 7, c, 3.5f); gfx::rect(g, cx - 11, cy - 6, 3, 3, bg, 1.5f);
+    gfx::rect(g, cx + 6, cy - 8, 7, 7, c, 3.5f); gfx::rect(g, cx + 8, cy - 6, 3, 3, bg, 1.5f);
+    gfx::rect(g, cx - 8, cy - 11, 16, 14, c, 6); gfx::rect(g, cx - 9, cy - 12, 18, 4, c, 1);
+    gfx::rect(g, cx - 1.5f, cy + 2, 3, 5, c, 0); gfx::rect(g, cx - 6, cy + 7, 12, 4, c, 1);
+    if (a > 0.01f) { float sh = std::fmod(float(t) * 1.2f, 1.6f) - 0.3f; if (sh > 0 && sh < 1) gfx::rect(g, cx - 6 + sh * 10, cy - 9, 2.5f, 10, bg, 1); }
   } else {  // sair: liga/desliga que pulsa
     float r = 11 + (0.5f + 0.5f * float(std::sin(t * 4.0))) * 1.5f * a;
     gfx::rect(g, cx - r, cy - r + 1, 2 * r, 2 * r, c, r);
@@ -2629,6 +2637,9 @@ static void spinner(gfx::Gfx& g, float cx, float cy, float r, double t) {
 #include "update/ui.hpp"
 #include "update/thanks.hpp"
 #include "notices.hpp"
+#include "progress.hpp"
+#include "rank.hpp"
+#include "progress_ui.hpp"
 #include "nest_picker.hpp"
 #include "sponsorblock_ui.hpp"
 #include "search_ui.hpp"
@@ -2907,7 +2918,7 @@ int run(int argc, char** argv) {
   float scroll = 0; static float selAnim[600] = {};
   bool railFocus = false; int railSel = 0; float railOpen = 0;
   // Menu lateral animado: cápsula com mola, pulso ao apertar A e destaque por item.
-  float railY = -1, railV = 0, railPress = 0, railActY = -1, railHot[8] = {};
+  float railY = -1, railV = 0, railPress = 0, railActY = -1, railHot[9] = {};
   bool railWasFocused = false;
   // Chips de categoria: cápsula com mola (x/largura), rolagem suave da fileira e destaque por chip.
   float chipX = -1, chipW = 0, chipV = 0, chipAcc = 0, chipOff = 0, chipHot[64] = {};
@@ -3015,8 +3026,19 @@ int run(int argc, char** argv) {
   int& quality = settings.quality;
   quality=720;
   bool& nestOut = settings.nest; int& nestOffsetMs = settings.syncMs;
+  // Progreso: EXP, racha, rangos, objetos e ranking compartilhado (progress.hpp, progress_ui.hpp, rank.hpp).
+  prog::Progress progress; progress.begin(assets, settings.lang, SDL_GetPerformanceCounter());
+  rank::Client rankNet; rankNet.start(assets, progress.uid);
+  progui::ProgressUI progressUI; progressUI.p = &progress; progressUI.net = &rankNet; progressUI.sound = &uiSound; progressUI.version = updates::appVersion;
+  progressUI.welcomePending = !progress.welcomed;  // novos e quem atualizou: boas-vindas e guia
+  if (progress.season && progress.seasonal) progressUI.greetSeason = progress.season;
+  auto applyAccent = [&]() { const auto& ac = prog::accentInfo(progress.accent); ui::A1 = rgb(ac.c1); ui::A2 = rgb(ac.c2); };
+  applyAccent();
+  LOG("progresso: nivel %d, %d EXP, racha %d, temporada %s", progress.level(), progress.xp, progress.streak, prog::seasonInfo(progress.season).key);
+  uint64_t watchTick = 0;
   auto saveSettings = [&]() {
     if (!settings.save(assets)) { toast = tr(K::SaveFailed); toastUntil = SDL_GetTicks() + 4000; }
+    if (screen == SETTINGS) progress.step(prog::STEP_CHANGE_SETTING);
   };
   // "¡Gracias por actualizar!": uma vez, na primeira abertura de uma versão mais nova que a última vista.
   // Instalação nova (sem settings.txt) só registra a versão. XT_THANKS=1 força a janela para teste.
@@ -3250,12 +3272,13 @@ int run(int argc, char** argv) {
   };
 
   auto railPage = [&]() {
+    if (progressUI.open && screen == HOME) return 6;
     if (screen == NAV && !nav.pages.empty()) {
       const auto& root = nav.pages.front();
       return root.music ? 4 : root.kind == "subscriptions" ? 2 : root.kind == "library" ? 3 : root.kind == "search" ? 1 : 0;
     }
     if (screen == PLAYER && nav.musicNow) return 4;  // el riel aparece en Reproduciendo ahora, con Música marcada
-    return screen == SETTINGS ? 6 : screen == SEARCH || inResults ? 1 : 0;
+    return screen == SETTINGS ? 7 : screen == SEARCH || inResults ? 1 : 0;
   };
   // Salir de la Música: para la cola y cierra Reproduciendo ahora (B, o A en un ítem del riel)
   auto leaveMusic = [&]() {
@@ -3294,6 +3317,7 @@ int run(int argc, char** argv) {
   };
   auto doSearch = [&](std::string q) {
     if (q.empty()) return;
+    progress.step(prog::STEP_SEARCH);
     query = q; recent.erase(std::remove(recent.begin(), recent.end(), q), recent.end()); recent.insert(recent.begin(), q);
     if (recent.size() > 6) recent.pop_back();
     if (screen == SEARCH) screen = searchBack;
@@ -3461,7 +3485,8 @@ int run(int argc, char** argv) {
       const bool homeFree = introMode != 1 && screen == HOME && !updateUI.open && !loginPanel && !logoutPanel;
       if (usbNotice.pending && homeFree) usbNotice.show();
       if (thanksUI.pending && introMode != 1 && screen == HOME && !updateUI.open && !usbNotice.pending && !usbNotice.open) thanksUI.show();
-      if (homeFree && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && cacheNotice.due(now))
+      if (progressUI.welcomePending && homeFree && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open) progressUI.showWelcome();
+      if (homeFree && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && !progressUI.welcomePending && !progressUI.welcomeOpen && cacheNotice.due(now))
         cacheNotice.check(diskcache::thumbs.used() + diskcache::media.used(), thumbsCacheBytes + mediaCacheBytes);
       if (cacheNotice.clearRequested) {
         cacheNotice.clearRequested = false;
@@ -3470,6 +3495,17 @@ int run(int argc, char** argv) {
       }
     }
     updater.tick(screen==HOME || screen==SETTINGS,frame>60 && now-runStart>=3000);
+    {
+      // Progreso: minutos de vídeo, guia, avisos de EXP, cor escolhida e envio ao ranking.
+      const bool watching = screen == PLAYER && pl.state == player::PLAYING && !pl.paused && !playing.id.empty();
+      if (watching && watchTick) progress.watch(int(now - watchTick), playing.id);
+      watchTick = watching ? now : 0;
+      if (screen == SETTINGS) progress.step(prog::STEP_OPEN_SETTINGS);
+      if (progressUI.accentDirty) { progressUI.accentDirty = false; applyAccent(); progress.tick(now, true); }
+      progressUI.pump(screen != PLAYER && introMode != 1 && !usbNotice.open && !thanksUI.open && !progressUI.welcomeOpen);
+      progressUI.sync();
+      progress.tick(now);
+    }
 
     // ---------------------------------------------------------------- resultados do trabalho em segundo plano
     if (accountBackend != consoleAccount->revision()) {
@@ -3888,6 +3924,7 @@ int run(int argc, char** argv) {
         else { shutdownAt = 0; toast = tr(K::SleepError); toastUntil = now + 6000; }
       }
     } else if (usbNotice.input(in)) {
+    } else if (progressUI.welcomeInput(in)) {
     } else if (cacheNotice.input(in)) {
     } else if (thanksUI.input(in)) {
     } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel)) {
@@ -4387,7 +4424,7 @@ int run(int argc, char** argv) {
       }
       if (in.hit(Input::B)) {
         if (listActive && layout != 0) { setInside = false; setEnterAt = now; settingsRow = -1; }  // volta aos grupos
-        else { screen = HOME; railFocus = true; railSel = 6; }
+        else { screen = HOME; railFocus = true; railSel = 7; }
       }
     } else if ((screen == HOME || screen == NAV || screen == SEARCH || (screen == PLAYER && nav.musicNow)) && railFocus) {
       if (screen == PLAYER) {  // Reproduciendo ahora: Start sigue pausando; A en un ítem sale de la Música y abre la página (Celular abre el panel encima)
@@ -4396,11 +4433,12 @@ int run(int argc, char** argv) {
         else if (in.fired[Input::A]) leaveMusic();
       }
       // Volta ao outro extremo: de Início para Sair e vice-versa.
-      if (in.hit(Input::UP)) railSel = (railSel + 7) % 8;
-      if (in.hit(Input::DOWN)) railSel = (railSel + 1) % 8;
+      if (in.hit(Input::UP)) railSel = (railSel + 8) % 9;
+      if (in.hit(Input::DOWN)) railSel = (railSel + 1) % 9;
       if (in.hit(Input::RIGHT) || in.hit(Input::B)) railFocus = false;
       if (in.fired[Input::A]) railPress = 1;
       if (in.hit(Input::A)) {
+        if (progressUI.open && railSel != 6) progressUI.open = false;
         if (screen != HOME && railSel >= 2 && railSel <= 4) { goHome(); railFocus = true; }
         if (railSel == 0) goHome();
         else if (railSel == 1) { if (screen == SEARCH) railFocus = false; else openSearch(); }
@@ -4408,9 +4446,12 @@ int run(int argc, char** argv) {
         else if (railSel == 3) openNav("library");
         else if (railSel == 4) openNav("music", "", "", true);
         else if (railSel == 5) { phonePanel = true; }
-        else if (railSel == 6) { screen = SETTINGS; railFocus = false; nestInfoAt = 0; accountAt = 0; }
+        else if (railSel == 6) { if (screen != HOME) goHome(); railFocus = false; progressUI.show(); }
+        else if (railSel == 7) { screen = SETTINGS; railFocus = false; nestInfoAt = 0; accountAt = 0; }
         else quitPanel = true;  // sair pede confirmação
       }
+    } else if (screen == HOME && progressUI.open) {
+      if (progressUI.input(in, settings.lang) == 2) { railFocus = true; railSel = 6; }
     } else if (screen == HOME) {
       Shelf& cur = inResults ? results : cats[(size_t)cat];
       auto& grid=cur.feed.layout;
@@ -4947,7 +4988,7 @@ int run(int argc, char** argv) {
         uiSound.play((settings.sponsorCategories & ~soundCategories) ? uisound::ON : uisound::OFF);
       else if (soundA) uiSound.play(uisound::SELECT);
       else if (soundB) uiSound.play(uisound::BACK);
-      else if (soundRailFocus && railFocus && std::abs(railSel - soundRail) == 7) uiSound.play(uisound::WRAP, 1 + railSel * 0.03f);
+      else if (soundRailFocus && railFocus && std::abs(railSel - soundRail) == 8) uiSound.play(uisound::WRAP, 1 + railSel * 0.03f);
       else if (moved) uiSound.play(uisound::MOVE, railFocus ? 1 + railSel * 0.04f : 1);
       else uiSound.play(uisound::BUMP);
     }
@@ -5041,7 +5082,7 @@ int run(int argc, char** argv) {
     // brilho com 45% da opacidade dá a mesma cor final sem uma camada de tela cheia (2 milhões de pixels a 1080p).
     if (screen == SEARCH) glow(0.45f);
 
-    if (screen == HOME) {
+    if (screen == HOME && !progressUI.open) {
       const int cols = ui::columns(settings.cols);
       const float gap=24, cw=std::floor((ui::W-ui::X0-64-(cols-1)*gap)/cols), th=std::round(cw*9/16), rowH=th+(ui::large ? 128 : 106), top=150;
       auto& grid=cur.feed.layout;
@@ -5772,6 +5813,14 @@ int run(int argc, char** argv) {
       for (const auto& h : row) hx = hint(g, hx, L.hintY, h.btn, h.c, h.text.c_str());
     }
 
+    if (screen == HOME && !progressUI.open && !ui::fxOff()) {
+      // Partículas da Home: a data comemorativa (se ligada) ou o efeito escolhido em Progreso → Objetos.
+      const bool fest = progress.season && progress.seasonal;
+      const auto& si = prog::seasonInfo(progress.season);
+      const prog::Fx fx = fest ? si.fx : prog::effectInfo(progress.effect).fx;
+      progui::particles(g, fx, fest ? rgb(si.c1) : ui::A1, fest ? rgb(si.c2) : ui::A2, t, 0.55f, ui::reduced() ? 10 : 22, ui::RAIL, 0, ui::W - ui::RAIL, ui::H);
+    }
+    if (screen == HOME) progressUI.draw(g, settings.lang, t);
     if (screen == HOME || screen == SEARCH || screen == SETTINGS || screen == NAV || (screen == PLAYER && nav.musicNow)) {
       // barra lateral: ícones; com foco, abre com os nomes
       float railExtra=ui::large ? 270 : 200;
@@ -5780,9 +5829,9 @@ int run(int argc, char** argv) {
         gfx::rect(g, 0, 0, rw, ui::H, ui::alpha(ui::BG, 0.96f * railOpen), 0);
         gfx::hgrad(g, rw - 1, 0, 200, ui::H, ui::alpha(ui::BG, 0.96f * railOpen), ui::alpha(ui::BG, 0));
       }
-      const char* names[] = {tr(K::Home), tr(K::Search), tr(K::Subscriptions), tr(K::Library), tr(K::Music), tr(K::Phone), tr(K::Settings), tr(K::Exit)};
+      const char* names[] = {tr(K::Home), tr(K::Search), tr(K::Subscriptions), tr(K::Library), tr(K::Music), tr(K::Phone), tr(K::Progress), tr(K::Settings), tr(K::Exit)};
       int page = railPage();
-      auto itemY = [](int i) { return 142.f + i * 68; };
+      auto itemY = [](int i) { return 138.f + i * 61; };
       // Cápsula de foco: mola levemente amortecida, nasce no item ao entrar no menu.
       float targetY = itemY(railSel);
       if (!railWasFocused || railY < 0) { railY = targetY; railV = 0; }
@@ -5805,26 +5854,26 @@ int run(int argc, char** argv) {
       if (railFocus) {
         float stretch = std::min(std::abs(railV) * 1.4f, 18.f), squeeze = railPress * 5;
         float pw = 52 + (railExtra - 32) * railOpen - squeeze * 2, ph = 48 + stretch - squeeze;
-        exitCover = std::clamp(1 - std::abs(railY - itemY(7)) / 48, 0.f, 1.f);
+        exitCover = std::clamp(1 - std::abs(railY - itemY(8)) / 48, 0.f, 1.f);
         Color pill = ui::mix(rgb(0xffffff), ui::A1, exitCover);
         // Brilho suave atrás da cápsula; pisca ao apertar A.
         gfx::rect(g, 30 + squeeze - 10, railY - ph / 2 - 10, pw + 20, ph + 20,
                   ui::alpha(exitCover > 0.5f ? ui::A1 : rgb(0xffffff), 0.10f + 0.25f * railPress), (ph + 20) / 2, 14);
         gfx::rect(g, 30 + squeeze, railY - ph / 2, pw, ph, pill, ph / 2);
       }
-      for (int i = 0; i < 8; i++) {
+      for (int i = 0; i < 9; i++) {
         float y = itemY(i);
         bool f = railFocus && railSel == i, act = i == page;
         railHot[i] += ((f ? 1.f : 0.f) - railHot[i]) * ui::ease(0.25f);
         // Quanto a cápsula cobre este item: as cores acompanham a cápsula enquanto ela passa.
         float cover = railFocus ? std::clamp(1 - std::abs(railY - y) / 48, 0.f, 1.f) : 0.f;
         if (act && !railFocus) gfx::rect(g, 30, y - 24, 52, 48, ui::alpha(rgb(0xffffff), 0.1f), 24);
-        Color focusInk = i == 7 ? rgb(0xffffff) : ui::INK;
+        Color focusInk = i == 8 ? rgb(0xffffff) : ui::INK;
         Color base = act ? ui::TEXT : ui::MUTED;
         Color ic = ui::mix(base, focusInk, cover);
         Color pillBg = ui::mix(rgb(0xffffff), ui::A1, exitCover);
         Color cut = ui::mix(act && !railFocus ? ui::mix(ui::BG, rgb(0xffffff), 0.1f) : ui::BG, pillBg, cover);
-        const int symbols[] = {0,1,7,6,5,2,3,4};
+        const int symbols[] = {0,1,7,6,5,2,8,3,4};
         float nudge = railHot[i] * 4;
         if (f) {
           if (railLastSel != i) { railLastSel = i; railSelAt = now; }
@@ -6575,7 +6624,14 @@ int run(int argc, char** argv) {
 
     if ((screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt) || (screen==SETTINGS && updateUI.showing())) updateUI.draw(g,settings.lang);
     thanksUI.draw(g,settings.lang);  // por cima de tudo menos da intro
+    {
+      const bool guideSpot = (screen == HOME || screen == SETTINGS || screen == SEARCH || screen == NAV) && introMode != 1 && !progressUI.welcomeOpen && !progressUI.open &&
+                             !usbNotice.open && !thanksUI.open && !cacheNotice.open && !updateUI.showing() && !quitPanel && !phonePanel && !loginPanel && !logoutPanel;
+      progressUI.drawGuide(g, settings.lang, guideSpot);
+      progressUI.drawToast(g, settings.lang, t);
+    }
     usbNotice.draw(g,settings.lang); cacheNotice.draw(g,settings.lang);
+    progressUI.drawWelcome(g, settings.lang, t);
 
     if (g.arabicAttempted && !g.arabicAtlas.img) {
       gfx::rect(g,ui::X0,8,ui::W-ui::X0-32,88,ui::SURFACE2,14);
@@ -6716,6 +6772,8 @@ int run(int argc, char** argv) {
   introPl.close(); if (introTex.set) gfx::videoDestroy(g,introTex);
   gfx::videoDestroy(g,videoTex);
   LOG("miniaturas: %u bytes GPU, pico de RGBA aguardando upload %u bytes", (unsigned)(thumbs.slots.size() * thumbs.slotBytes + thumbs.bannerBytes), (unsigned)thumbs.peakPending);
+  progress.tick(SDL_GetTicks(), true);
+  rankNet.shutdown();
   LOG("%s saindo", brandName.c_str());
   if (restartAfterExit) gfx::closeForEmergency();  // devolve a GPU ao XAM antes do relançamento
   boot_event("end","app.exit","normal shutdown frames=%llu run_ms=%llu simulated_frame_delay_ms=%u",(unsigned long long)frame,(unsigned long long)(SDL_GetTicks()-runStart),g.simFrameDelay);

@@ -1,0 +1,9 @@
+# Cloudflare Worker del ranking de Tube360 Ultra. Pasos en README.md.
+name = "tube360-rank"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tube360-rank"
+database_id = "PON_AQUI_EL_ID_DE_LA_BASE"

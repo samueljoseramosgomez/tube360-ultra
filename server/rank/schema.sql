@@ -1,0 +1,15 @@
+-- Ranking de Tube360 Ultra (D1 / SQLite). Una fila por consola: id aleatorio, hash de su clave y apodo generado.
+CREATE TABLE IF NOT EXISTS players (
+  uid     TEXT PRIMARY KEY,
+  keyhash TEXT NOT NULL,
+  name    TEXT NOT NULL,
+  xp      INTEGER NOT NULL DEFAULT 0,
+  level   INTEGER NOT NULL DEFAULT 1,
+  streak  INTEGER NOT NULL DEFAULT 0,
+  week    INTEGER NOT NULL DEFAULT 0,
+  wxp     INTEGER NOT NULL DEFAULT 0,
+  updated INTEGER NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS players_xp ON players (xp DESC);
+CREATE INDEX IF NOT EXISTS players_week ON players (week, wxp DESC);

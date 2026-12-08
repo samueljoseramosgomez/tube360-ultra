@@ -41,6 +41,7 @@ struct Request {
     bool freshConnection = false, media = false;
     long readBuffer = 64 * 1024;
     bool update = false;
+    bool publicCa = false;  // servidor fora do YouTube (ranking): raízes públicas da Mozilla
     size_t maxBytes = 0;
     long connectTimeoutMs = 0, timeoutMs = 0;
     NetworkTrace trace;
