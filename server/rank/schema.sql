@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS players (
   keyhash TEXT NOT NULL,
   name    TEXT NOT NULL,
   xp      INTEGER NOT NULL DEFAULT 0,
+  base    INTEGER NOT NULL DEFAULT 0,  -- EXP que la consola ya tenía al entrar al ranking; los puntos son xp - base
   level   INTEGER NOT NULL DEFAULT 1,
   streak  INTEGER NOT NULL DEFAULT 0,
   week    INTEGER NOT NULL DEFAULT 0,

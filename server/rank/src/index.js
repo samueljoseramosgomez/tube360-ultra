@@ -10,7 +10,6 @@
 // máximo en el tiempo transcurrido (la app tiene topes diarios; aquí el tope es más generoso).
 
 const MAX_PER_DAY = 900;     // EXP máxima por día que acepta el servidor
-const FIRST_MAX = 5000;      // primer envío (EXP ganada antes de que existiera el servidor)
 const MIN_GAP_MS = 30_000;   // un envío cada 30 s por consola
 // Nombre de la cuenta (o apodo): letras, números, espacios y . ' - _; hasta 24 caracteres.
 const cleanName = (raw, uid) => {
@@ -48,10 +47,12 @@ export async function submit(req, env, now = Date.now()) {
   if (row && row.keyhash !== hash) return text('err\tbad_key', 403);
   if (row && now - row.updated < MIN_GAP_MS) return text(`ok\t${row.xp}\t${row.wxp}`);
 
-  const prevXp = row ? row.xp : 0;
+  // Cada jugador empieza el ranking en 0: la EXP que la consola ya tenía al entrar se guarda en `base` y los
+  // puntos son xp - base. Así solo cuenta lo ganado desde que entró (y no hace falta un tope para el primer envío).
+  const prevXp = row ? row.xp : xp;
   const days = row ? Math.max(0, now - row.updated) / 86_400_000 : 0;
-  const allowed = row ? prevXp + Math.ceil(MAX_PER_DAY * Math.max(days, 1 / 24)) : FIRST_MAX;
-  const newXp = Math.max(prevXp, Math.min(xp, allowed));
+  const allowed = prevXp + Math.ceil(MAX_PER_DAY * Math.max(days, 1 / 24));
+  const newXp = row ? Math.max(prevXp, Math.min(xp, allowed)) : xp;
   const gained = newXp - prevXp;
   // Semana: solo cuenta si la consola está en la misma semana que el servidor (UTC); no puede crecer más que el total.
   const prevWxp = row && row.week === serverWeek ? row.wxp : 0;
@@ -63,8 +64,8 @@ export async function submit(req, env, now = Date.now()) {
     return text(`ok\t${newXp}\t${newWxp}`);
 
   await env.DB.prepare(
-    `INSERT INTO players (uid, keyhash, name, xp, level, streak, week, wxp, frame, title, updated, created)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?9, ?9)
+    `INSERT INTO players (uid, keyhash, name, xp, base, level, streak, week, wxp, frame, title, updated, created)
+     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?9, ?9)
      ON CONFLICT(uid) DO UPDATE SET name = excluded.name, xp = excluded.xp, level = excluded.level, streak = excluded.streak,
        week = excluded.week, wxp = excluded.wxp, frame = excluded.frame, title = excluded.title, updated = excluded.updated`
   ).bind(uid, hash, name, newXp, levelOf(newXp), newStreak, serverWeek, newWxp, now, frame, title).run();
@@ -85,7 +86,7 @@ async function standings(env, weekly, wk, now) {
   if (c && c.wk === wk && now - c.at < CACHE_MS && now >= c.at) return c;
   const stmt = env.DB.prepare(weekly
     ? 'SELECT uid, name, level, wxp AS score, streak, frame, title FROM players WHERE week = ?1 AND wxp > 0 ORDER BY wxp DESC, updated ASC'
-    : 'SELECT uid, name, level, xp AS score, streak, frame, title FROM players WHERE xp > 0 ORDER BY xp DESC, updated ASC');
+    : 'SELECT uid, name, level, xp - base AS score, streak, frame, title FROM players WHERE xp > base ORDER BY xp - base DESC, updated ASC');
   const { results } = await (weekly ? stmt.bind(wk) : stmt).all();
   const fresh = { at: now, wk, top: results.slice(0, TOP_MAX), scores: results.map((r) => r.score),
     uids: new Set(results.map((r) => r.uid)) };
@@ -109,8 +110,8 @@ export async function top(url, env, now = Date.now()) {
   let rows = s.top.slice(0, n);
   if (/^[0-9a-f]{16}$/.test(uid)) {
     // Una sola fila: los puntos actuales del jugador, que pueden ser más nuevos que la tabla en memoria.
-    const me = await env.DB.prepare('SELECT name, xp, week, wxp, level, streak, frame, title FROM players WHERE uid = ?').bind(uid).first();
-    const mine = me ? (weekly ? (me.week === wk ? me.wxp : 0) : me.xp) : 0;
+    const me = await env.DB.prepare('SELECT name, xp, base, week, wxp, level, streak, frame, title FROM players WHERE uid = ?').bind(uid).first();
+    const mine = me ? (weekly ? (me.week === wk ? me.wxp : 0) : me.xp - me.base) : 0;
     if (mine > 0) {
       myScore = mine;
       myRank = 1 + above(s.scores, mine);
