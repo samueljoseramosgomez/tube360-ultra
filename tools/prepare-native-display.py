@@ -66,4 +66,65 @@ int tube360_set_output(int height)
 }""")
     replace(v4x / "src/swapchain.c", "xsdk_present_open(XSDK_DISPLAY_720P,", "xsdk_present_open(V4X_DISPLAY_HEIGHT == 480 ? (V4X_DISPLAY_WIDTH == 640 ? XSDK_DISPLAY_480P : XSDK_DISPLAY_480W) : V4X_DISPLAY_HEIGHT == 1080 ? XSDK_DISPLAY_1080P : XSDK_DISPLAY_720P,")
     (root / "patched-v4").write_text("native SD/HD framebuffer; signal timings remain selected by the dashboard\n")
+
+# Ícone do título (imagem 0x8000 do XDBF, PNG 64x64) que o Aurora e o FSD mostram. Não cabe ao lado dos cabeçalhos PE,
+# então o banco inteiro (nome + ícone) vai em páginas só-leitura acrescentadas ao fim da imagem.
+elf2xex = sdk / "tools/elf2xex.py"
+if "--title-image" not in elf2xex.read_text():
+    replace(elf2xex, "XDBF_SECTION_STRING_TABLE = 3\n", "XDBF_SECTION_STRING_TABLE = 3\nXDBF_SECTION_IMAGE = 2\n")
+    replace(elf2xex, """def title_database(name):
+    text = name.encode()
+    strings = struct.pack(">HH", XDBF_ID_TITLE, len(text)) + text
+    xstr = struct.pack(">4sIIH", b"XSTR", 1, 2 + len(strings), 1) + strings
+    xstc = struct.pack(">4sIII", b"XSTC", 1, 4, LANGUAGE_ENGLISH)
+    entries = struct.pack(">HQII", XDBF_SECTION_METADATA, XDBF_ID_XSTC, 0, len(xstc))
+    entries += struct.pack(">HQII", XDBF_SECTION_STRING_TABLE, LANGUAGE_ENGLISH, len(xstc), len(xstr))
+    content_bytes = len(xstc) + len(xstr)
+    free = struct.pack(">II", content_bytes, 0xFFFFFFFF - content_bytes)
+    return struct.pack(">4sIIIII", b"XDBF", XDBF_VERSION, 2, 2, 1, 1) + entries + free + xstc + xstr
+""", """def title_database(name, png=None):
+    text = name.encode()
+    strings = struct.pack(">HH", XDBF_ID_TITLE, len(text)) + text
+    xstr = struct.pack(">4sIIH", b"XSTR", 1, 2 + len(strings), 1) + strings
+    xstc = struct.pack(">4sIII", b"XSTC", 1, 4, LANGUAGE_ENGLISH)
+    contents = [(XDBF_SECTION_METADATA, XDBF_ID_XSTC, xstc)]
+    if png:
+        contents.append((XDBF_SECTION_IMAGE, XDBF_ID_TITLE, png))
+    contents.append((XDBF_SECTION_STRING_TABLE, LANGUAGE_ENGLISH, xstr))
+    entries = b""
+    content_bytes = 0
+    for section, ident, content in contents:
+        entries += struct.pack(">HQII", section, ident, content_bytes, len(content))
+        content_bytes += len(content)
+    free = struct.pack(">II", content_bytes, 0xFFFFFFFF - content_bytes)
+    return (struct.pack(">4sIIIII", b"XDBF", XDBF_VERSION, len(contents), len(contents), 1, 1) + entries + free
+        + b"".join(content for _, _, content in contents))
+""")
+    replace(elf2xex, """def add_title_name(image, headers_end, title_id, name):
+    database = title_database(name)
+    offset = align(headers_end, 16)
+    if offset + len(database) > TITLE_NAME_END:""", """def add_title_name(image, headers_end, title_id, name, png=None):
+    database = title_database(name, png)
+    # With an icon the database fills the pages main() added at the end of the image.
+    offset = len(image) - align(len(database), PAGE_BYTES) if png else align(headers_end, 16)
+    if not png and offset + len(database) > TITLE_NAME_END:""")
+    replace(elf2xex, """    parser.add_argument("--version", type=parse_version""", """    parser.add_argument("--title-image", type=Path, help="64x64 PNG the dashboard shows beside the name")
+    parser.add_argument("--version", type=parse_version""")
+    replace(elf2xex, """    headers_end = pe_headers(image, runs, entry, args.stack_size)
+    resources = add_title_name(image, headers_end, args.title_id, args.title_name) if args.title_name else b\"\"""",
+        """    png = args.title_image.read_bytes() if args.title_image else None
+    if png:
+        if not png.startswith(b"\\x89PNG"):
+            fail(f"{args.title_image}: not a PNG")
+        reserve = align(len(title_database(args.title_name or "", png)), PAGE_BYTES)
+        runs.append({"type": SECTION_READONLY, "first_page": len(image) // PAGE_BYTES, "pages": reserve // PAGE_BYTES,
+            "start": None, "end": None, "initialized": 0, "uninitialized": 0})
+        image.extend(bytes(reserve))
+    headers_end = pe_headers(image, runs, entry, args.stack_size)
+    resources = (add_title_name(image, headers_end, args.title_id, args.title_name or "", png)
+        if args.title_name or png else b\"\")""")
+cmake = sdk / "cmake/xsdk.cmake"
+if "XEX_IMAGE" not in cmake.read_text():
+    replace(cmake, '"TITLE_ID;NAME;VERSION"', '"TITLE_ID;NAME;VERSION;IMAGE"')
+    replace(cmake, "\tif(DEFINED XEX_VERSION)", '\tif(DEFINED XEX_IMAGE)\n\t\tlist(APPEND options --title-image "${XEX_IMAGE}")\n\tendif()\n\tif(DEFINED XEX_VERSION)')
 print(root)

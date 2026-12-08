@@ -58,6 +58,7 @@ def clean_xex(build, converter, app_name, stem="tube360"):
         stage = Path(directory)
         command = [sys.executable, str(converter), "--title-id", "0x58545542",
                    "--title-name", app_name, "--version", "1.0.0.0",
+                   "--title-image", str(ROOT / "client/x360/title-image.png"),
                    str(stage / "tube360.elf"), str(stage / "default.xex")]
         (stage / "tube360.elf").write_bytes(elf)
         subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -159,6 +160,23 @@ def main():
         raise ValueError("Public app must embed the rules and app keys, and the launcher the app key")
     files["default.xex"] = launcher
     files["tube360.xex"] = executable
+    # Carátula, fondo, banner e ícone para o Aurora (o ícone também vai dentro dos XEX).
+    for art in sorted((ROOT / "client/x360/aurora").glob("*.png")):
+        files["aurora-assets/" + art.name] = read_file(art)
+    files["aurora-assets/LEEME.txt"] = (
+        "Tube360 Ultra - artwork for Aurora / Arte para Aurora\n\n"
+        "ES: El icono y el nombre ya van dentro de default.xex: Aurora y FSD los muestran solos.\n"
+        "Para ver tambien la caratula, el fondo y el banner como en un juego:\n"
+        "  1. En el PC abre Aurora Asset Editor y conectalo por FTP a la consola (Aurora con FTP activado).\n"
+        "  2. Busca el titulo Tube360 Ultra (Title ID 58545542).\n"
+        "  3. Carga boxart-900x600.png (caratula), background-1280x720.png (fondo),\n"
+        "     banner-420x96.png (banner) e icon-64x64.png (icono) y guarda/sube los cambios.\n"
+        "  Si no ves el icono nuevo, vuelve a escanear la carpeta en Aurora.\n\n"
+        "EN: The icon and name are already inside default.xex; Aurora and FSD show them on their own.\n"
+        "For the cover, background and banner: open Aurora Asset Editor on a PC, connect to the console over FTP,\n"
+        "pick Tube360 Ultra (Title ID 58545542), load the PNG files from this folder and save/upload them.\n"
+        "This folder is optional: the app does not use it.\n"
+    ).encode()
     files["START-HERE.txt"] = (
         f"Tube360 Ultra {args.version} - Xbox 360\n\n"
         "EN: Copy this entire folder to writable Xbox storage. Open default.xex with Aurora, FSD or XeXMenu.\n"

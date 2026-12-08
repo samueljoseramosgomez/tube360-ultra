@@ -24,10 +24,10 @@ target_sources(tube360 PRIVATE ffmpeg-libc.c player-fault.c)
 target_link_options(tube360 PRIVATE -Wl,--wrap=pthread_create -Wl,--wrap=xsdk_audio_next_frame)
 include(../ffmpeg.cmake)
 include(../youtube.cmake)
-# title ID próprio ("XTUB") e o nome que o Aurora mostra
-set(APP_NAME "Tube360" CACHE STRING "Nome que o Aurora e o painel mostram")
-xsdk_add_xex(tube360 TITLE_ID 0x58545542 NAME "${APP_NAME}" VERSION 1.0.0.0)
+# title ID próprio ("XTUB"), o nome e o ícone (title-image.png, 64x64) que o Aurora e o FSD mostram
+set(APP_NAME "Tube360 Ultra" CACHE STRING "Nome que o Aurora e o painel mostram")
+xsdk_add_xex(tube360 TITLE_ID 0x58545542 NAME "${APP_NAME}" VERSION 1.0.0.0 IMAGE "${CMAKE_CURRENT_SOURCE_DIR}/title-image.png")
 
 add_executable(tube360-launcher ../src/update/launcher.cpp ../src/update/launcher_x360.cpp)
 target_link_libraries(tube360-launcher PRIVATE tube360-yt)
-xsdk_add_xex(tube360-launcher TITLE_ID 0x58545542 NAME "${APP_NAME}" VERSION 1.0.0.0)
+xsdk_add_xex(tube360-launcher TITLE_ID 0x58545542 NAME "${APP_NAME}" VERSION 1.0.0.0 IMAGE "${CMAKE_CURRENT_SOURCE_DIR}/title-image.png")

@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60303,
+   "version": "5.3.3",
+   "notes": {
+    "en": "Tube360 Ultra now has its own icon and name in Aurora and FSD. To see it, copy the new default.xex from the 5.3.3 zip. The zip also has a box cover, background and banner for Aurora (aurora-assets folder).",
+    "pt": "O Tube360 Ultra agora tem icone e nome proprios no Aurora e no FSD. Para ver, copie o novo default.xex do zip 5.3.3. O zip tambem traz capa, fundo e banner para o Aurora (pasta aurora-assets).",
+    "es": "Tube360 Ultra ahora tiene icono y nombre propios en Aurora y FSD. Para verlo, copia el nuevo default.xex del zip 5.3.3. El zip trae también carátula, fondo y banner para Aurora (carpeta aurora-assets)."
+   }
+  },
+  {
    "build": 60302,
    "version": "5.3.2",
    "notes": {

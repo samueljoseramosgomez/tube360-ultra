@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60302,
-  "version": "5.3.2",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.2/tube360.xex",
-  "size": 13860864,
-  "sha256": "32b47307a417bbbe456b33b0df460cad5ae9da451cf845a96b3cb6c178edb0ed",
+  "build": 60303,
+  "version": "5.3.3",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.3/tube360.xex",
+  "size": 13869056,
+  "sha256": "9955fc2522a7239e50afd0716c9d3e5c2a3a5b6fbf888b7361ca60062b0241a6",
   "notes": {
-    "en": "Mini player: press R3 in the video player to keep watching in a small window while you browse. Move it with the right stick; R3 expands it and L3 closes it. It plays at 480p or 360p.",
-    "pt": "Miniatura: aperte R3 no player para continuar assistindo numa janela pequena enquanto navega. Mova com o analógico direito; R3 amplia e L3 fecha. Toca em 480p ou 360p.",
-    "es": "Miniatura: pulsa R3 en el reproductor para seguir viendo en una ventana pequeña mientras navegas. Muévela con el joystick derecho; R3 la amplía y L3 la cierra. Se ve en 480p o 360p."
+    "en": "Tube360 Ultra now has its own icon and name in Aurora and FSD. To see it, copy the new default.xex from the 5.3.3 zip. The zip also has a box cover, background and banner for Aurora (aurora-assets folder).",
+    "pt": "O Tube360 Ultra agora tem icone e nome proprios no Aurora e no FSD. Para ver, copie o novo default.xex do zip 5.3.3. O zip tambem traz capa, fundo e banner para o Aurora (pasta aurora-assets).",
+    "es": "Tube360 Ultra ahora tiene icono y nombre propios en Aurora y FSD. Para verlo, copia el nuevo default.xex del zip 5.3.3. El zip trae también carátula, fondo y banner para Aurora (carpeta aurora-assets)."
   }
 }
