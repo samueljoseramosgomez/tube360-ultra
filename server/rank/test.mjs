@@ -6,11 +6,12 @@ import { submit, top } from './src/index.js';
 
 const db = new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+let reads = 0, writes = 0;  // filas devueltas por SELECT (aprox. de lo que cobra D1) y escrituras
 const stmt = (sql) => {
   const s = { args: [], bind(...a) { s.args = a; return s; },
-    first() { return db.prepare(sql).get(...s.args) ?? null; },
-    all() { return { results: db.prepare(sql).all(...s.args) }; },
-    run() { db.prepare(sql).run(...s.args); return {}; } };
+    first() { const r = db.prepare(sql).get(...s.args) ?? null; reads += r ? 1 : 0; return r; },
+    all() { const r = db.prepare(sql).all(...s.args); reads += r.length; return { results: r }; },
+    run() { writes++; db.prepare(sql).run(...s.args); return {}; } };
   return s;
 };
 const env = { DB: { prepare: stmt } };
@@ -42,6 +43,36 @@ assert.match(lines[2], /^2\tZorro Veloz 42\t4\t338\t3\t1$/);
 const wk = await board('week', a.uid);
 console.log(wk);
 assert.equal(wk.trim().split('\n')[1].split('\t')[1], 'Zorro Veloz 42');
+// Escrituras: un envío sin cambios (consola quieta en un menú) no escribe
+now += 3_600_000;
+let w0 = writes;
+assert.equal(await send(a), 'ok\t338\t158');
+assert.equal(writes, w0);
+// Lecturas: 100 jugadores más; abrir la tabla 50 veces en 5 minutos recorre la base una sola vez
+for (let i = 0; i < 100; i++) {
+  const h = i.toString(16).padStart(4, '0');
+  await send({ uid: 'c'.repeat(12) + h, key: 'c'.repeat(28) + h, name: 'Jugador ' + i, xp: 10 + i, level: 1, streak: 1, week, wxp: 10 + i });
+}
+now += 6 * 60_000;
+reads = 0;
+for (let i = 0; i < 50; i++) await board('all', a.uid);
+console.log('lecturas para 50 aperturas con 102 jugadores:', reads);
+assert.ok(reads <= 102 + 50, `demasiadas lecturas: ${reads}`);
+all = (await board('all', a.uid)).trim().split('\n');
+assert.equal(all[0], '#\t102\t2\t338');
+// Mis puntos nuevos se ven al momento aunque la tabla en memoria tenga unos minutos
+now += 3_600_000;
+assert.equal(await send({ ...a, xp: 400, wxp: 220 }), 'ok\t400\t220');
+all = (await board('all', a.uid)).trim().split('\n');
+assert.equal(all[0], '#\t102\t2\t400');
+assert.match(all[2], /^2\tZorro Veloz 42\t5\t400\t3\t1$/);
+// Un jugador nuevo cuenta en el total aunque la tabla en memoria todavía no lo tenga
+const d = { uid: 'dddddddddddddddd', key: 'd'.repeat(32), name: 'Nuevo Jugador', xp: 5000, level: 1, streak: 1, week, wxp: 100 };
+await send(d);
+all = (await board('all', d.uid)).trim().split('\n');
+assert.equal(all[0], '#\t103\t1\t5000');
+assert.match(all[1], /^1\tNuevo Jugador\t\d+\t5000\t1\t1$/);
+assert.equal(all.length, 11);
 // Semana nueva: la tabla semanal arranca vacía
 now += 7 * DAY;
 assert.equal((await board('week', a.uid)).trim(), '#\t0\t0\t0');

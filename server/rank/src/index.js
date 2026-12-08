@@ -39,7 +39,7 @@ export async function submit(req, env, now = Date.now()) {
   const serverWeek = weekOf(Math.floor(now / 86_400_000));
   const hash = await sha256(key);
 
-  const row = await env.DB.prepare('SELECT keyhash, xp, streak, week, wxp, updated, created FROM players WHERE uid = ?').bind(uid).first();
+  const row = await env.DB.prepare('SELECT keyhash, name, xp, streak, week, wxp, updated, created FROM players WHERE uid = ?').bind(uid).first();
   if (row && row.keyhash !== hash) return text('err\tbad_key', 403);
   if (row && now - row.updated < MIN_GAP_MS) return text(`ok\t${row.xp}\t${row.wxp}`);
 
@@ -52,6 +52,9 @@ export async function submit(req, env, now = Date.now()) {
   const prevWxp = row && row.week === serverWeek ? row.wxp : 0;
   const newWxp = week === serverWeek ? Math.max(prevWxp, Math.min(wxp, prevWxp + gained, MAX_PER_DAY * 7, newXp)) : prevWxp;
   const newStreak = row ? Math.min(streak, row.streak + Math.ceil(days) + 1) : Math.min(streak, 3650);
+  // Escrituras: si nada cambió (consola abierta en un menú), no se escribe; D1 cobra cada fila e índice escritos.
+  if (row && newXp === row.xp && newWxp === row.wxp && serverWeek === row.week && newStreak === row.streak && name === row.name)
+    return text(`ok\t${newXp}\t${newWxp}`);
 
   await env.DB.prepare(
     `INSERT INTO players (uid, keyhash, name, xp, level, streak, week, wxp, updated, created)
@@ -62,29 +65,60 @@ export async function submit(req, env, now = Date.now()) {
   return text(`ok\t${newXp}\t${newWxp}`);
 }
 
+// Lecturas: D1 cobra cada fila que recorre, y contar el total o el puesto de un jugador recorre la tabla entera.
+// Por eso cada copia del Worker guarda en memoria la tabla ordenada (solo los puntos y los 20 primeros) durante
+// CACHE_MS y calcula los puestos con búsqueda binaria: la base se recorre como mucho una vez cada 5 minutos
+// por tabla, abra Progreso quien lo abra. (La Cache API de Cloudflare no funciona en *.workers.dev.)
+const CACHE_MS = 5 * 60_000;
+const TOP_MAX = 20;
+const boards = new Map();
+
+async function standings(env, weekly, wk, now) {
+  const key = weekly ? 'week' : 'all';
+  const c = boards.get(key);
+  if (c && c.wk === wk && now - c.at < CACHE_MS && now >= c.at) return c;
+  const stmt = env.DB.prepare(weekly
+    ? 'SELECT uid, name, level, wxp AS score, streak FROM players WHERE week = ?1 AND wxp > 0 ORDER BY wxp DESC, updated ASC'
+    : 'SELECT uid, name, level, xp AS score, streak FROM players WHERE xp > 0 ORDER BY xp DESC, updated ASC');
+  const { results } = await (weekly ? stmt.bind(wk) : stmt).all();
+  const fresh = { at: now, wk, top: results.slice(0, TOP_MAX), scores: results.map((r) => r.score),
+    uids: new Set(results.map((r) => r.uid)) };
+  boards.set(key, fresh);
+  return fresh;
+}
+// Jugadores con más puntos que `v` en una lista ordenada de mayor a menor.
+function above(scores, v) {
+  let lo = 0, hi = scores.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (scores[m] > v) lo = m + 1; else hi = m; }
+  return lo;
+}
+
 export async function top(url, env, now = Date.now()) {
   const weekly = url.searchParams.get('b') === 'week';
-  const n = int(url.searchParams.get('n') || 10, 1, 20);
+  const n = int(url.searchParams.get('n') || 10, 1, TOP_MAX);
   const uid = String(url.searchParams.get('uid') || '');
   const wk = weekOf(Math.floor(now / 86_400_000));
-  const score = weekly ? 'wxp' : 'xp';
-  const where = weekly ? 'week = ?1 AND wxp > 0' : 'xp > 0';
-  const bind = (stmt, ...rest) => (weekly ? stmt.bind(wk, ...rest) : stmt.bind(...rest));
-  const { results } = await bind(env.DB.prepare(
-    `SELECT uid, name, level, ${score} AS score, streak FROM players WHERE ${where} ORDER BY ${score} DESC, updated ASC LIMIT ${weekly ? '?2' : '?1'}`), n).all();
-  const total = (await bind(env.DB.prepare(`SELECT COUNT(*) AS c FROM players WHERE ${where}`)).first()).c;
-  let myRank = 0, myScore = 0;
+  const s = await standings(env, weekly, wk, now);
+  let total = s.scores.length, myRank = 0, myScore = 0;
+  let rows = s.top.slice(0, n);
   if (/^[0-9a-f]{16}$/.test(uid)) {
-    const me = await env.DB.prepare('SELECT xp, week, wxp FROM players WHERE uid = ?').bind(uid).first();
+    // Una sola fila: los puntos actuales del jugador, que pueden ser más nuevos que la tabla en memoria.
+    const me = await env.DB.prepare('SELECT name, xp, week, wxp, level, streak FROM players WHERE uid = ?').bind(uid).first();
     const mine = me ? (weekly ? (me.week === wk ? me.wxp : 0) : me.xp) : 0;
     if (mine > 0) {
       myScore = mine;
-      myRank = 1 + (await bind(env.DB.prepare(`SELECT COUNT(*) AS c FROM players WHERE ${where} AND ${score} > ${weekly ? '?2' : '?1'}`), mine).first()).c;
+      myRank = 1 + above(s.scores, mine);
+      if (!s.uids.has(uid)) total++;
+      // En la lista, el jugador ve sus puntos de ahora y no los de hace unos minutos.
+      const self = { uid, name: me.name, level: me.level, score: mine, streak: me.streak };
+      rows = rows.filter((r) => r.uid !== uid);
+      if (myRank <= n) rows.splice(myRank - 1, 0, self);
+      rows = rows.slice(0, n);
     }
   }
-  const clean = (s) => String(s).replace(/[\t\r\n]/g, ' ');
+  const clean = (v) => String(v).replace(/[\t\r\n]/g, ' ');
   const lines = [`#\t${total}\t${myRank}\t${myScore}`];
-  results.forEach((r, i) => lines.push(`${i + 1}\t${clean(r.name)}\t${r.level}\t${r.score}\t${r.streak}\t${r.uid === uid ? 1 : 0}`));
+  rows.forEach((r, i) => lines.push(`${i + 1}\t${clean(r.name)}\t${r.level}\t${r.score}\t${r.streak}\t${r.uid === uid ? 1 : 0}`));
   return text(lines.join('\n') + '\n');
 }
 
