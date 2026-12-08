@@ -6,6 +6,7 @@
 // Onde fica o servidor: rank-url.txt ao lado do app (testes) ou updates/rank-url.txt no GitHub do Tube360 Ultra,
 // para trocar de servidor sem lançar outra versão. Sem endereço, o ranking mostra "aún no está disponible".
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -68,6 +69,11 @@ struct Client {
     bool want[BOARD_COUNT] = {};
     bool wantSubmit = false; Snapshot pending;
     int sentXp = -1;          // última EXP aceita pelo servidor
+    // Convites. Resposta do envio: EXP de presente total, amigos convidados, se já foi convidado (-1 = sem resposta nova).
+    int gotBonus = -1, gotFriends = 0; bool gotReferred = false;
+    // Usar o código de um amigo: estado, motivo do erro ("bad_code", "not_found"...), EXP total e nome de quem convidou.
+    bool wantRefer = false; string referUid, referKey, referCode;
+    State referState = IDLE; string referError, referName; int referBonus = 0;
 
     void start(const string& directory, const string& id) {
         dir = directory; uid = id;
@@ -95,10 +101,22 @@ struct Client {
         unlock();
     }
     void submit(const Snapshot& s) { lock(); pending = s; wantSubmit = true; unlock(); }
+    void refer(const string& id, const string& key, const string& code) {
+        lock(); referUid = id; referKey = key; referCode = code; wantRefer = true; referState = LOADING; referError.clear(); unlock();
+    }
+    State referStatus(string* err = nullptr, string* name = nullptr, int* bonus = nullptr) {
+        lock(); State st = referState; if (err) *err = referError; if (name) *name = referName; if (bonus) *bonus = referBonus; unlock();
+        return st;
+    }
+    // Presente novo desde a última chamada? (total, amigos, já convidado)
+    bool takeBonus(int& total, int& friends, bool& referred) {
+        lock(); bool got = gotBonus >= 0; if (got) { total = gotBonus; friends = gotFriends; referred = gotReferred; gotBonus = -1; } unlock();
+        return got;
+    }
     // Outra conta: outro jogador. Esquece as tabelas (o "você" mudou) e o envio pendente.
     void setUid(const string& id) {
         lock();
-        if (uid != id) { uid = id; wantSubmit = false; sentXp = -1; for (auto& bd : boards) bd = Board{}; }
+        if (uid != id) { uid = id; wantSubmit = false; wantRefer = false; sentXp = -1; gotBonus = -1; referState = IDLE; for (auto& bd : boards) bd = Board{}; }
         unlock();
     }
     Board board(BoardId b) { lock(); Board copy = boards[b]; unlock(); return copy; }
@@ -138,17 +156,21 @@ struct Client {
             SDL_Delay(150);
             lock();
             bool doSubmit = wantSubmit; Snapshot s = pending; wantSubmit = false;
+            bool doRefer = wantRefer; string rUid = referUid, rKey = referKey, rCode = referCode; wantRefer = false;
             int which = want[WEEK] ? WEEK : want[GLOBAL] ? GLOBAL : -1;
             if (which >= 0) want[which] = false;
             unlock();
-            if (!doSubmit && which < 0) continue;
+            if (!doSubmit && !doRefer && which < 0) continue;
             string b = resolve(*net);
 #ifndef __XSDK__
-            const char* fakeBoard = std::getenv("XT_RANK_BOARD");  // testes no PC: tabela lida de um arquivo
-            if (fakeBoard) { b = "https://test.invalid/"; doSubmit = false; }
+            // Testes no PC: tabela lida de um arquivo; respostas de envio e de convite pelo ambiente.
+            const char* fakeBoard = std::getenv("XT_RANK_BOARD");
+            if (fakeBoard) b = "https://test.invalid/";
 #endif
             if (b.empty()) {
-                lock(); for (auto& bd : boards) if (bd.state == LOADING) { bd.state = NO_SERVER; bd.at = SDL_GetTicks(); } unlock();
+                lock(); for (auto& bd : boards) if (bd.state == LOADING) { bd.state = NO_SERVER; bd.at = SDL_GetTicks(); }
+                if (doRefer) { referState = NO_SERVER; referError = "offline"; }
+                unlock();
                 continue;
             }
             if (doSubmit) {
@@ -157,9 +179,40 @@ struct Client {
                          "&xp=" + std::to_string(s.xp) + "&level=" + std::to_string(s.level) + "&streak=" + std::to_string(s.streak) +
                          "&week=" + std::to_string(s.week) + "&wxp=" + std::to_string(s.weekXp) + "&frame=" + std::to_string(s.frame) +
                          "&title=" + std::to_string(s.title) + "&v=" + urlEncode(s.version);
+#ifndef __XSDK__
+                decltype(net->send(r)) res;
+                if (fakeBoard) { if (const char* fs = std::getenv("XT_RANK_SUBMIT")) { res.status = 200; res.body = fs; for (char& c : res.body) if (c == '|') c = '\t'; } }
+                else res = net->send(r);
+#else
                 auto res = net->send(r);
-                if (res.status == 200 && res.body.compare(0, 2, "ok") == 0) { lock(); sentXp = s.xp; unlock(); }
+#endif
+                if (res.status == 200 && res.body.compare(0, 2, "ok") == 0) {
+                    auto f = split(res.body, '\t');
+                    lock(); sentXp = s.xp;
+                    if (f.size() >= 6 && s.uid == uid) { gotBonus = std::max(0, std::atoi(f[3].c_str())); gotFriends = std::atoi(f[4].c_str()); gotReferred = f[5].compare(0, 1, "1") == 0; }
+                    unlock();
+                }
                 LOG("ranking: envio http %ld %s", res.status, res.body.substr(0, 40).c_str());
+            }
+            if (doRefer) {
+                yt::Request r; r.url = b + "v1/refer"; r.form = true; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 1024;
+                r.body = "uid=" + urlEncode(rUid) + "&key=" + urlEncode(rKey) + "&code=" + urlEncode(rCode);
+#ifndef __XSDK__
+                decltype(net->send(r)) res;
+                if (fakeBoard) { if (const char* fr = std::getenv("XT_RANK_REFER")) { res.status = 200; res.body = fr; for (char& c : res.body) if (c == '|') c = '\t'; } }
+                else res = net->send(r);
+#else
+                auto res = net->send(r);
+#endif
+                string body = res.body; while (!body.empty() && (body.back() == '\n' || body.back() == '\r')) body.pop_back();
+                auto f = split(body, '\t');
+                lock();
+                if (rUid != uid) {}  // trocou de conta no meio: descarta
+                else if (res.status == 200 && f.size() >= 3 && f[0] == "ok") {
+                    referState = READY; referBonus = std::max(0, std::atoi(f[1].c_str())); referName = f[2].substr(0, 40);
+                } else { referState = OFFLINE; referError = f.size() >= 2 && f[0] == "err" ? f[1] : string("offline"); }
+                unlock();
+                LOG("ranking: convite http %ld %s", res.status, body.substr(0, 20).c_str());
             }
             if (which >= 0) {
                 yt::Request r; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 16384;

@@ -4,6 +4,12 @@
 
 ### Added
 
+- Invitations (version 5.2, build 60200): a new **Invite** tab in Progress.
+  - Each player has an 8-character invite code made from the first 40 bits of their ranking id, without 0/O or 1/I.
+  - A new player enters a friend's code with the D-pad (↑↓ change the character, ←→ move, A sends, X clears) during their first 14 days in the ranking. The friend gets +150 XP and the new player +100 XP, once per player, up to 20 friends per code, and never your own code or one back and forth.
+  - The server adds the gift to the ranking row; the console adds it when the next `/v1/submit` reply carries the new gift total (`server/rank/migrate-5.2.sql`, new `/v1/refer`).
+  - The Progress item in the side menu stands out: golden trophy with a breathing halo, a wave every 4 seconds, sparkles, the level on a badge, a golden label and a NEW tag until you use invitations.
+  - PC tests: `XT_RANK_SUBMIT` and `XT_RANK_REFER` fake the server replies (`|` stands for a tab).
 - Progress 5.1 (version 5.1, build 60100):
   - Level chip in the Home header, next to the logo: level ring, rank, XP bar with a counter, streak and weekly position. When you earn XP the counter climbs, a "+N XP" floats beside it, and a level-up adds a burst of rings and rays plus a banner under the chip with what was unlocked. Holiday toasts now appear under the chip instead of covering it.
   - Progress needs a signed-in account. Signed out, the chip and the Progress screen show a lock with a Sign in button. Each account has its own `progress-<hash>.txt`; the old `progress.txt` moves to the first account that signs in.

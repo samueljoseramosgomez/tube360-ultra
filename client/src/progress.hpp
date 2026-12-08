@@ -278,7 +278,18 @@ inline string accountFile(const string& account) {
 
 // ---------- Guia de boas-vindas ----------
 enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
-enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT };
+enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE };
+
+// Convites: código de 8 caracteres tirado dos primeiros 40 bits do uid (igual ao servidor), sem 0/O nem 1/I.
+inline constexpr const char* CODE_ABC = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+inline constexpr int CODE_LEN = 8, INVITEE_XP = 100, INVITER_XP = 150, MAX_INVITES = 20;
+inline string inviteCode(const string& uid) {
+    if (uid.size() < 10) return string();
+    uint64_t v = std::strtoull(uid.substr(0, 10).c_str(), nullptr, 16);
+    string s(CODE_LEN, '2');
+    for (int i = CODE_LEN - 1; i >= 0; --i) { s[i] = CODE_ABC[v & 31]; v >>= 5; }
+    return s;
+}
 
 inline constexpr int DAILY_GOAL = 30, WATCH_CAP = 120, VIDEO_CAP = 50;
 
@@ -319,6 +330,9 @@ struct Progress {
     int gift[S_COUNT] = {};  // ano do último presente de cada temporada
     string uid, key, name;   // name = apelido aleatório ("Zorro Veloz 42")
     bool useNick = false;    // no ranking: apelido em vez do nome da conta
+    int bonusGot = 0;        // EXP de convites já somada (o servidor manda o total)
+    int invited = 0;         // amigos que usaram o meu código
+    bool referred = false; string referrer;  // já usei o código de alguém (e de quem)
     // Sessão
     bool active = false;     // só com sessão iniciada: sem conta não ganha EXP nem entra no ranking
     string account, file = "progress.txt";
@@ -408,6 +422,13 @@ struct Progress {
         }
     }
     void rename(i18n::Lang lang, uint64_t seed) { name = randomName(lang, seed); dirty = true; }
+    string code() const { return inviteCode(uid); }
+    // Total de EXP de convites que o servidor já deu: soma só o que ainda não foi somado.
+    void applyBonus(int total, int friends, bool wasReferred) {
+        if (!active) return;
+        if (friends != invited || wasReferred != referred) { invited = friends; referred = referred || wasReferred; dirty = true; }
+        if (total > bonusGot) { int gain = total - bonusGot; bonusGot = total; dirty = true; add(gain, R_INVITE); }
+    }
 
     // Abre o progresso da conta (salva e fecha o anterior). Conta vazia = sem sessão: tudo bloqueado.
     // O progress.txt antigo (da 5.0, sem conta) passa para a primeira conta que entrar neste console.
@@ -451,6 +472,7 @@ struct Progress {
             if (k == "uid") uid = v.size() == 16 ? v : "";
             else if (k == "key") key = v.size() == 32 ? v : "";
             else if (k == "name") name = v.substr(0, 40);
+            else if (k == "referrer") referrer = v.substr(0, 40);
             else if (k.compare(0, 5, "gift_") == 0) {
                 for (int i = 1; i < S_COUNT; ++i) if (k.substr(5) == seasonInfo(i).key) gift[i] = std::atoi(v.c_str());
             } else {
@@ -481,6 +503,9 @@ struct Progress {
                 else if (k == "title") title = i;
                 else if (k == "bar") bar = i;
                 else if (k == "nick") useNick = i != 0;
+                else if (k == "bonus") bonusGot = std::max(0, i);
+                else if (k == "invited") invited = std::max(0, i);
+                else if (k == "referred") referred = i != 0;
             }
         }
         std::fclose(f);
@@ -495,6 +520,7 @@ struct Progress {
                                 todayDay, todayXp, todayWatch, todayVideo, goalDone ? 1 : 0, minutes, videos) > 0;
         ok = ok && std::fprintf(f, "guide=%u\nwelcomed=%d\nguide_done=%d\naccent=%d\neffect=%d\nseasonal=%d\nframe=%d\ntitle=%d\nbar=%d\nnick=%d\n",
                                 guide, welcomed ? 1 : 0, guideDone ? 1 : 0, accent, effect, seasonal ? 1 : 0, frame, title, bar, useNick ? 1 : 0) > 0;
+        ok = ok && std::fprintf(f, "bonus=%d\ninvited=%d\nreferred=%d\nreferrer=%s\n", bonusGot, invited, referred ? 1 : 0, referrer.c_str()) > 0;
         for (int i = 1; i < S_COUNT && ok; ++i) if (gift[i]) ok = std::fprintf(f, "gift_%s=%d\n", seasonInfo(i).key, gift[i]) > 0;
         if (std::fclose(f) != 0) ok = false;
         if (ok && std::rename(tmp.c_str(), dest.c_str()) != 0) { std::remove(dest.c_str()); ok = std::rename(tmp.c_str(), dest.c_str()) == 0; }  // onde o rename não substitui

@@ -5924,17 +5924,45 @@ int run(int argc, char** argv) {
             gfx::rect(g, 56 + nudge - r, y - r, 2 * r, 2 * r, ui::alpha(ui::A1, 0.35f * (1 - p)), r, 6);
           }
         }
+        if (i == 6) {
+          // Progresso chama atenção: halo dourado que respira, onda a cada 4 s, troféu dourado e brilhos.
+          const Color gold = rgb(0xffd23f);
+          const float calm = 1 - cover, ft = float(t);
+          if (!ui::reduced() && calm > 0.01f) {
+            const float breath = 0.5f + 0.5f * std::sin(ft * 2.2f);
+            progui::circle(g, 56 + nudge, y, 22 + 4 * breath, ui::alpha(gold, (0.10f + 0.10f * breath) * calm), 12);
+            const float wave = std::fmod(ft, 4.f) / 1.2f;
+            if (wave < 1) progui::circle(g, 56 + nudge, y, 16 + 20 * wave, ui::alpha(gold, 0.28f * (1 - wave) * calm), 3);
+            for (int s = 0; s < 2; ++s) {
+              const float tw = std::max(0.f, std::sin(ft * 2.6f + s * 2.4f));
+              progui::star(g, 56 + nudge + (s ? -17 : 16), y + (s ? 12 : -15), 2 + 3 * tw, ui::alpha(gold, tw * calm));
+            }
+          }
+          if (!act || railFocus) ic = ui::mix(ui::mix(gold, ui::TEXT, act ? 0.3f : 0.f), focusInk, cover);
+        }
         icon(g, symbols[i], 56 + nudge, y, ic, cut, railHot[i], t);
         if (i == 6 && !progress.active) {  // Progresso sem sessão: cadeado no troféu
           progui::circle(g, 68 + nudge, y + 12, 8, ui::mix(ui::SURFACE2, cut, 0.3f));
           progui::lock(g, 68 + nudge, y + 14, 5.5f, ui::mix(ui::TEXT, focusInk, cover), ui::mix(ui::SURFACE2, cut, 0.3f));
+        } else if (i == 6) {  // com sessão: o nível numa plaquinha
+          const std::string lv = std::to_string(progress.level());
+          const float bw = std::max(16.f, gfx::textWidth(g, ui::F_BADGE, lv) + 8), bh = g.fonts[ui::F_BADGE].lineH + 2;
+          const auto& rk = prog::rankInfo(progress.rank());
+          gfx::hgrad(g, 70 + nudge - bw / 2, y + 7, bw, bh, rgb(rk.c1), rgb(rk.c2), bh / 2);
+          gfx::text(g, ui::F_BADGE, lv, 70 + nudge, y + 8, ui::INK, 1);
         }
         if (railOpen > 0.05f) {
           // Etiquetas entram em cascata, de cima para baixo.
           float a = std::clamp((railOpen - i * 0.04f) / 0.72f, 0.f, 1.f);
           a = a * a * (3 - 2 * a);
           float lx = 94 - (1 - a) * 22 + railHot[i] * 8;
-          gfx::text(g, ui::F_BODY, names[i], lx, y - 12, ui::alpha(ui::mix(ui::TEXT, focusInk, cover), a));
+          const float nw = gfx::text(g, ui::F_BODY, names[i], lx, y - 12, ui::alpha(ui::mix(i == 6 ? rgb(0xffd23f) : ui::TEXT, focusInk, cover), a));
+          if (i == 6 && (!progress.active || (!progress.referred && progress.invited == 0))) {  // novidade: convites
+            const char* nu = i18n::get(settings.lang, K::ProgNew);
+            const float bw = gfx::textWidth(g, ui::F_BADGE, nu) + 12, bh = g.fonts[ui::F_BADGE].lineH + 4;
+            gfx::hgrad(g, lx + nw + 8, y - bh / 2, bw, bh, ui::alpha(rgb(0xffd23f), a), ui::alpha(rgb(0xff9f1c), a), bh / 2);
+            gfx::text(g, ui::F_BADGE, nu, lx + nw + 8 + bw / 2, y - bh / 2 + 2, ui::alpha(ui::INK, a), 1);
+          }
         }
         if (i == 5) gfx::rect(g, 66 + nudge, y - 18, 9, 9, !castWho.empty() ? rgb(0x34c759) : remoteOnline ? rgb(0xd4d4d8) : ui::FAINT, 4.5f);
       }

@@ -72,6 +72,14 @@ inline void trophy(gfx::Gfx& g, float cx, float cy, float s, Color c, Color bg) 
     gfx::rect(g, cx - s * 0.11f, cy + s * 0.05f, s * 0.22f, s * 0.42f, c, 0);
     gfx::rect(g, cx - s * 0.42f, cy + s * 0.42f, s * 0.84f, s * 0.2f, c, s * 0.06f);
 }
+// Caixa de presente com laço (aba Convidar).
+inline void giftBox(gfx::Gfx& g, float cx, float cy, float s, Color box, Color ribbon) {
+    gfx::rect(g, cx - s, cy - s * 0.35f, 2 * s, s * 1.25f, box, s * 0.12f);
+    gfx::rect(g, cx - s * 1.12f, cy - s * 0.7f, 2.24f * s, s * 0.45f, box, s * 0.1f);
+    gfx::rect(g, cx - s * 0.16f, cy - s * 0.7f, s * 0.32f, s * 1.6f, ribbon, 0);
+    circle(g, cx - s * 0.36f, cy - s * 0.88f, s * 0.3f, ribbon);
+    circle(g, cx + s * 0.36f, cy - s * 0.88f, s * 0.3f, ribbon);
+}
 inline void lock(gfx::Gfx& g, float cx, float cy, float s, Color c, Color bg) {
     gfx::rect(g, cx - s * 0.42f, cy - s * 0.85f, s * 0.84f, s * 0.9f, c, s * 0.42f);
     gfx::rect(g, cx - s * 0.24f, cy - s * 0.66f, s * 0.48f, s * 0.75f, bg, s * 0.24f);
@@ -311,9 +319,14 @@ struct ProgressUI {
     int lvFrom = 0, lvTo = 0; uint64_t lvAt = 0; bool lvPending = false;
     uint64_t weekAskAt = 0, weekReadAt = 0; int weekPos = 0;
     float chipX = 0, chipY = 0, chipW = 0, chipH = 0;
+    // Aba Convidar: código do amigo sendo digitado (índices em CODE_ABC; -1 = vazio)
+    int codeIn[prog::CODE_LEN] = {-1, -1, -1, -1, -1, -1, -1, -1}; int codeSlot = 0; uint64_t codeErrAt = 0, codeOkAt = 0;
+    rank::State referLast = rank::IDLE;
 
     // Troca de conta: esquece avisos, animações e envios da conta anterior.
     void reset() {
+        for (int& c : codeIn) c = -1;
+        codeSlot = 0; codeErrAt = codeOkAt = 0; referLast = rank::IDLE;
         open = welcomeOpen = welcomePending = showing = lvPending = false;
         queue.clear(); greetSeason = 0; lastStep = -1;
         submitAt = submitSoonAt = 0; submitted = -1; chipXp = -1; chipTarget = -1; floatAmount = 0; lvAt = 0; weekAskAt = 0; weekPos = 0;
@@ -321,7 +334,8 @@ struct ProgressUI {
     bool chipVisible() const { return SDL_GetTicks() - chipDrawnAt < 250; }
 
     void play(uisound::Kind k, float pitch = 1) { if (sound) sound->play(k, pitch); }
-    static constexpr int TAB_COUNT = 4;
+    static constexpr int TAB_COUNT = 5;
+    static constexpr int TAB_INVITE = 4;
 
     void show() {
         open = true; tab = 0; sel = p ? p->accent : 0; openAt = tabAt = SDL_GetTicks(); scrollY = 0;
@@ -334,7 +348,33 @@ struct ProgressUI {
     // Envia a EXP ao ranking: ao abrir a tela, a cada 10 min se mudou, e 30 s depois de abrir o app.
     // Troca de marco, título ou nome: o servidor aceita um envio a cada 30 s, então manda daqui a 35 s.
     void syncSoon() { submitted = -1; submitSoonAt = SDL_GetTicks() + 35000; }
+    // Convites: soma a EXP de presente que o servidor deu e acompanha o pedido com o código de um amigo.
+    void pollInvites() {
+        if (!p || !net || !p->active) return;
+        int total = 0, friends = 0; bool referred = false;
+        if (net->takeBonus(total, friends, referred)) p->applyBonus(total, friends, referred);
+        string err, who; int bonus = 0;
+        const rank::State st = net->referStatus(&err, &who, &bonus);
+        if (st != referLast) {
+            referLast = st;
+            if (st == rank::READY && !p->referred) {
+                p->referred = true; p->referrer = who; p->dirty = true;
+                p->applyBonus(bonus, p->invited, true);
+                codeOkAt = SDL_GetTicks(); play(uisound::UPD_READY);
+            } else if (st == rank::OFFLINE || st == rank::NO_SERVER) { codeErrAt = SDL_GetTicks(); play(uisound::BUMP); }
+        }
+    }
+    void sendCode() {
+        if (!p || !net || p->referred) return;
+        string code;
+        for (int c : codeIn) { if (c < 0) { codeSlot = int(&c - codeIn); play(uisound::BUMP); return; } code += prog::CODE_ABC[c]; }
+        if (net->referStatus() == rank::LOADING) return;
+        sync(true);  // o servidor precisa da fila do jogador antes do convite (vai no mesmo ciclo, antes)
+        net->refer(p->uid, p->key, code);
+        referLast = rank::LOADING; play(uisound::SELECT);
+    }
     void sync(bool now = false) {
+        pollInvites();
         if (!p || !net || !p->active || !p->welcomed) return;
         uint64_t t = SDL_GetTicks();
         const bool soon = submitSoonAt && t >= submitSoonAt;
@@ -398,7 +438,7 @@ struct ProgressUI {
             return 1;
         }
         auto setTab = [&](int t) { t = (t + TAB_COUNT) % TAB_COUNT; if (t == tab) return; tab = t; tabAt = SDL_GetTicks(); scrollY = 0; play(uisound::MOVE);
-                                   if (net) { if (tab == 1) net->request(rank::WEEK); if (tab == 2) net->request(rank::GLOBAL); } if (tab == 3) sel = p->accent; };
+                                   if (net) { if (tab == 1) net->request(rank::WEEK); if (tab == 2) net->request(rank::GLOBAL); } if (tab == 3) sel = p->accent; if (tab == TAB_INVITE) sync(true); };
         if (in.hit(Input::LB)) setTab(tab - 1);
         if (in.hit(Input::RB)) setTab(tab + 1);
         if (in.hit(Input::B)) { close(); in.clear(); return 2; }
@@ -421,6 +461,23 @@ struct ProgressUI {
                         if (c == prog::CAT_FRAME || c == prog::CAT_TITLE) syncSoon();
                     } else play(uisound::BUMP);
                 }
+            }
+        } else if (tab == TAB_INVITE) {
+            const bool typing = !p->referred && net && net->referStatus() != rank::LOADING;
+            if (in.fired[Input::LEFT]) { in.hit(Input::LEFT); if (typing && codeSlot > 0) { --codeSlot; play(uisound::MOVE); } else setTab(tab - 1); }
+            if (in.hit(Input::RIGHT) && typing) { if (codeSlot < prog::CODE_LEN - 1) { ++codeSlot; play(uisound::MOVE); } else play(uisound::BUMP); }
+            const bool up = in.hit(Input::UP), down = !up && in.hit(Input::DOWN);
+            if (typing && (up || down)) {
+                int& c = codeIn[codeSlot];
+                c = c < 0 ? (up ? 0 : 31) : (c + (up ? 1 : 31)) % 32;
+                codeErrAt = 0; play(uisound::MOVE, 1.1f);
+            }
+            if (typing && in.hit(Input::X)) { for (int& c : codeIn) c = -1; codeSlot = 0; codeErrAt = 0; play(uisound::BACK); }
+            if (typing && in.hit(Input::A)) {
+                bool full = true; for (int c : codeIn) full = full && c >= 0;
+                if (full) sendCode();
+                else if (codeIn[codeSlot] >= 0 && codeSlot < prog::CODE_LEN - 1) { ++codeSlot; play(uisound::MOVE); }
+                else play(uisound::BUMP);
             }
         } else {
             if (in.fired[Input::LEFT]) { in.hit(Input::LEFT); if (tab == 0) { in.clear(); return 2; } setTab(tab - 1); }
@@ -479,6 +536,7 @@ struct ProgressUI {
         case prog::R_WELCOME: return K::ProgWhyWelcome;
         case prog::R_GUIDE: return K::ProgWhyGuide;
         case prog::R_GUIDE_DONE: return K::ProgGuideDone;
+        case prog::R_INVITE: return K::ProgWhyInvite;
         default: return K::ProgWhyGift;
         }
     }
@@ -826,6 +884,7 @@ struct ProgressUI {
         if (!p->active) { drawGate(g, lang, t, k); return; }
         if (tab == 0) drawProfile(g, lang, t, x0, top + slide, cw, kt);
         else if (tab == 1 || tab == 2) drawBoard(g, lang, t, x0, top + slide, cw, kt, tab == 1 ? rank::WEEK : rank::GLOBAL);
+        else if (tab == TAB_INVITE) drawInvite(g, lang, t, x0, top + slide, cw, kt);
         else drawItems(g, lang, t, x0, top, cw, kt);
 
         // Cabeçalho por cima do conteúdo rolado.
@@ -842,7 +901,7 @@ struct ProgressUI {
             gfx::text(g, ui::F_SMALL, label, x0 + cw - pw / 2, 50 - g.fonts[ui::F_SMALL].lineH / 2, ui::INK, 1);
         }
         // Abas
-        const K names[TAB_COUNT] = {K::ProgProfile, K::ProgWeekly, K::ProgGlobal, K::ProgItems};
+        const K names[TAB_COUNT] = {K::ProgProfile, K::ProgWeekly, K::ProgGlobal, K::ProgItems, K::ProgInvite};
         const float th = std::max(40.f, g.fonts[ui::F_SMALL].lineH + 16), ty = 104;
         float tx = x0 + buttonGlyph(g, x0, ty + (th - 24) / 2, "LB", XG) + 12;
         float selX = 0, selW = 0;
@@ -854,6 +913,12 @@ struct ProgressUI {
         for (int i = 0; i < TAB_COUNT; ++i) gfx::rect(g, xs[i], ty, ws[i], th, ui::SURFACE, th / 2);
         gfx::hgrad(g, tabX, ty, tabW, th, ui::A1, ui::A2, th / 2);
         for (int i = 0; i < TAB_COUNT; ++i) gfx::text(g, ui::F_SMALL, tr(names[i]), xs[i] + ws[i] / 2, ty + (th - g.fonts[ui::F_SMALL].lineH) / 2, i == tab ? ui::TEXT : ui::MUTED, 1);
+        // Convidar: ponto dourado que pulsa enquanto ainda não usou nem compartilhou um código.
+        if (tab != TAB_INVITE && !p->referred && p->invited == 0) {
+            const float pulse = ui::reduced() ? 0 : 0.5f + 0.5f * std::sin(float(t) * 4);
+            circle(g, xs[TAB_INVITE] + ws[TAB_INVITE] - 10, ty + 8, 7 + 3 * pulse, ui::alpha(rgb(0xffd23f), 0.25f * pulse), 4);
+            circle(g, xs[TAB_INVITE] + ws[TAB_INVITE] - 10, ty + 8, 5, rgb(0xffd23f));
+        }
         buttonGlyph(g, tx + 4, ty + (th - 24) / 2, "RB", XG);
     }
 
@@ -883,6 +948,144 @@ struct ProgressUI {
         const float bw = gfx::textWidth(g, ui::F_SMALL, label) + 92;
         notices::bigButton(g, cx - bw / 2, yy, "A", XA, label, true, a);
         (void)t;
+    }
+
+    static K referErrKey(const string& e) {
+        if (e == "bad_code") return K::ProgErrBadCode;
+        if (e == "not_found") return K::ProgErrNotFound;
+        if (e == "self") return K::ProgErrSelf;
+        if (e == "already") return K::ProgErrAlready;
+        if (e == "too_old") return K::ProgErrTooOld;
+        if (e == "loop") return K::ProgErrLoop;
+        if (e == "limit") return K::ProgErrLimit;
+        return K::ProgErrRetry;
+    }
+    // Uma letra do código numa peça (meu código e o do amigo).
+    void codeTile(gfx::Gfx& g, float x, float y, float w, float h, char c, Color top, Color bottom, Color ink, float a) {
+        gfx::vgrad(g, x, y, w, h, ui::alpha(top, a), ui::alpha(bottom, a), 10);
+        if (c) gfx::text(g, ui::F_CODE, string(1, c), x + w / 2, y + (h - g.fonts[ui::F_CODE].lineH) / 2, ui::alpha(ink, a), 1);
+    }
+    // Aba Convidar: à esquerda o meu código e o que eu ganho; à direita, o código de quem me convidou.
+    void drawInvite(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y0, float cw, float a) {
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const uint64_t now = SDL_GetTicks();
+        const float bottom = ui::H - 36, H = bottom - y0, gap = 20, w = (cw - gap) / 2;
+        const float sH = g.fonts[ui::F_SMALL].lineH, bH = g.fonts[ui::F_BODY].lineH, hH = g.fonts[ui::F_H2].lineH, tH = g.fonts[ui::F_TINY].lineH;
+        const Color gold = rgb(0xffd23f);
+        const float tileW = std::min(54.f, (w - 48 - 7 * 8 - 14) / 8), tileH = std::max(tileW * 1.2f, g.fonts[ui::F_CODE].lineH + 16);
+        auto tilesX = [&](float cx, int i) { const float total = 8 * tileW + 7 * 8 + 14; return cx - total / 2 + i * (tileW + 8) + (i >= 4 ? 14 : 0); };
+
+        // ---- Meu código ----
+        float x = x0, y = y0;
+        gfx::shadow(g, x, y + 8, w, H, 20, 26, 0.35f * a);
+        card(g, x, y, w, H, a);
+        gfx::hgrad(g, x + 20, y, w - 40, 3, ui::alpha(gold, a), ui::alpha(ui::A1, a), 1.5f);
+        const float cx = x + w / 2;
+        float yy = y + 28;
+        const float bob = ui::reduced() ? 0 : std::sin(float(t) * 2.4f) * 3;
+        if (!ui::reduced()) circle(g, cx, yy + 30 + bob, 44, ui::alpha(gold, 0.10f * a), 18);
+        giftBox(g, cx, yy + 34 + bob, 22, ui::alpha(ui::A1, a), ui::alpha(gold, a));
+        if (!ui::reduced()) for (int i = 0; i < 4; ++i) {  // brilhos em volta do presente
+            const float ang = float(t) * 0.9f + i * 1.5708f, tw = 0.5f + 0.5f * std::sin(float(t) * 3 + i * 1.7f);
+            star(g, cx + std::cos(ang) * 52, yy + 30 + std::sin(ang) * 30, 4 + 3 * tw, ui::alpha(gold, (0.35f + 0.5f * tw) * a));
+        }
+        yy += 84;
+        gfx::text(g, ui::F_H2, tr(K::ProgYourCode), cx, yy, ui::alpha(ui::TEXT, a), 1); yy += hH + 14;
+        const string mine = p->code();
+        for (int i = 0; i < prog::CODE_LEN && i < int(mine.size()); ++i) {
+            const float shine = ui::reduced() ? 0 : std::max(0.f, std::sin(float(t) * 2.2f - i * 0.45f)) * 0.25f;
+            codeTile(g, tilesX(cx, i), yy, tileW, tileH, mine[i], ui::mix(ui::SURFACE2, gold, 0.18f + shine), ui::SURFACE2, ui::TEXT, a);
+        }
+        yy += tileH + 16;
+        for (auto& l : gfx::wrap(g, ui::F_SMALL, tr(K::ProgInviteBody), w - 60, 3)) { gfx::text(g, ui::F_SMALL, l, cx, yy, ui::alpha(ui::MUTED, a), 1); yy += sH + 3; }
+        yy += 14;
+        // Recompensas
+        const float rw = (w - 48 - 12) / 2, rh = hH + sH + 22;
+        const struct { int xp; K who; Color c; } rewards[2] = {{prog::INVITER_XP, K::ProgForYou, gold}, {prog::INVITEE_XP, K::ProgForFriend, ui::A2}};
+        for (int i = 0; i < 2; ++i) {
+            const float rx = x + 24 + i * (rw + 12);
+            gfx::rect(g, rx, yy, rw, rh, ui::alpha(ui::SURFACE2, a), 14);
+            gfx::text(g, ui::F_H2, "+" + std::to_string(rewards[i].xp) + " " + tr(K::ProgXp), rx + rw / 2, yy + 10, ui::alpha(rewards[i].c, a), 1);
+            gfx::text(g, ui::F_SMALL, tr(rewards[i].who), rx + rw / 2, yy + 12 + hH, ui::alpha(ui::MUTED, a), 1);
+        }
+        yy += rh + 18;
+        // Amigos convidados: N / 20 em pontos
+        if (yy + sH + 30 < bottom) {
+            gfx::text(g, ui::F_SMALL, tr(K::ProgFriendsInvited), x + 24, yy, ui::alpha(ui::TEXT, a));
+            gfx::text(g, ui::F_SMALL, std::to_string(p->invited) + " / " + std::to_string(prog::MAX_INVITES), x + w - 24, yy, ui::alpha(gold, a), 2);
+            yy += sH + 10;
+            const float dw = (w - 48) / prog::MAX_INVITES;
+            for (int i = 0; i < prog::MAX_INVITES; ++i)
+                gfx::rect(g, x + 24 + i * dw + 1, yy, dw - 3, 8, ui::alpha(i < p->invited ? gold : ui::SURFACE2, a), 4);
+        }
+
+        // ---- Código do amigo ----
+        x = x0 + w + gap; y = y0;
+        gfx::shadow(g, x, y + 8, w, H, 20, 26, 0.35f * a);
+        card(g, x, y, w, H, a);
+        const float rx = x + w / 2;
+        yy = y + 30;
+        string err, who; int bonus = 0;
+        const rank::State st = net ? net->referStatus(&err, &who, &bonus) : rank::IDLE;
+        if (p->referred) {
+            const float pop = ui::fxOff() || !codeOkAt ? 1 : easeOut(std::min(1.f, float(now - codeOkAt) / 500.f));
+            yy += 24;
+            if (!ui::reduced() && codeOkAt && now - codeOkAt < 1600) {
+                const float k = float(now - codeOkAt) / 1600.f;
+                circle(g, rx, yy + 40, 40 + 70 * k, ui::alpha(rgb(0x34c759), 0.3f * (1 - k) * a), 6);
+            }
+            circle(g, rx, yy + 40, 40 * pop, ui::alpha(rgb(0x34c759), a));
+            check(g, rx, yy + 40, 22 * pop, ui::alpha(rgb(0xffffff), a));
+            yy += 100;
+            gfx::text(g, ui::F_SMALL, tr(K::ProgInvitedBy), rx, yy, ui::alpha(ui::MUTED, a), 1); yy += sH + 4;
+            const string name = p->referrer.empty() ? string("—") : p->referrer;
+            gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, name, w - 60), rx, yy, ui::alpha(ui::TEXT, a), 1); yy += hH + 18;
+            const string got = "+" + std::to_string(prog::INVITEE_XP) + " " + tr(K::ProgXp) + " " + tr(K::ProgGiftReceived);
+            const float gw = gfx::textWidth(g, ui::F_SMALL, got) + 32, gh = sH + 14;
+            gfx::rect(g, rx - gw / 2, yy, gw, gh, ui::alpha(ui::mix(ui::SURFACE2, gold, 0.25f), a), gh / 2);
+            gfx::text(g, ui::F_SMALL, got, rx, yy + 7, ui::alpha(gold, a), 1);
+            return;
+        }
+        gfx::text(g, ui::F_H2, tr(K::ProgEnterCode), rx, yy, ui::alpha(ui::TEXT, a), 1); yy += hH + 6;
+        gfx::text(g, ui::F_SMALL, tr(K::ProgEnterHint), rx, yy, ui::alpha(ui::MUTED, a), 1); yy += sH + 30;
+        // Casas do código; a escolhida tem setas em cima e embaixo.
+        const bool shake = codeErrAt && now - codeErrAt < 400 && !ui::reduced();
+        const float sx = shake ? std::sin(float(now - codeErrAt) * 0.08f) * 6 * (1 - float(now - codeErrAt) / 400.f) : 0;
+        for (int i = 0; i < prog::CODE_LEN; ++i) {
+            const float tx = tilesX(rx, i) + sx; const bool on = i == codeSlot && st != rank::LOADING;
+            if (on) {
+                const float glow = ui::reduced() ? 0.5f : 0.5f + 0.5f * std::sin(float(t) * 5);
+                gfx::rect(g, tx - 4, yy - 4, tileW + 8, tileH + 8, ui::alpha(ui::A1, (0.5f + 0.5f * glow) * a), 12);
+                const float ax = tx + tileW / 2;
+                segment(g, ax - 7, yy - 10, ax, yy - 17, 3, ui::alpha(ui::TEXT, a)); segment(g, ax, yy - 17, ax + 7, yy - 10, 3, ui::alpha(ui::TEXT, a));
+                segment(g, ax - 7, yy + tileH + 10, ax, yy + tileH + 17, 3, ui::alpha(ui::TEXT, a)); segment(g, ax, yy + tileH + 17, ax + 7, yy + tileH + 10, 3, ui::alpha(ui::TEXT, a));
+            }
+            const char c = codeIn[i] >= 0 ? prog::CODE_ABC[codeIn[i]] : 0;
+            codeTile(g, tx, yy, tileW, tileH, c, on ? ui::SURFACE : ui::SURFACE2, on ? ui::SURFACE : ui::SURFACE2, ui::TEXT, a);
+            if (!c) gfx::rect(g, tx + tileW * 0.3f, yy + tileH - 14, tileW * 0.4f, 3, ui::alpha(ui::FAINT, a), 1.5f);
+        }
+        yy += tileH + 34;
+        // Estado: verificando, erro ou dica
+        if (st == rank::LOADING) {
+            const string s = tr(K::ProgChecking);
+            for (int i = 0; i < 3; ++i) circle(g, rx - gfx::textWidth(g, ui::F_SMALL, s) / 2 - 34 + i * 9, yy + sH / 2, 3, ui::alpha(ui::A1, (0.3f + 0.7f * (int(t * 3) % 3 == i)) * a));
+            gfx::text(g, ui::F_SMALL, s, rx, yy, ui::alpha(ui::TEXT, a), 1);
+        } else if (st == rank::OFFLINE || st == rank::NO_SERVER) {
+            for (auto& l : gfx::wrap(g, ui::F_SMALL, tr(referErrKey(err)), w - 60, 2)) { gfx::text(g, ui::F_SMALL, l, rx, yy, ui::alpha(rgb(0xff6b6b), a), 1); yy += sH + 2; }
+        }
+        // Botões
+        const float hy = bottom - 34 - tH - 24 - 10;
+        float hx = x + 24;
+        hx += buttonGlyph(g, hx, hy, "A", XA) + 8; gfx::text(g, ui::F_SMALL, tr(K::ProgCodeSend), hx, hy + (24 - sH) / 2, ui::alpha(ui::TEXT, a)); hx += gfx::textWidth(g, ui::F_SMALL, tr(K::ProgCodeSend)) + 22;
+        hx += buttonGlyph(g, hx, hy, "X", XX) + 8; gfx::text(g, ui::F_SMALL, tr(K::ProgCodeClear), hx, hy + (24 - sH) / 2, ui::alpha(ui::TEXT, a)); hx += gfx::textWidth(g, ui::F_SMALL, tr(K::ProgCodeClear)) + 22;
+        // ↑↓ letra  ‹› mover (as setas laterais não existem na fonte: desenhadas)
+        const string letter = string("\xE2\x86\x91\xE2\x86\x93 ") + tr(K::ProgCodeLetter);
+        hx += gfx::text(g, ui::F_SMALL, letter, hx, hy + (24 - sH) / 2, ui::alpha(ui::MUTED, a)) + 16;
+        const Color mc = ui::alpha(ui::MUTED, a); const float my = hy + 12;
+        segment(g, hx + 5, my - 5, hx, my, 2, mc); segment(g, hx, my, hx + 5, my + 5, 2, mc);
+        segment(g, hx + 10, my - 5, hx + 15, my, 2, mc); segment(g, hx + 15, my, hx + 10, my + 5, 2, mc);
+        gfx::text(g, ui::F_SMALL, tr(K::ProgCodeMove), hx + 22, hy + (24 - sH) / 2, mc);
+        gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(K::ProgInviteWindow), w - 48), x + 24, bottom - 24 - tH, ui::alpha(ui::FAINT, a));
     }
 
     void drawProfile(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y0, float cw, float a) {

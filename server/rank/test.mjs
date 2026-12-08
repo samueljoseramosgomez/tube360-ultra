@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { submit, top } from './src/index.js';
+import { submit, top, refer } from './src/index.js';
 
 const db = new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
@@ -11,7 +11,7 @@ const stmt = (sql) => {
   const s = { args: [], bind(...a) { s.args = a; return s; },
     first() { const r = db.prepare(sql).get(...s.args) ?? null; reads += r ? 1 : 0; return r; },
     all() { const r = db.prepare(sql).all(...s.args); reads += r.length; return { results: r }; },
-    run() { writes++; db.prepare(sql).run(...s.args); return {}; } };
+    run() { writes++; const r = db.prepare(sql).run(...s.args); return { meta: { changes: Number(r.changes) } }; } };
   return s;
 };
 const env = { DB: { prepare: stmt } };
@@ -19,7 +19,10 @@ const DAY = 86_400_000, HOUR = 3_600_000;
 let now = Date.UTC(2026, 11, 7, 12);  // lunes
 const week = Math.floor((Math.floor(now / DAY) + 3) / 7);
 const form = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, String(v)); return { formData: async () => f }; };
-const send = async (o) => (await submit(form(o), env, now)).text();
+// send: "ok\txp\twxp" (los campos de invitaciones se miran con sendFull)
+const sendFull = async (o) => (await submit(form(o), env, now)).text();
+const send = async (o) => (await sendFull(o)).split('\t').slice(0, 3).join('\t');
+const invite = async (o, code) => (await refer(form({ uid: o.uid, key: o.key, code }), env, now)).text();
 const board = async (b, uid) => (await top(new URL(`https://x/v1/top?b=${b}&uid=${uid}&n=10`), env, now)).text();
 const rows = async (b, uid) => (await board(b, uid)).trim().split('\n');
 
@@ -81,6 +84,36 @@ await send({ ...d, xp: 5030, wxp: 130 });
 all = await rows('all', d.uid);
 assert.equal(all[0], '#\t103\t3\t30');
 assert.match(all[3], /^3\tNuevo Jugador\t\d+\t30\t1\t1\t0\t0$/);
+// Invitaciones
+const codeA = 'AAAAAAAAAAAAAAAA'.length && (() => { const A = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; let v = BigInt('0xaaaaaaaaaa'), s = ''; for (let i = 0; i < 8; i++) { s = A[Number(v & 31n)] + s; v >>= 5n; } return s; })();
+console.log('código de A:', codeA);
+const e = { uid: 'eeeeeeeeeeeeeeee', key: 'e'.repeat(32), name: 'Amiga Nueva', xp: 50, level: 1, streak: 1, week, wxp: 0 };
+assert.equal(await invite(e, codeA), 'err\tnot_ready');               // primero tiene que entrar al ranking
+await send(e);
+assert.equal(await invite({ ...e, key: 'f'.repeat(32) }, codeA), 'err\tbad_key');
+assert.equal(await invite(e, 'XYZ'), 'err\tbad_code');
+assert.equal(await invite(e, 'OOOOOOOO'), 'err\tbad_code');           // O no existe en el alfabeto
+assert.equal(await invite(e, '22222222'), 'err\tnot_found');
+const codeE = (await sendFull(e), (() => { const A = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; let v = BigInt('0xeeeeeeeeee'), s = ''; for (let i = 0; i < 8; i++) { s = A[Number(v & 31n)] + s; v >>= 5n; } return s; })());
+assert.equal(await invite(e, codeE), 'err\tself');
+const aBefore = db.prepare('SELECT xp, bonus, refs FROM players WHERE uid = ?').get(a.uid);
+assert.equal(await invite(e, codeA.toLowerCase().slice(0, 4) + '-' + codeA.slice(4)), 'ok\t100\tZorro Veloz 42');
+assert.equal(await invite(e, codeA), 'err\talready');
+const aAfter = db.prepare('SELECT xp, bonus, refs FROM players WHERE uid = ?').get(a.uid);
+assert.deepEqual([aAfter.xp - aBefore.xp, aAfter.bonus, aAfter.refs], [150, 150, 1]);
+// Las consolas ven el regalo en el siguiente envío: total de regalo, amigos invitados y si ya fue invitado
+now += HOUR;
+assert.equal((await sendFull({ ...e, xp: 160 })).split('\t').slice(3).join(','), '100,0,1');
+assert.equal((await sendFull({ ...a, xp: 400 })).split('\t').slice(3).join(','), '150,1,0');
+// El regalo cuenta en el ranking: E ganó 10 jugando + 100 de regalo
+assert.match((await rows('all', e.uid))[0], /^#\t\d+\t\d+\t110$/);
+// De ida y vuelta no: A no puede usar el código de E
+const aRow = db.prepare('SELECT ref_by FROM players WHERE uid = ?').get(a.uid); assert.equal(aRow.ref_by, null);
+assert.equal(await invite(a, codeE), 'err\tloop');
+// Solo en los primeros 14 días
+const g = { uid: '9999999999999999', key: '9'.repeat(32), name: 'Tardío', xp: 0, level: 1, streak: 1, week, wxp: 0 };
+await send(g); now += 15 * DAY;
+assert.equal(await invite(g, codeA), 'err\ttoo_old');
 // Semana nueva: la tabla semanal arranca vacía
 now += 7 * DAY;
 assert.equal((await board('week', a.uid)).trim(), '#\t0\t0\t0');

@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60100,
-  "version": "5.1.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.1/tube360.xex",
-  "size": 13783040,
-  "sha256": "d55e328598f38813fc01565f471fd0bdccdf793354ade0811430005d00ee3108",
+  "build": 60200,
+  "version": "5.2.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.2/tube360.xex",
+  "size": 13811712,
+  "sha256": "22b5c53fb336187da0c1d2f0b4eb19fac6340c94c7313272147603d3b156d292",
   "notes": {
-    "en": "Your level, rank and XP now appear in the Home header with an animated counter and level-up effect. Progress needs a signed-in account and the ranking shows your account name. 63 items: colors, effects, frames, titles and video bar skins.",
-    "pt": "Seu nível, patente e XP agora aparecem no topo da tela inicial com contador animado e efeito ao subir de nível. O progresso exige uma conta conectada e o ranking mostra o nome da conta. 63 itens: cores, efeitos, molduras, títulos e estilos da barra do vídeo.",
-    "es": "Tu nivel, rango y EXP ahora aparecen en la cabecera del inicio con contador animado y efecto al subir de nivel. El progreso necesita una cuenta con sesión iniciada y el ranking muestra el nombre de tu cuenta. 63 objetos: colores, efectos, marcos, títulos y estilos de la barra del vídeo."
+    "en": "Invite friends: share your code from Progress. When a friend enters it, you get +150 XP and they get +100 XP. The Progress item in the menu now stands out.",
+    "pt": "Convide amigos: compartilhe seu código em Progresso. Quando um amigo digitar, você ganha 150 XP e ele 100 XP. O item Progresso no menu agora se destaca.",
+    "es": "Invita a tus amigos: comparte tu código desde Progreso. Cuando un amigo lo escriba, tú ganas 150 EXP y él 100 EXP. La opción Progreso del menú ahora destaca."
   }
 }

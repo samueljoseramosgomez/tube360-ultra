@@ -1,6 +1,8 @@
 // Ranking compartido de Tube360 Ultra: Cloudflare Worker + base D1 (SQLite).
 //
-//   POST /v1/submit  (formulario) uid, key, name, xp, level, streak, week, wxp, frame, title, v  ->  "ok\t<xp>\t<wxp>"
+//   POST /v1/submit  (formulario) uid, key, name, xp, level, streak, week, wxp, frame, title, v
+//        ->  "ok\t<xp>\t<wxp>\t<EXP de regalo total>\t<amigos invitados>\t<ya fue invitado 0/1>"
+//   POST /v1/refer   (formulario) uid, key, code  ->  "ok\t<EXP de regalo total>\t<nombre de quien invitó>"  o  "err\t<motivo>"
 //   GET  /v1/top?b=week|all&uid=<uid>&n=10                                        ->  texto con tabulaciones:
 //        "#\t<jugadores>\t<mi puesto>\t<mis puntos>"  y luego  "<puesto>\t<apodo>\t<nivel>\t<puntos>\t<racha>\t<soy yo 0/1>\t<marco>\t<título>"
 //
@@ -11,6 +13,11 @@
 
 const MAX_PER_DAY = 900;     // EXP máxima por día que acepta el servidor
 const MIN_GAP_MS = 30_000;   // un envío cada 30 s por consola
+// Invitaciones: el invitado escribe el código de quien lo invitó en sus primeros días en el ranking.
+const INVITEE_XP = 100, INVITER_XP = 150, MAX_INVITES = 20, INVITE_DAYS = 14;
+// Código de invitación: 8 caracteres sin letras que se confunden (0/O, 1/I), sacados de los primeros 40 bits del id.
+const CODE_ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const codeOf = (uid) => { let v = BigInt('0x' + uid.slice(0, 10)), s = ''; for (let i = 0; i < 8; i++) { s = CODE_ABC[Number(v & 31n)] + s; v >>= 5n; } return s; };
 // Nombre de la cuenta (o apodo): letras, números, espacios y . ' - _; hasta 24 caracteres.
 const cleanName = (raw, uid) => {
   const n = [...String(raw || '').normalize('NFC').replace(/[^\p{L}\p{N}\p{M} .'_-]/gu, ' ').replace(/\s+/g, ' ').trim()]
@@ -43,9 +50,12 @@ export async function submit(req, env, now = Date.now()) {
   const serverWeek = weekOf(Math.floor(now / 86_400_000));
   const hash = await sha256(key);
 
-  const row = await env.DB.prepare('SELECT keyhash, name, frame, title, xp, streak, week, wxp, updated, created FROM players WHERE uid = ?').bind(uid).first();
+  const row = await env.DB.prepare(
+    'SELECT keyhash, name, frame, title, xp, streak, week, wxp, code, ref_by, refs, bonus, updated, created FROM players WHERE uid = ?').bind(uid).first();
   if (row && row.keyhash !== hash) return text('err\tbad_key', 403);
-  if (row && now - row.updated < MIN_GAP_MS) return text(`ok\t${row.xp}\t${row.wxp}`);
+  // Regalos de invitaciones: la consola suma la diferencia con lo que ya recibió.
+  const reply = (x, w) => text(`ok\t${x}\t${w}\t${row ? row.bonus : 0}\t${row ? row.refs : 0}\t${row && row.ref_by ? 1 : 0}`);
+  if (row && now - row.updated < MIN_GAP_MS) return reply(row.xp, row.wxp);
 
   // Cada jugador empieza el ranking en 0: la EXP que la consola ya tenía al entrar se guarda en `base` y los
   // puntos son xp - base. Así solo cuenta lo ganado desde que entró (y no hace falta un tope para el primer envío).
@@ -60,16 +70,50 @@ export async function submit(req, env, now = Date.now()) {
   const newStreak = row ? Math.min(streak, row.streak + Math.ceil(days) + 1) : Math.min(streak, 3650);
   // Escrituras: si nada cambió (consola abierta en un menú), no se escribe; D1 cobra cada fila e índice escritos.
   if (row && newXp === row.xp && newWxp === row.wxp && serverWeek === row.week && newStreak === row.streak && name === row.name
-      && frame === row.frame && title === row.title)
-    return text(`ok\t${newXp}\t${newWxp}`);
+      && frame === row.frame && title === row.title && row.code)
+    return reply(newXp, newWxp);
 
   await env.DB.prepare(
-    `INSERT INTO players (uid, keyhash, name, xp, base, level, streak, week, wxp, frame, title, updated, created)
-     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?9, ?9)
+    `INSERT INTO players (uid, keyhash, name, xp, base, level, streak, week, wxp, frame, title, code, updated, created)
+     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?12, ?9, ?9)
      ON CONFLICT(uid) DO UPDATE SET name = excluded.name, xp = excluded.xp, level = excluded.level, streak = excluded.streak,
-       week = excluded.week, wxp = excluded.wxp, frame = excluded.frame, title = excluded.title, updated = excluded.updated`
-  ).bind(uid, hash, name, newXp, levelOf(newXp), newStreak, serverWeek, newWxp, now, frame, title).run();
-  return text(`ok\t${newXp}\t${newWxp}`);
+       week = excluded.week, wxp = excluded.wxp, frame = excluded.frame, title = excluded.title, code = excluded.code,
+       updated = excluded.updated`
+  ).bind(uid, hash, name, newXp, levelOf(newXp), newStreak, serverWeek, newWxp, now, frame, title, codeOf(uid)).run();
+  return reply(newXp, newWxp);
+}
+
+// Invitación: el invitado manda el código de quien lo invitó. Los dos reciben EXP de regalo, que se suma aquí a su
+// fila (cuenta para el ranking) y la consola la suma a su progreso al ver el total en la respuesta de /v1/submit.
+// Límites: una sola vez por jugador, en sus primeros INVITE_DAYS días, nunca a sí mismo ni de ida y vuelta, y hasta
+// MAX_INVITES amigos por jugador.
+export async function refer(req, env, now = Date.now()) {
+  const f = await req.formData();
+  const uid = String(f.get('uid') || ''), key = String(f.get('key') || '');
+  if (!/^[0-9a-f]{16}$/.test(uid) || !/^[0-9a-f]{32}$/.test(key)) return text('err\tbad_id', 400);
+  const code = String(f.get('code') || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  if (code.length !== 8 || [...code].some((c) => !CODE_ABC.includes(c))) return text('err\tbad_code');
+  const me = await env.DB.prepare('SELECT keyhash, ref_by, week, created FROM players WHERE uid = ?').bind(uid).first();
+  if (!me) return text('err\tnot_ready');
+  if (me.keyhash !== await sha256(key)) return text('err\tbad_key', 403);
+  if (me.ref_by) return text('err\talready');
+  if (now - me.created > INVITE_DAYS * 86_400_000) return text('err\ttoo_old');
+  if (code === codeOf(uid)) return text('err\tself');
+  const inviter = await env.DB.prepare('SELECT uid, name, ref_by, refs, week FROM players WHERE code = ?').bind(code).first();
+  if (!inviter) return text('err\tnot_found');
+  if (inviter.ref_by === uid) return text('err\tloop');
+  if (inviter.refs >= MAX_INVITES) return text('err\tlimit');
+  const wk = weekOf(Math.floor(now / 86_400_000));
+  // La condición ref_by IS NULL evita cobrar dos veces si llegan dos pedidos a la vez.
+  const done = await env.DB.prepare(
+    `UPDATE players SET ref_by = ?2, xp = xp + ?3, bonus = bonus + ?3, wxp = CASE WHEN week = ?4 THEN wxp + ?3 ELSE wxp END
+     WHERE uid = ?1 AND ref_by IS NULL`).bind(uid, inviter.uid, INVITEE_XP, wk).run();
+  if (!done.meta || done.meta.changes !== 1) return text('err\talready');
+  await env.DB.prepare(
+    `UPDATE players SET refs = refs + 1, xp = xp + ?2, bonus = bonus + ?2, wxp = CASE WHEN week = ?3 THEN wxp + ?2 ELSE wxp END
+     WHERE uid = ?1`).bind(inviter.uid, INVITER_XP, wk).run();
+  const after = await env.DB.prepare('SELECT bonus FROM players WHERE uid = ?').bind(uid).first();
+  return text(`ok\t${after.bonus}\t${String(inviter.name).replace(/[\t\r\n]/g, ' ')}`);
 }
 
 // Lecturas: D1 cobra cada fila que recorre, y contar el total o el puesto de un jugador recorre la tabla entera.
@@ -135,6 +179,7 @@ export default {
     try {
       if (req.method === 'POST' && url.pathname === '/v1/submit') return await submit(req, env);
       if (req.method === 'GET' && url.pathname === '/v1/top') return await top(url, env);
+      if (req.method === 'POST' && url.pathname === '/v1/refer') return await refer(req, env);
       if (req.method === 'GET' && url.pathname === '/') return text('Tube360 Ultra rank: ok\n');
       return text('err\tnot_found', 404);
     } catch (e) {
