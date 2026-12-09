@@ -5,12 +5,12 @@
 🌐 **Website:** [samueljoseramosgomez.github.io/tube360-ultra](https://samueljoseramosgomez.github.io/tube360-ultra/) · ⬇️ **[Download the latest version](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** · 🇪🇸 App de YouTube para Xbox 360 (RGH/JTAG)
 
 > [!NOTE]
-> **Tube360 Ultra is a community fork of [Tube360](https://github.com/revive360/tube360)** by Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), MIT licensed. It is not the official version.
+> **Tube360 Ultra is a community fork of [Tube360](https://github.com/revive360/tube360)** by Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), MIT licensed. It is not the official version, and all credit for the original project goes to its author (that is why he appears under *Contributors*: this history includes his work).
 > It adds animated comments, downloads, phone voice search, navigation sounds, new player bars, a performance monitor, lighter 1080p rendering and more: see [CHANGELOG.md](CHANGELOG.md) (Unreleased).
 > **In this fork error reports are off and nothing is sent** (the privacy note below is about the original project), and the app no longer offers the original project's builds as updates.
 > Fork downloads: [Releases of this fork](https://github.com/samueljoseramosgomez/tube360-ultra/releases). Problems with this fork: [issues here](https://github.com/samueljoseramosgomez/tube360-ultra/issues), not in the original repository.
 >
-> 🇪🇸 **Tube360 Ultra es un fork comunitario de Tube360**, no es la versión oficial. Todo el crédito del proyecto original es de su autor. Los informes de errores están desactivados y no se envía nada.
+> 🇪🇸 **Tube360 Ultra es un fork comunitario de [Tube360](https://github.com/revive360/tube360)**, creado por Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), con licencia MIT. No es la versión oficial y todo el crédito del proyecto original es de su autor (por eso aparece en *Contributors*: el historial incluye su trabajo). Los informes de errores están desactivados y no se envía nada.
 
 
 > [!WARNING]
