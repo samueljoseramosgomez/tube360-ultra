@@ -118,6 +118,18 @@ inline const char* arabic(Key key) {
     case Key::Clock24: return "24 ساعة";
     case Key::Clock12: return "12 ساعة (ص/م)";
     case Key::ProgRewards: return "المكافآت";
+    case Key::ProgTabToday: return "اليوم";
+    case Key::ProgTabCompete: return "المنافسة";
+    case Key::ProgTabCollection: return "المجموعة";
+    case Key::ProgTabFriends: return "الأصدقاء";
+    case Key::ProgSummary: return "الملخص";
+    case Key::ProgStreakShort: return "السلسلة";
+    case Key::ProgCatColors: return "الألوان";
+    case Key::ProgCatEffects: return "التأثيرات";
+    case Key::ProgCatFrames: return "الإطارات";
+    case Key::ProgCatTitles: return "الألقاب";
+    case Key::ProgCatBars: return "الأشرطة";
+    case Key::ProgCatSavers: return "شاشات التوقف";
     case Key::ProgLeague: return "الدوري";
     case Key::ProgChest: return "الصندوق اليومي";
     case Key::ProgChestOpen: return "افتح الصندوق";
@@ -220,7 +232,7 @@ inline const char* arabic(Key key) {
     case Key::ProgYourPlace: return "ترتيبك";
     case Key::ProgPlayers: return "لاعب";
     case Key::ProgLoading: return "جارٍ تحميل الترتيب…";
-    case Key::ProgOffline: return "تعذّر الوصول إلى الترتيب. اضغط Y للمحاولة مجددًا.";
+    case Key::ProgOffline: return "تعذّر الوصول إلى الترتيب. اضغط X للمحاولة مجددًا.";
     case Key::ProgNoServer: return "الترتيب غير متاح بعد";
     case Key::ProgEmpty: return "لا أحد هنا بعد. كن الأول!";
     case Key::ProgWeekReset: return "نقاط هذا الأسبوع · يُعاد كل اثنين";

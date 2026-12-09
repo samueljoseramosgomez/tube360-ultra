@@ -364,7 +364,7 @@ struct ProgressUI {
     // Troca de conta: esquece avisos, animações e envios da conta anterior.
     void reset() {
         codeLen = 0; keySel = 0; codeErrAt = codeOkAt = 0; referLast = rank::IDLE;
-        open = welcomeOpen = welcomePending = showing = lvPending = false;
+        open = welcomeOpen = welcomePending = showing = lvPending = false; group = 0; for (int& v : gsub) v = 0; itemCat = 0;
         chestOpen = chestAsked = nearDone = leagueOn = false; chestPhase = 0;
         queue.clear(); greetSeason = 0; lastStep = -1;
         submitAt = submitSoonAt = 0; submitted = -1; chipXp = -1; chipTarget = -1; floatAmount = 0; lvAt = 0; weekAskAt = 0; weekPos = 0;
@@ -372,17 +372,44 @@ struct ProgressUI {
     bool chipVisible() const { return SDL_GetTicks() - chipDrawnAt < 250; }
 
     void play(uisound::Kind k, float pitch = 1) { if (sound) sound->play(k, pitch); }
-    static constexpr int TAB_COUNT = 7;
-    static constexpr int TAB_INVITE = 4, TAB_ACH = 5, TAB_REWARDS = 6;
-    // Ordem na tela: Perfil, Recompensas, Conquistas, Liga (ou Semana), Top global, Objetos, Convidar.
-    static int tabOrder(int pos) { static const int o[TAB_COUNT] = {0, TAB_REWARDS, TAB_ACH, 1, 2, 3, TAB_INVITE}; return o[(pos % TAB_COUNT + TAB_COUNT) % TAB_COUNT]; }
-    static int tabPos(int t) { for (int i = 0; i < TAB_COUNT; ++i) if (tabOrder(i) == t) return i; return 0; }
+    // Vistas (tab): 0 Perfil, 1 Liga/Semana, 2 Top global, 3 Objetos (uma categoria), 4 Convidar, 5 Conquistas, 6 Recompensas, 7 Hoje.
+    static constexpr int TAB_INVITE = 4, TAB_ACH = 5, TAB_REWARDS = 6, TAB_TODAY = 7;
+    // 4 abas (LB/RB); cada uma com suas vistas (Y, LT/RT): Hoje {Resumo, Recompensas, Perfil}, Competir {Liga, Global},
+    // Coleção {6 categorias, Conquistas}, Amigos {Convidar}.
+    static constexpr int GROUPS = 4;
+    int group = 0, gsub[GROUPS] = {}, itemCat = 0;
+    static int subCount(int gr) { static const int n[GROUPS] = {3, 2, prog::CAT_COUNT + 1, 1}; return n[gr]; }
+    static int viewOf(int gr, int s) {
+        if (gr == 0) { static const int v[3] = {TAB_TODAY, TAB_REWARDS, 0}; return v[s]; }
+        if (gr == 1) return s ? 2 : 1;
+        if (gr == 2) return s < prog::CAT_COUNT ? 3 : TAB_ACH;
+        return TAB_INVITE;
+    }
+    static int flatCount() { int n = 0; for (int i = 0; i < GROUPS; ++i) n += subCount(i); return n; }
+    int flatPos() const { int n = 0; for (int i = 0; i < group; ++i) n += subCount(i); return n + gsub[group]; }
+    void setView(int gr, int s, bool sound = true) {
+        gr = (gr % GROUPS + GROUPS) % GROUPS; s = std::clamp(s, 0, subCount(gr) - 1);
+        const int v = viewOf(gr, s);
+        const bool same = gr == group && s == gsub[gr] && v == tab;
+        group = gr; gsub[gr] = s;
+        if (same) return;
+        tab = v; tabAt = SDL_GetTicks(); scrollY = 0;
+        if (sound) play(uisound::MOVE);
+        if (net) { if (tab == 1 || tab == TAB_TODAY) { net->request(rank::WEEK); net->request(rank::LEAGUE); } if (tab == 2) net->request(rank::GLOBAL); }
+        if (tab == 3) { itemCat = s; sel = s * 100 + std::max(0, p ? p->equippedC(s) : 0); }
+        if (tab == TAB_INVITE) sync(true);
+    }
+    void setFlat(int f) {
+        const int n = flatCount(); f = (f % n + n) % n;
+        for (int gr = 0; gr < GROUPS; ++gr) { if (f < subCount(gr)) { setView(gr, f); return; } f -= subCount(gr); }
+    }
     static constexpr int ACH_COLS = 7;
     int achSel = 0;
 
     void show() {
-        open = true; tab = 0; sel = p ? p->accent : 0; openAt = tabAt = SDL_GetTicks(); scrollY = 0;
-        if (p) p->step(prog::STEP_OPEN_PROGRESS);
+        open = true; group = 0; gsub[0] = 0; tab = TAB_TODAY; sel = p ? p->accent : 0; openAt = tabAt = SDL_GetTicks(); scrollY = 0;
+        if (net) net->request(rank::LEAGUE);
+        if (p) { p->step(prog::STEP_OPEN_PROGRESS); p->markSeen(); }
         if (p && p->active && p->welcomed) submitAt = 0;  // ao abrir, envia já
         sync(true);
         play(uisound::SELECT);
@@ -458,13 +485,14 @@ struct ProgressUI {
         const int cols = w < 900 ? 4 : 6; const float gap = 12, tw = (w - gap * (cols - 1)) / cols, th = tileH(g);
         float y = y0;
         for (int c = 0; c < prog::CAT_COUNT; ++c) {
+            if (c != itemCat) continue;
             if (secY) secY[c] = y;
             y += sectionH(g);
             const int n = prog::catCount(c);
             for (int i = 0; i < n; ++i) out.push_back({x0 + (i % cols) * (tw + gap), y + (i / cols) * (th + gap), tw, th, c * 100 + i});
             y += ((n + cols - 1) / cols) * (th + gap) + 14;
         }
-        out.push_back({x0, y, std::min(w, 560.f), std::max(56.f, g.fonts[ui::F_BODY].lineH + 22), SEASONAL_ID});
+        if (itemCat == prog::CAT_EFFECT) out.push_back({x0, y, std::min(w, 560.f), std::max(56.f, g.fonts[ui::F_BODY].lineH + 22), SEASONAL_ID});
         return out;
     }
     gfx::Gfx* lastG = nullptr;  // para a navegação usar o mesmo layout do último desenho
@@ -499,12 +527,16 @@ struct ProgressUI {
             in.clear();
             return 1;
         }
-        auto setTab = [&](int t) { if (t == tab) return; tab = t; tabAt = SDL_GetTicks(); scrollY = 0; play(uisound::MOVE);
-                                   if (net) { if (tab == 1) { net->request(rank::WEEK); net->request(rank::LEAGUE); } if (tab == 2) net->request(rank::GLOBAL); } if (tab == 3) sel = p->accent; if (tab == TAB_INVITE) sync(true); };
-        auto prevTab = [&]() { setTab(tabOrder(tabPos(tab) - 1)); };
-        auto nextTab = [&]() { setTab(tabOrder(tabPos(tab) + 1)); };
-        if (in.hit(Input::LB)) prevTab();
-        if (in.hit(Input::RB)) nextTab();
+        auto prevTab = [&]() { setFlat(flatPos() - 1); };
+        auto nextTab = [&]() { setFlat(flatPos() + 1); };
+        if (in.hit(Input::LB)) { const int gr = (group + GROUPS - 1) % GROUPS; setView(gr, gsub[gr]); }
+        if (in.hit(Input::RB)) { const int gr = (group + 1) % GROUPS; setView(gr, gsub[gr]); }
+        {   // Vistas da aba: Y avança; LT/RT voltam e avançam.
+            const int n = subCount(group);
+            if (in.hit(Input::LT)) { if (n > 1) setView(group, (gsub[group] + n - 1) % n); else play(uisound::BUMP); }
+            if (in.hit(Input::RT)) { if (n > 1) setView(group, (gsub[group] + 1) % n); else play(uisound::BUMP); }
+            if (n > 1 && in.hit(Input::Y)) setView(group, (gsub[group] + 1) % n);
+        }
         if (in.hit(Input::B)) { close(); in.clear(); return 2; }
         if (tab == 3) {
             if (in.hit(Input::UP)) moveSel(0, -1);
@@ -545,11 +577,12 @@ struct ProgressUI {
             if (in.hit(Input::UP)) go(achSel - ACH_COLS);
             if (in.hit(Input::DOWN)) go(achSel / ACH_COLS + 1 < rows ? std::min(achSel + ACH_COLS, prog::ACH_COUNT - 1) : -1);
         } else {
-            if (in.fired[Input::LEFT]) { in.hit(Input::LEFT); if (tab == 0) { in.clear(); return 2; } prevTab(); }
+            if (in.fired[Input::LEFT]) { in.hit(Input::LEFT); if (flatPos() == 0) { in.clear(); return 2; } prevTab(); }
             if (in.hit(Input::RIGHT)) nextTab();
             (void)lang;
-            if ((tab == 1 || tab == 2) && net && in.hit(Input::Y)) { net->request(tab == 1 ? rank::WEEK : rank::GLOBAL, true); if (tab == 1) net->request(rank::LEAGUE, true); play(uisound::SELECT); }
+            if ((tab == 1 || tab == 2) && net && in.hit(Input::X)) { net->request(tab == 1 ? rank::WEEK : rank::GLOBAL, true); if (tab == 1) net->request(rank::LEAGUE, true); play(uisound::SELECT); }
             if (tab == TAB_REWARDS && in.hit(Input::A)) { if (p->chestAvailable()) showChest(); else play(uisound::BUMP); }
+            if (tab == TAB_TODAY && in.hit(Input::A)) { if (p->chestAvailable()) showChest(); else setView(0, 1); }
         }
         in.clear();
         return 1;
@@ -1109,12 +1142,10 @@ struct ProgressUI {
     }
 
     // ----- Aba Recompensas: baú diário, protetores e passe do mês -----
-    void drawRewards(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y0, float cw, float a) {
+    // Cartão do baú diário: calendário, o baú que balança e o botão.
+    void chestCard(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y0, float lw, float chestH, float a) {
         auto tr = [&](K k) { return i18n::get(lang, k); };
-        const float bottom = ui::H - 36, H = bottom - y0, gap = 20, lw = std::floor(cw * 0.42f), rw = cw - lw - gap;
-        const float sH = g.fonts[ui::F_SMALL].lineH, bH = g.fonts[ui::F_BODY].lineH, hH = g.fonts[ui::F_H2].lineH, tH = g.fonts[ui::F_TINY].lineH;
-        // Baú
-        const float chestH = H * 0.6f;
+        const float sH = g.fonts[ui::F_SMALL].lineH, hH = g.fonts[ui::F_H2].lineH, tH = g.fonts[ui::F_TINY].lineH;
         card(g, x0, y0, lw, chestH, a);
         gfx::text(g, ui::F_H2, tr(K::ProgChest), x0 + 24, y0 + 20, ui::alpha(ui::TEXT, a));
         const bool ready = p->chestReady(), any = p->chestAvailable();
@@ -1136,6 +1167,15 @@ struct ProgressUI {
             auto hl = gfx::wrap(g, ui::F_TINY, tr(K::ProgChestHint), lw - 48, 2);
             float hy = by + 12 + sH; for (auto& l : hl) { gfx::text(g, ui::F_TINY, l, x0 + lw / 2, hy, ui::alpha(ui::FAINT, a), 1); hy += tH + 2; }
         }
+    }
+
+    void drawRewards(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y0, float cw, float a) {
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const float bottom = ui::H - 36, H = bottom - y0, gap = 20, lw = std::floor(cw * 0.42f), rw = cw - lw - gap;
+        const float sH = g.fonts[ui::F_SMALL].lineH, bH = g.fonts[ui::F_BODY].lineH, hH = g.fonts[ui::F_H2].lineH, tH = g.fonts[ui::F_TINY].lineH;
+        // Baú
+        const float chestH = H * 0.6f;
+        chestCard(g, lang, t, x0, y0, lw, chestH, a);
         // Protetores
         const float y2 = y0 + chestH + 16, h2 = bottom - y2;
         card(g, x0, y2, lw, h2, a);
@@ -1300,6 +1340,7 @@ struct ProgressUI {
         else if (tab == TAB_INVITE) drawInvite(g, lang, t, x0, top + slide, cw, kt);
         else if (tab == TAB_ACH) drawAchievements(g, lang, t, x0, top + slide, cw, kt);
         else if (tab == TAB_REWARDS) drawRewards(g, lang, t, x0, top + slide, cw, kt);
+        else if (tab == TAB_TODAY) drawToday(g, lang, t, x0, top + slide, cw, kt);
         else drawItems(g, lang, t, x0, top, cw, kt);
 
         // Cabeçalho por cima do conteúdo rolado.
@@ -1315,31 +1356,55 @@ struct ProgressUI {
             gfx::hgrad(g, x0 + cw - pw, 50 - ph / 2, pw, ph, ui::alpha(rgb(s.c1), 0.9f), ui::alpha(rgb(s.c2), 0.9f), ph / 2);
             gfx::text(g, ui::F_SMALL, label, x0 + cw - pw / 2, 50 - g.fonts[ui::F_SMALL].lineH / 2, ui::INK, 1);
         }
-        // Abas
-        const K names[TAB_COUNT] = {K::ProgProfile, leagueOn ? K::ProgLeague : K::ProgWeekly, K::ProgGlobal, K::ProgItems, K::ProgInvite, K::ProgAchievements, K::ProgRewards};
+        // Abas (LB/RB)
+        const K gnames[GROUPS] = {K::ProgTabToday, K::ProgTabCompete, K::ProgTabCollection, K::ProgTabFriends};
         const float th = std::max(40.f, g.fonts[ui::F_SMALL].lineH + 16), ty = 104;
         float tx = x0 + buttonGlyph(g, x0, ty + (th - 24) / 2, "LB", XG) + 12;
-        float selX = 0, selW = 0;
-        float xs[TAB_COUNT], ws[TAB_COUNT];
-        for (int pos = 0; pos < TAB_COUNT; ++pos) { const int i = tabOrder(pos); ws[i] = gfx::textWidth(g, ui::F_SMALL, tr(names[i])) + 40; xs[i] = tx; tx += ws[i] + 8; }
-        selX = xs[tab]; selW = ws[tab];
-        if (tabX < 0) { tabX = selX; tabW = selW; }
-        tabX += (selX - tabX) * ui::ease(0.3f); tabW += (selW - tabW) * ui::ease(0.3f);
-        for (int i = 0; i < TAB_COUNT; ++i) gfx::rect(g, xs[i], ty, ws[i], th, ui::SURFACE, th / 2);
+        float xs[GROUPS], ws[GROUPS];
+        for (int i = 0; i < GROUPS; ++i) { ws[i] = gfx::textWidth(g, ui::F_SMALL, tr(gnames[i])) + 48; xs[i] = tx; tx += ws[i] + 8; }
+        if (tabX < 0) { tabX = xs[group]; tabW = ws[group]; }
+        tabX += (xs[group] - tabX) * ui::ease(0.3f); tabW += (ws[group] - tabW) * ui::ease(0.3f);
+        for (int i = 0; i < GROUPS; ++i) gfx::rect(g, xs[i], ty, ws[i], th, ui::SURFACE, th / 2);
         gfx::hgrad(g, tabX, ty, tabW, th, ui::A1, ui::A2, th / 2);
-        for (int i = 0; i < TAB_COUNT; ++i) gfx::text(g, ui::F_SMALL, tr(names[i]), xs[i] + ws[i] / 2, ty + (th - g.fonts[ui::F_SMALL].lineH) / 2, i == tab ? ui::TEXT : ui::MUTED, 1);
-        // Convidar: ponto dourado que pulsa enquanto ainda não usou nem compartilhou um código.
-        if (tab != TAB_INVITE && !p->referred && p->invited == 0) {
+        for (int i = 0; i < GROUPS; ++i) gfx::text(g, ui::F_SMALL, tr(gnames[i]), xs[i] + ws[i] / 2, ty + (th - g.fonts[ui::F_SMALL].lineH) / 2, i == group ? ui::TEXT : ui::MUTED, 1);
+        auto dot = [&](int i) {
             const float pulse = ui::reduced() ? 0 : 0.5f + 0.5f * std::sin(float(t) * 4);
-            circle(g, xs[TAB_INVITE] + ws[TAB_INVITE] - 10, ty + 8, 7 + 3 * pulse, ui::alpha(rgb(0xffd23f), 0.25f * pulse), 4);
-            circle(g, xs[TAB_INVITE] + ws[TAB_INVITE] - 10, ty + 8, 5, rgb(0xffd23f));
+            circle(g, xs[i] + ws[i] - 10, ty + 8, 7 + 3 * pulse, ui::alpha(rgb(0xffd23f), 0.25f * pulse), 4);
+            circle(g, xs[i] + ws[i] - 10, ty + 8, 5, rgb(0xffd23f));
+        };
+        if (group != 3 && !p->referred && p->invited == 0) dot(3);                                          // Amigos: ainda sem convite
+        if (!(group == 0 && (tab == TAB_TODAY || tab == TAB_REWARDS)) && p->chestAvailable()) dot(0);         // Hoje: baú esperando
+        const float rbEnd = tx + 4 + buttonGlyph(g, tx + 4, ty + (th - 24) / 2, "RB", XG);
+        // Vistas da aba, à direita (Y troca). Se não couberem, só a atual com pontinhos.
+        const int n = subCount(group);
+        if (n > 1) {
+            std::vector<string> vn;
+            if (group == 0) vn = {tr(K::ProgSummary), tr(K::ProgRewards), tr(K::ProgProfile)};
+            else if (group == 1) vn = {tr(leagueOn ? K::ProgLeague : K::ProgWeekly), tr(K::ProgGlobal)};
+            else vn = {tr(K::ProgCatColors), tr(K::ProgCatEffects), tr(K::ProgCatFrames), tr(K::ProgCatTitles), tr(K::ProgCatBars), tr(K::ProgCatSavers), tr(K::ProgAchievements)};
+            const float avail = x0 + cw - rbEnd - 28;
+            int font = ui::F_SMALL; float pad = 28, gp = 6;
+            auto total = [&]() { float w = 34; for (auto& v : vn) w += gfx::textWidth(g, font, v) + pad + gp; return w; };
+            if (total() > avail) { font = ui::F_TINY; pad = 20; gp = 4; }
+            const float ph = g.fonts[font].lineH + 14, py = ty + (th - ph) / 2;
+            if (total() <= avail) {
+                float px = x0 + cw - total() + gp;
+                buttonGlyph(g, px, ty + (th - 24) / 2, "Y", XY); px += 34;
+                for (int i = 0; i < n; ++i) {
+                    const float w = gfx::textWidth(g, font, vn[i]) + pad; const bool on = i == gsub[group];
+                    gfx::rect(g, px, py, w, ph, on ? ui::TEXT : ui::SURFACE, ph / 2);
+                    gfx::text(g, font, vn[i], px + w / 2, py + 7, on ? ui::INK : ui::MUTED, 1);
+                    px += w + gp;
+                }
+            } else {
+                const string& v = vn[gsub[group]];
+                const float w = gfx::textWidth(g, ui::F_SMALL, v) + 28, dw = n * 12.f, px = x0 + cw - w - dw - 12;
+                buttonGlyph(g, px - 34, ty + (th - 24) / 2, "Y", XY);
+                gfx::rect(g, px, ty + (th - (g.fonts[ui::F_SMALL].lineH + 14)) / 2, w, g.fonts[ui::F_SMALL].lineH + 14, ui::TEXT, (g.fonts[ui::F_SMALL].lineH + 14) / 2);
+                gfx::text(g, ui::F_SMALL, v, px + w / 2, ty + (th - g.fonts[ui::F_SMALL].lineH) / 2, ui::INK, 1);
+                for (int i = 0; i < n; ++i) circle(g, px + w + 16 + i * 12, ty + th / 2, 3.5f, i == gsub[group] ? ui::TEXT : ui::FAINT);
+            }
         }
-        if (tab != TAB_REWARDS && p->chestAvailable()) {
-            const float pulse = ui::reduced() ? 0 : 0.5f + 0.5f * std::sin(float(t) * 4);
-            circle(g, xs[TAB_REWARDS] + ws[TAB_REWARDS] - 10, ty + 8, 7 + 3 * pulse, ui::alpha(rgb(0xffd23f), 0.25f * pulse), 4);
-            circle(g, xs[TAB_REWARDS] + ws[TAB_REWARDS] - 10, ty + 8, 5, rgb(0xffd23f));
-        }
-        buttonGlyph(g, tx + 4, ty + (th - 24) / 2, "RB", XG);
     }
 
     void card(gfx::Gfx& g, float x, float y, float w, float h, float a) { gfx::rect(g, x, y, w, h, ui::alpha(ui::SURFACE, a), 20); }
@@ -1590,6 +1655,144 @@ struct ProgressUI {
             lock(g, cx, cy + 3, r * 0.36f, ui::alpha(ui::MUTED, a), ui::alpha(ui::SURFACE2, a));
         }
     }
+    // Aba Hoje: nível, sequência, meta e liga no topo; baú, missões e passe do mês embaixo.
+    void drawToday(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y0, float cw, float a) {
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const float bottom = ui::H - 36, gap = 18;
+        const float sH = g.fonts[ui::F_SMALL].lineH, bH = g.fonts[ui::F_BODY].lineH, hH = g.fonts[ui::F_H2].lineH, tH = g.fonts[ui::F_TINY].lineH;
+        const Color gold = rgb(0xffd23f), green = rgb(0x4ade80), purple = rgb(0xc084fc);
+        // ---- Topo ----
+        const float heroH = std::max(100.f, bH + sH + 48);
+        card(g, x0, y0, cw, heroH, a);
+        const int level = p->level();
+        const auto& rk = prog::rankInfo(p->rank());
+        const float er = heroH / 2 - 16, ecx = x0 + 26 + er, ecy = y0 + heroH / 2;
+        if (p->frame > 0) frameRing(g, p->frame, ecx, ecy, er, t, a);
+        emblem(g, ecx, ecy, er, level, t, a, false);
+        const float sw = std::min(190.f, cw * 0.17f), statsX = x0 + cw - 3 * sw - 6, hx = ecx + er + 24, infoW = statsX - hx - 28;
+        float hy = ecy - (bH + 8 + 10 + 8 + sH) / 2;
+        const string lv = string(tr(K::ProgLevel)) + " " + std::to_string(level);
+        const float lvW = gfx::text(g, ui::F_BODY, lv, hx, hy, ui::alpha(ui::TEXT, a));
+        gfx::text(g, ui::F_BODY, gfx::ellipsize(g, ui::F_BODY, string("  ·  ") + rk.name.get(lang), infoW - lvW), hx + lvW, hy, ui::alpha(rgb(rk.c2), a));
+        hy += bH + 8;
+        const int need = prog::xpAt(level + 1) - prog::xpAt(level), have = p->xp - prog::xpAt(level);
+        const float frac = level >= prog::MAX_LEVEL ? 1.f : clamp01(float(have) / float(std::max(1, need)));
+        gfx::rect(g, hx, hy, infoW, 10, ui::alpha(ui::SURFACE2, a), 5);
+        if (frac > 0) gfx::hgrad(g, hx, hy, std::max(10.f, infoW * frac), 10, ui::alpha(ui::A1, a), ui::alpha(ui::A2, a), 5);
+        hy += 18;
+        const string left = level < prog::MAX_LEVEL ? std::to_string(need - have) + " " + tr(K::ProgXp) + " " + tr(K::ProgToNext) + " " + std::to_string(level + 1)
+                                                    : std::to_string(p->xp) + " " + tr(K::ProgXp);
+        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, left, infoW), hx, hy, ui::alpha(level < prog::MAX_LEVEL ? gold : ui::MUTED, a));
+        // Três números à direita, separados por linhas finas.
+        const float ly = ecy - (sH + 4 + hH) / 2, vy = ly + sH + 4;
+        for (int i = 0; i < 3; ++i) gfx::rect(g, statsX + i * sw, y0 + 20, 1, heroH - 40, ui::alpha(ui::SURFACE2, a), 0);
+        {   // Sequência e protetores
+            const float sx = statsX + 20;
+            gfx::text(g, ui::F_SMALL, tr(K::ProgStreakShort), sx, ly, ui::alpha(ui::MUTED, a));
+            const bool lit = p->lastDay == p->date.day && p->streak > 0;
+            flame(g, sx + 10, vy + hH / 2, 10, ui::alpha(lit ? rgb(0xff7a00) : ui::FAINT, a), ui::alpha(lit ? gold : ui::SURFACE2, a), ui::reduced() ? 0 : t);
+            const float nw = gfx::text(g, ui::F_H2, std::to_string(p->streak), sx + 26, vy, ui::alpha(ui::TEXT, a));
+            for (int i = 0; i < prog::MAX_SHIELDS; ++i) {
+                const bool on = i < p->shields;
+                shieldIcon(g, sx + 26 + nw + 18 + i * 22, vy + hH / 2, 8, ui::alpha(on ? rgb(0x38bdf8) : ui::SURFACE2, a), ui::alpha(on ? rgb(0xbae6fd) : ui::BG, a));
+            }
+        }
+        {   // Meta diária
+            const float sx = statsX + sw + 20;
+            gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, tr(K::ProgDailyGoal), sw - 30), sx, ly, ui::alpha(ui::MUTED, a));
+            const string v = std::to_string(std::min(p->todayXp, prog::DAILY_GOAL)) + " / " + std::to_string(prog::DAILY_GOAL);
+            const float vw = gfx::text(g, ui::F_H2, v, sx, vy, ui::alpha(p->goalDone ? green : ui::TEXT, a));
+            if (p->goalDone) { circle(g, sx + vw + 16, vy + hH / 2, 9, ui::alpha(green, a)); check(g, sx + vw + 16, vy + hH / 2, 6.5f, ui::alpha(ui::INK, a)); }
+        }
+        {   // Liga (ou posição na semana)
+            const float sx = statsX + 2 * sw + 20;
+            string label = tr(K::ProgWeekly), value = "-";
+            Color vc = ui::TEXT; bool tinted = false;
+            if (net) {
+                const rank::Board lb = net->board(rank::LEAGUE), wb = net->board(rank::WEEK);
+                if (lb.state == rank::READY && lb.league >= 0 && lb.myRank > 0) {
+                    const auto& lg = prog::leagueInfo(lb.league);
+                    label = string(tr(K::ProgLeague)) + " " + lg.name.get(lang); value = "#" + std::to_string(lb.myRank); vc = rgb(lg.c2); tinted = true;
+                    shieldIcon(g, sx + 9, vy + hH / 2, 9, ui::alpha(rgb(lg.c1), a), ui::alpha(rgb(lg.c2), a));
+                } else if (wb.myRank > 0) value = "#" + std::to_string(wb.myRank);
+            }
+            gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, label, sw - 30), sx, ly, ui::alpha(ui::MUTED, a));
+            gfx::text(g, ui::F_H2, value, sx + (tinted ? 26 : 0), vy, ui::alpha(vc, a));
+        }
+        // ---- Baú (esquerda) ----
+        const float y1 = y0 + heroH + gap, h1 = bottom - y1, lw = std::floor(cw * 0.40f);
+        chestCard(g, lang, t, x0, y1, lw, h1, a);
+        // ---- Passe do mês (direita, embaixo) ----
+        const float rx = x0 + lw + gap, rw = cw - lw - gap;
+        const float passH = 20 + hH + 14 + 24 + 12 + sH + 18, py = bottom - passH;
+        card(g, rx, py, rw, passH, a);
+        gfx::text(g, ui::F_H2, tr(K::ProgPass), rx + 24, py + 20, ui::alpha(ui::TEXT, a));
+        gfx::text(g, ui::F_SMALL, fmtN(tr(K::ProgPassDays), p->passDaysLeft()), rx + rw - 24, py + 20 + (hH - sH) / 2, ui::alpha(ui::MUTED, a), 2);
+        {
+            const int tier = p->passTier;
+            const float cy0 = py + 20 + hH + 14, cg = 3, cwid = (rw - 48 - cg * (prog::PASS_TIERS - 1)) / prog::PASS_TIERS;
+            for (int i = 1; i <= prog::PASS_TIERS; ++i) {
+                const float cx0 = rx + 24 + (i - 1) * (cwid + cg);
+                const bool got = i <= tier, nxt = i == tier + 1;
+                const int rwd = prog::passReward(i);
+                Color c = got ? ui::mix(ui::SURFACE2, rgb(0x7c3aed), 0.6f) : ui::SURFACE2;
+                gfx::rect(g, cx0, cy0, cwid, 24, ui::alpha(c, a), 5);
+                if (got && !ui::reduced()) {
+                    const float wave = std::fmod(float(t) * 6.f, float(tier) + 8.f) - float(i);
+                    if (wave > 0 && wave < 1.5f) gfx::rect(g, cx0, cy0, cwid, 24, ui::alpha(rgb(0xffffff), 0.2f * (1 - std::abs(wave - 0.75f) / 0.75f) * a), 5);
+                }
+                if (nxt) gfx::rect(g, cx0 - 2, cy0 - 2, cwid + 4, 28, ui::alpha(purple, (0.5f + 0.3f * float(std::sin(t * 4))) * a), 7, 2);
+                const float mx = cx0 + cwid / 2, my = cy0 + 12;
+                if (rwd == prog::PR_FRAME) { frameRing(g, prog::monthFrame(p->date.m), mx, my, 6, t, got ? a : 0.6f * a); }
+                else if (rwd == prog::PR_SHIELD) circle(g, mx, my, 3.5f, ui::alpha(rgb(0x38bdf8), got ? a : 0.6f * a));
+                else if (rwd == prog::PR_CHEST) circle(g, mx, my, 3.5f, ui::alpha(rgb(0xfb923c), got ? a : 0.6f * a));
+            }
+            const float ty2 = cy0 + 24 + 12;
+            const string tline = tier >= prog::PASS_TIERS ? string(tr(K::ProgPassDone)) : fmtN(tr(K::ProgPassTier), tier);
+            gfx::text(g, ui::F_SMALL, tline, rx + 24, ty2, ui::alpha(purple, a));
+            if (tier < prog::PASS_TIERS) {
+                const int hv = std::max(0, p->passXp - tier * prog::PASS_STEP);
+                gfx::text(g, ui::F_SMALL, std::to_string(hv) + " / " + std::to_string(prog::PASS_STEP) + " " + tr(K::ProgXp), rx + rw - 24, ty2, ui::alpha(ui::MUTED, a), 2);
+            }
+        }
+        // ---- Missões da semana (direita, em cima) ----
+        const float mh = py - gap - y1;
+        card(g, rx, y1, rw, mh, a);
+        float yy = y1 + 18;
+        gfx::text(g, ui::F_H2, tr(K::ProgMissions), rx + 24, yy, ui::alpha(ui::TEXT, a));
+        int dleft = 7; if (p->date.valid) dleft = 7 - prog::weekdayMon0(p->date.day);
+        const bool all = p->missionsDoneCount() == prog::MISSION_COUNT;
+        gfx::text(g, ui::F_SMALL, std::to_string(p->missionsDoneCount()) + " / " + std::to_string(prog::MISSION_COUNT) + "  ·  " + std::to_string(dleft) + "d",
+                  rx + rw - 24, yy + (hH - sH) / 2, ui::alpha(all ? green : ui::MUTED, a), 2);
+        yy += hH + 12;
+        const float bonusH = sH + 14, rowH = std::min(64.f, std::max(bH + 22.f, (y1 + mh - 14 - bonusH - yy) / prog::MISSION_COUNT));
+        for (int s = 0; s < prog::MISSION_COUNT; ++s) {
+            const prog::Mission m = p->mission(s);
+            const bool done = p->missionDone(s);
+            const int val = std::min(p->missionValue(m.kind), m.target);
+            const float bx = rx + 18, by = yy, bw = rw - 36, bh = rowH - 8;
+            gfx::rect(g, bx, by, bw, bh, ui::alpha(done ? ui::mix(ui::SURFACE2, green, 0.12f) : ui::SURFACE2, a), 14);
+            missionIcon(g, m.kind, bx + 26, by + bh / 2, 15, t, a);
+            const string rew = "+" + std::to_string(m.xp);
+            const float rewW = gfx::textWidth(g, ui::F_SMALL, rew), tx = bx + 52, tw = bw - 52 - rewW - 28;
+            const float ty0 = by + (bh - (sH + 12)) / 2;
+            gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, missionText(m, lang), tw), tx, ty0, ui::alpha(ui::TEXT, a));
+            const float f = clamp01(float(val) / float(std::max(1, m.target)));
+            gfx::rect(g, tx, ty0 + sH + 6, tw, 6, ui::alpha(ui::BG, a), 3);
+            if (f > 0) gfx::rect(g, tx, ty0 + sH + 6, std::max(6.f, tw * f), 6, ui::alpha(done ? green : rgb(missionColor(m.kind)), a), 3);
+            if (done) { circle(g, bx + bw - 14 - rewW / 2, by + bh / 2, 10, ui::alpha(green, a)); check(g, bx + bw - 14 - rewW / 2, by + bh / 2, 7, ui::alpha(ui::INK, a)); }
+            else gfx::text(g, ui::F_SMALL, rew, bx + bw - 14, by + (bh - sH) / 2, ui::alpha(gold, a), 2);
+            yy += rowH;
+        }
+        const bool gotAll = p->wkDone & 8u;
+        const string bonus = string(gotAll ? tr(K::ProgWhyMissionAll) : tr(K::ProgMissionBonus));
+        const string brew = "+" + std::to_string(prog::MISSION_BONUS) + " " + tr(K::ProgXp);
+        const float brW = gfx::textWidth(g, ui::F_SMALL, brew);
+        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, bonus, rw - 48 - brW - 16), rx + 24, yy + 4, ui::alpha(ui::MUTED, a));
+        gfx::text(g, ui::F_SMALL, brew, rx + rw - 24, yy + 4, ui::alpha(gotAll ? green : gold, a), 2);
+        (void)tH;
+    }
+
     void drawAchievements(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y0, float cw, float a) {
         auto tr = [&](K k) { return i18n::get(lang, k); };
         const float bottom = ui::H - 36, H = bottom - y0, gap = 20, lw = std::floor(cw * 0.44f), rw = cw - lw - gap;
@@ -1847,7 +2050,7 @@ struct ProgressUI {
         {
             float hx = x0 + cw - gfx::textWidth(g, ui::F_SMALL, tr(K::ProgRefresh));
             gfx::text(g, ui::F_SMALL, tr(K::ProgRefresh), hx, y0, ui::alpha(ui::MUTED, a));
-            buttonGlyph(g, hx - 34, y0 + (sH - 24) / 2, "Y", XY);
+            buttonGlyph(g, hx - 34, y0 + (sH - 24) / 2, "X", XX);
         }
         const float listY = y0 + sH + 16, cx = x0 + cw / 2;
         if (b.state == rank::LOADING || b.state == rank::IDLE) {
@@ -1990,7 +2193,7 @@ struct ProgressUI {
         float target = scrollY;
         if (selBottom - target > viewH) target = selBottom - viewH;
         if (selTop - target < sectionH(g) + 4) target = std::max(0.f, selTop - sectionH(g) - 4);
-        if (sel < 6) target = 0;
+        if (sel != SEASONAL_ID && sel % 100 < 6) target = 0;
         scrollY += (target - scrollY) * ui::ease(0.25f);
         const float oy = y0 - scrollY;
         const float sH = g.fonts[ui::F_SMALL].lineH, tH = g.fonts[ui::F_TINY].lineH;
@@ -1998,13 +2201,14 @@ struct ProgressUI {
         int got = 0, total = 0;
         for (int c = 0; c < prog::CAT_COUNT; ++c) for (int i = 0; i < prog::catCount(c); ++i) { ++total; got += p->unlocked(c, i); }
         for (int c = 0; c < prog::CAT_COUNT; ++c) {
+            if (c != itemCat) continue;
             const float hy = oy + secY[c];
             if (hy < y0 - 40 || hy > ui::H) continue;
             const float hw = gfx::text(g, ui::F_BODY, tr(heads[c]), x0, hy, ui::alpha(ui::TEXT, a));
             if (c == prog::CAT_BAR) gfx::text(g, ui::F_SMALL, tr(K::ProgBarNote), x0 + hw + 14, hy + 3, ui::alpha(ui::MUTED, a));
             if (c == prog::CAT_SAVER) gfx::text(g, ui::F_SMALL, tr(K::ProgSaverNote), x0 + hw + 14, hy + 3, ui::alpha(ui::MUTED, a));
             const int cg = p->collected(c), cn = prog::catCount(c);
-            gfx::text(g, ui::F_SMALL, std::to_string(cg) + " / " + std::to_string(cn) + (c == 0 ? "   ·   " + std::to_string(got) + " / " + std::to_string(total) : string()), x0 + cw, hy + 3,
+            gfx::text(g, ui::F_SMALL, std::to_string(cg) + " / " + std::to_string(cn) + "   ·   " + std::to_string(got) + " / " + std::to_string(total), x0 + cw, hy + 3,
                       ui::alpha(cg == cn ? rgb(0xffd23f) : ui::MUTED, a), 2);
         }
         for (auto& tl : list) {

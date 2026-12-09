@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60401,
+   "version": "5.4.1",
+   "notes": {
+    "en": "Progress has 4 tabs: Today, Compete, Collection and Friends (Y switches views). Red counters on Subscriptions (new videos) and the trophy (pending rewards); over 99 it shows +99.",
+    "pt": "O Progresso tem 4 abas: Hoje, Competir, Coleção e Amigos (Y troca as vistas). Contadores vermelhos em Inscrições (vídeos novos) e no troféu (recompensas pendentes); acima de 99 mostra +99.",
+    "es": "Progreso tiene 4 pestañas: Hoy, Competir, Colección y Amigos (Y cambia la vista). Contadores rojos en Suscripciones (vídeos nuevos) y en el trofeo (recompensas pendientes); si pasa de 99 sale +99."
+   }
+  },
+  {
    "build": 60400,
    "version": "5.4.0",
    "notes": {

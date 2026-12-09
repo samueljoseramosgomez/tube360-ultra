@@ -2674,6 +2674,48 @@ static int auroraArtMain(void* data) {
 #include "progress.hpp"
 #include "rank.hpp"
 #include "progress_ui.hpp"
+#include <set>
+// Plaquinha de contador (menu lateral): vermelha, com borda da cor do fundo; passa de 99 vira "+99".
+static void countBadge(gfx::Gfx& g, float cx, float cy, int n, Color ring) {
+  if (n <= 0) return;
+  const std::string s = n > 99 ? "+99" : std::to_string(n);
+  const float h = g.fonts[ui::F_BADGE].lineH + 5, w = std::max(h, gfx::textWidth(g, ui::F_BADGE, s) + 10);
+  gfx::rect(g, cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4, ring, h / 2 + 2);
+  gfx::rect(g, cx - w / 2, cy - h / 2, w, h, rgb(0xff0f3c), h / 2);
+  gfx::text(g, ui::F_BADGE, s, cx, cy - g.fonts[ui::F_BADGE].lineH / 2, rgb(0xffffff), 1);
+}
+
+// Vídeos novos das inscrições: a cada 20 min pede a página das inscrições em segundo plano e conta os vídeos
+// que não estavam lá da última vez que o usuário a abriu (lista guardada em subs-seen.txt).
+struct SubsBadge {
+  std::string file; std::vector<std::string> order; std::set<std::string> seen; bool loaded = false;
+  std::vector<std::string> last;  // vídeos da última consulta
+  int count = 0; uint64_t stamp = 0, nextAt = 20000, serial = 0;
+  void load(const std::string& path) {
+    file = path; loaded = true; order.clear(); seen.clear();
+    if (FILE* f = std::fopen(file.c_str(), "rb")) {
+      char line[64];
+      while (std::fgets(line, sizeof line, f)) { std::string id(line); while (!id.empty() && (id.back() == '\n' || id.back() == '\r')) id.pop_back(); if (!id.empty() && seen.insert(id).second) order.push_back(id); }
+      std::fclose(f);
+    }
+  }
+  void save() {
+    while (order.size() > 400) { seen.erase(order.front()); order.erase(order.begin()); }
+    if (FILE* f = std::fopen(file.c_str(), "wb")) { for (auto& id : order) std::fprintf(f, "%s\n", id.c_str()); std::fclose(f); }
+  }
+  void add(const std::vector<std::string>& ids) { bool ch = false; for (auto& id : ids) if (seen.insert(id).second) { order.push_back(id); ch = true; } if (ch) save(); }
+  static std::vector<std::string> videos(const NavPage& p) { std::vector<std::string> v; for (auto& it : p.items) if (it.type == "video" && !it.id.empty()) v.push_back(it.id); return v; }
+  void arrived(const std::string& body) {
+    stamp = 0;
+    NavPage p; p.kind = "subscriptions";
+    if (!Navigation::parse(body, p)) return;
+    last = videos(p);
+    if (seen.empty()) { add(last); count = 0; return; }  // primeira vez: o que já está lá não é novidade
+    count = 0; for (auto& id : last) count += seen.count(id) ? 0 : 1;
+  }
+  void opened() { count = 0; add(last); }   // abriu as inscrições: tudo o que viu deixa de ser novo
+  void reset() { count = 0; last.clear(); stamp = 0; nextAt = SDL_GetTicks() + 20000; loaded = false; }
+};
 #include "screensaver.hpp"
 #include "nest_picker.hpp"
 #include "sponsorblock_ui.hpp"
@@ -3041,6 +3083,10 @@ int run(int argc, char** argv) {
   NextView nextView; std::vector<Video> upNextList;
   // Estantería del reproductor: relacionados completos y vídeos del canal (pedidos al abrirla).
   std::vector<Video> relatedList, channelList; uint64_t channelStamp = 0; bool channelLoading = false; std::string channelFor;
+  SubsBadge subsBadge;  // contador de vídeos novos das inscrições no menu lateral
+#ifndef __XSDK__
+  if (const char* e = std::getenv("XT_SUBS_COUNT")) { subsBadge.count = std::atoi(e); subsBadge.nextAt = ~0ull; }  // testes: contador fixo
+#endif
   // Shorts: fila do ↑ ↓ (os Shorts da lista de onde o Short foi aberto, depois os relacionados), foco 0 = vídeo, 1..4 = ações.
   std::vector<Video> shortsQueue; int shortsFocus = 0; uint64_t shortOpenedAt = 0;
   std::string shortTitle; i18n::Lang shortLang = i18n::Lang::EN; std::vector<std::string> shortLines;
@@ -3183,7 +3229,7 @@ int run(int argc, char** argv) {
     if (!std::strcmp(s, "chips")) { zone = 1; }
     if (!std::strcmp(s, "settings")) { screen = SETTINGS; }
     if (!std::strcmp(s, "login")) { screen = SETTINGS; loginPanel = true; }  // painel de login (sem pedir código)
-    if (!std::strcmp(s, "progress")) { progressUI.show(); if (const char* tb = std::getenv("XT_PROG_TAB")) progressUI.tab = std::atoi(tb); }  // XT_PROG_TAB: 0-6
+    if (!std::strcmp(s, "progress")) { progressUI.show(); if (const char* tb = std::getenv("XT_PROG_TAB")) progressUI.setFlat(std::atoi(tb)); }  // XT_PROG_TAB: 0 Hoje, 1 Recompensas, 2 Perfil, 3 Liga, 4 Global, 5-10 categorias, 11 Conquistas, 12 Convidar
   }
   if (const char* text=std::getenv("XT_SEARCH_TEXT")) query=text;
   if (g.win) SDL_StartTextInput(g.win);
@@ -3502,7 +3548,8 @@ int run(int argc, char** argv) {
         int b = k == SDLK_UP ? Input::UP : k == SDLK_DOWN ? Input::DOWN : k == SDLK_LEFT ? Input::LEFT : k == SDLK_RIGHT ? Input::RIGHT
               : k == SDLK_RETURN ? Input::A : k == SDLK_ESCAPE ? Input::B : k == SDLK_BACKSPACE ? Input::X : k == SDLK_TAB ? Input::Y
               : k == SDLK_Q ? Input::LT : k == SDLK_E ? Input::RT : k == SDLK_PAGEUP ? Input::LB : k == SDLK_PAGEDOWN ? Input::RB : k == SDLK_F10 ? Input::BACK : k == SDLK_F2 ? Input::START
-              : k == SDLK_P ? Input::RS : k == SDLK_O ? Input::LS : -1;
+              : k == SDLK_P ? Input::RS : k == SDLK_O ? Input::LS
+              : screen != SEARCH && k == SDLK_Z ? Input::LB : screen != SEARCH && k == SDLK_C ? Input::RB : -1;  // portáteis sem Re Pág/Av Pág
         if (b >= 0) in.set(b, d, now);
       }
       if (e.type == SDL_EVENT_TEXT_INPUT && screen == SEARCH && !searchUI.filterOpen && query.size()+std::strlen(e.text.text)<=256) { query += e.text.text; searchUI.typed = e.text.text; }
@@ -3770,7 +3817,16 @@ int run(int argc, char** argv) {
       }
     }
     syncMusicToken();
+    // Inscrições: pede a página em segundo plano a cada 20 min (com sessão) para o contador do menu lateral.
+    if (!subsBadge.loaded) subsBadge.load(assets + "subs-seen.txt");
+    if (account.signedIn() && !subsBadge.stamp && now >= subsBadge.nextAt) {
+      NavPage sp; sp.kind = "subscriptions";
+      Job job{6, sp.path() + "&lang=" + i18n::code(settings.lang) + "&offset=0&fresh=1", (1ull << 40) + ++subsBadge.serial};
+      job.lang = settings.lang; navWorker.add(job);
+      subsBadge.stamp = job.stamp; subsBadge.nextAt = now + 20 * 60 * 1000;
+    }
     while (navWorker.pop(r)) {
+      if (subsBadge.stamp && r.stamp == subsBadge.stamp) { if (r.feed.error == K::None) subsBadge.arrived(r.feed.title); else subsBadge.stamp = 0; continue; }
       if (channelStamp && r.stamp == channelStamp) {
         channelLoading = false; channelStamp = 0; channelList.clear();
         NavPage page; page.kind = "channel";
@@ -3831,6 +3887,7 @@ int run(int argc, char** argv) {
         }
       } else {
         nav.arrived(r, g, settings.lang);
+        if (!nav.pages.empty() && nav.page().stamp == r.stamp && nav.page().kind == "subscriptions") subsBadge.add(SubsBadge::videos(nav.page()));
         if (screen == NAV && !nav.pages.empty() && nav.page().stamp == r.stamp && !nav.page().items.empty() && !nav.page().error.empty()) {
           toast = nav.page().error; toastUntil = now + 4500;
         }
@@ -4601,7 +4658,7 @@ int run(int argc, char** argv) {
         if (screen != HOME && railSel >= 2 && railSel <= 4) { goHome(); railFocus = true; }
         if (railSel == 0) goHome();
         else if (railSel == 1) { if (screen == SEARCH) railFocus = false; else openSearch(); }
-        else if (railSel == 2) openNav("subscriptions");
+        else if (railSel == 2) { subsBadge.opened(); openNav("subscriptions"); }
         else if (railSel == 3) openNav("library");
         else if (railSel == 4) openNav("music", "", "", true);
         else if (railSel == 5) { phonePanel = true; }
@@ -4621,7 +4678,7 @@ int run(int argc, char** argv) {
         if (in.hit(Input::LEFT)) { if (cat > 0) { cat--; scroll = 0; } else { railFocus = true; railSel = 0; } }
         if (in.hit(Input::RIGHT) && cat + 1 < (int)cats.size()) { cat++; scroll = 0; }
         if (!cats[cat].stamp) requestFeed(cats[cat], cat == 0 ? 0 : 3);
-        if (cur.kind == "subs" && (in.hit(Input::DOWN) || in.hit(Input::A))) openNav("subscriptions");
+        if (cur.kind == "subs" && (in.hit(Input::DOWN) || in.hit(Input::A))) { subsBadge.opened(); openNav("subscriptions"); }
         else if ((in.hit(Input::DOWN) || in.hit(Input::A)) && hasItems) zone = 0;
       } else {
         if (in.hit(Input::LEFT)) { if (grid.gridPosition(cur.sel)>0) grid.moveGrid(cur.sel,-1,0); else { railFocus = true; railSel = inResults ? 1 : 0; } }
@@ -6081,6 +6138,8 @@ int run(int argc, char** argv) {
           if (!act || railFocus) ic = ui::mix(ui::mix(gold, ui::TEXT, act ? 0.3f : 0.f), focusInk, cover);
         }
         icon(g, symbols[i], 56 + nudge, y, ic, cut, railHot[i], t);
+        if (i == 2) countBadge(g, 70 + nudge, y - 13, subsBadge.count, cut);                         // vídeos novos das inscrições
+        if (i == 6 && progress.active) countBadge(g, 72 + nudge, y - 15, progress.badgeCount(), cut);  // baús e novidades do Progresso
         if (i == 6 && !progress.active) {  // Progresso sem sessão: cadeado no troféu
           progui::circle(g, 68 + nudge, y + 12, 8, ui::mix(ui::SURFACE2, cut, 0.3f));
           progui::lock(g, 68 + nudge, y + 14, 5.5f, ui::mix(ui::TEXT, focusInk, cover), ui::mix(ui::SURFACE2, cut, 0.3f));

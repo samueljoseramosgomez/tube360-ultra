@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60400,
-  "version": "5.4.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.4/tube360.xex",
-  "size": 15654912,
-  "sha256": "efbdb4bb5dbd672fe7bec862c34fa6c19fc47921a2f531b377b6b92407ebb10a",
+  "build": 60401,
+  "version": "5.4.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.4.1/tube360.xex",
+  "size": 15687680,
+  "sha256": "fd1ec6b90dcdfe2b17a33ae697c2152eb91641e890868c788c76324b1296dd7a",
   "notes": {
-    "en": "New in Progress > Rewards: a daily chest you open by hitting A (7-day calendar), streak shields, and a monthly pass with a frame for each month. Weekly leagues from Bronze to Ultra, item rarities and collections.",
-    "pt": "Novo em Progresso > Recompensas: bau diario que voce abre batendo com A (calendario de 7 dias), protetores de racha e passe do mes com uma moldura para cada mes. Ligas semanais de Bronze a Ultra, raridades e colecoes de itens.",
-    "es": "Nuevo en Progreso > Recompensas: cofre diario que abres a golpes con A (calendario de 7 días), protectores de racha y pase del mes con un marco para cada mes. Ligas semanales de Bronce a Ultra, rarezas y colecciones de objetos."
+    "en": "Progress has 4 tabs: Today, Compete, Collection and Friends (Y switches views). Red counters on Subscriptions (new videos) and the trophy (pending rewards); over 99 it shows +99.",
+    "pt": "O Progresso tem 4 abas: Hoje, Competir, Coleção e Amigos (Y troca as vistas). Contadores vermelhos em Inscrições (vídeos novos) e no troféu (recompensas pendentes); acima de 99 mostra +99.",
+    "es": "Progreso tiene 4 pestañas: Hoy, Competir, Colección y Amigos (Y cambia la vista). Contadores rojos en Suscripciones (vídeos nuevos) y en el trofeo (recompensas pendientes); si pasa de 99 sale +99."
   }
 }

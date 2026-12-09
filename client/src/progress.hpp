@@ -480,6 +480,7 @@ struct Progress {
     int chestDay = 0, chestRun = 0, chestKeys = 0;  // cofre: último dia aberto, dia do calendário (1-7), cofres extras do passe
     int shields = 0;                       // protetores de racha (até MAX_SHIELDS)
     int passMonth = 0, passXp = 0, passTier = 0;    // passe: mês (ano*12+mês), EXP ganha no mês, degraus alcançados
+    int seenAch = -1, seenItems = -1;              // conquistas e objetos que já tinha na última visita ao Progresso (-1: ainda não visitou)
     int lgWeek = 0, lgRank = 0, lgSeen = 0;         // liga: semana e posição vistas por último; semana cujo resultado já avisou
     // Sessão
     bool checking = false;
@@ -643,6 +644,16 @@ struct Progress {
     }
     int achTarget(int i) const { const auto& a = achInfo(i); return a.kind == A_COLLECT ? catCount(a.target) : a.target; }
     bool achieved(int i) const { return (ach >> i) & 1u; }
+    int itemsUnlocked() const { int n = 0; for (int c = 0; c < CAT_COUNT; ++c) n += collected(c); return n; }
+    // Contador do troféu no menu lateral: baús por abrir + conquistas e objetos novos desde a última visita.
+    int badgeCount() const {
+        if (!active || !welcomed) return 0;
+        int n = chestAvailable() ? (chestReady() ? 1 : 0) + chestKeys : 0;
+        if (seenAch >= 0) n += std::max(0, achCount() - seenAch);
+        if (seenItems >= 0) n += std::max(0, itemsUnlocked() - seenItems);
+        return n;
+    }
+    void markSeen() { const int a = achCount(), i = itemsUnlocked(); if (a != seenAch || i != seenItems) { seenAch = a; seenItems = i; dirty = true; } }
     int achCount() const { int n = 0; for (int i = 0; i < ACH_COUNT; ++i) n += achieved(i) ? 1 : 0; return n; }
     // Dá o que foi cumprido (repete: a EXP de uma pode subir o nível e cumprir outra).
     void check() {
@@ -832,6 +843,8 @@ struct Progress {
                 else if (k == "lg_week") lgWeek = i;
                 else if (k == "lg_rank") lgRank = std::max(0, i);
                 else if (k == "lg_seen") lgSeen = i;
+                else if (k == "seen_ach") seenAch = std::max(-1, i);
+                else if (k == "seen_items") seenItems = std::max(-1, i);
                 else if (k.compare(0, 4, "own_") == 0) { const int c = std::atoi(k.c_str() + 4); if (c >= 0 && c < CAT_COUNT) owned[c] = uint32_t(std::strtoul(v.c_str(), nullptr, 10)); }
             }
         }
@@ -852,6 +865,7 @@ struct Progress {
                                 wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach), goalsTotal, missionsTotal, weeksDone, updBuild) > 0;
         ok = ok && std::fprintf(f, "chest_day=%d\nchest_run=%d\nchest_keys=%d\nshields=%d\npass_month=%d\npass_xp=%d\npass_tier=%d\nlg_week=%d\nlg_rank=%d\nlg_seen=%d\n",
                                 chestDay, chestRun, chestKeys, shields, passMonth, passXp, passTier, lgWeek, lgRank, lgSeen) > 0;
+        ok = ok && std::fprintf(f, "seen_ach=%d\nseen_items=%d\n", seenAch, seenItems) > 0;
         for (int c = 0; c < CAT_COUNT && ok; ++c) if (owned[c]) ok = std::fprintf(f, "own_%d=%u\n", c, unsigned(owned[c])) > 0;
         for (int i = 1; i < S_COUNT && ok; ++i) if (gift[i]) ok = std::fprintf(f, "gift_%s=%d\n", seasonInfo(i).key, gift[i]) > 0;
         if (std::fclose(f) != 0) ok = false;
