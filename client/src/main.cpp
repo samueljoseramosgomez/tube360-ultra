@@ -2674,6 +2674,7 @@ static int auroraArtMain(void* data) {
 #include "progress.hpp"
 #include "rank.hpp"
 #include "progress_ui.hpp"
+#include "screensaver.hpp"
 #include "nest_picker.hpp"
 #include "sponsorblock_ui.hpp"
 #include "search_ui.hpp"
@@ -3000,7 +3001,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 7 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,5,14,8},{2,12,10,15,6},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23},{22,16,17}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,5,14,8},{2,12,10,15,6},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) if (i != 27 || settings.playerBar == barstyle::ANDROID) rows.push_back(i);
     return rows;
@@ -3085,6 +3086,15 @@ int run(int argc, char** argv) {
         prog::seasonInfo(progress.season).key);
   };
   uint64_t watchTick = 0;
+  // Salvapantallas (screensaver.hpp): liga depois de settings.saver minutos sem tocar no controle e sem vídeo/música
+  // tocando. O primeiro botão só acorda (não chega à tela de baixo); com vídeo em pausa, A acorda e continua o vídeo.
+  // XT_SAVER=0..7 (estilo) ou p (vídeo em pausa) liga já nos testes; XT_SAVER_T soma segundos à animação; XT_SAVER_MS troca a espera.
+  uint64_t saverIdleAt = 0, saverAt = 0; bool saverOn = false, saverSwallow = false; float saverFade = 0;
+  static const char* saverForced = std::getenv("XT_SAVER");
+  auto saverStyle = [&]() {
+    if (saverForced && *saverForced >= '0' && *saverForced <= '9') return std::clamp(std::atoi(saverForced), 0, saver::ST_COUNT - 1);
+    return progress.active && progress.unlocked(prog::CAT_SAVER, progress.saver) ? progress.saver : 0;
+  };
   auto saveSettings = [&]() {
     if (!settings.save(assets)) { toast = tr(K::SaveFailed); toastUntil = SDL_GetTicks() + 4000; }
     if (screen == SETTINGS) progress.step(prog::STEP_CHANGE_SETTING);
@@ -3537,6 +3547,45 @@ int run(int argc, char** argv) {
         in.set(Input::LT,k=='l',now);in.set(Input::RT,k=='r',now);
         if (b >= 0) in.fired[b] = true;
       }
+    }
+
+    {
+      // Salvapantallas: qualquer botão, gatilho ou alavanca conta como atividade.
+      bool activity = stickX != 0 || stickY != 0;
+      for (int b = 0; b < Input::N; ++b) activity = activity || in.held[b] || in.fired[b];
+      const bool playingNow = pl.state != player::IDLE && pl.state != player::ENDED && pl.state != player::FAILED && !pl.paused;
+      const bool pausedVideo = screen == PLAYER && pl.paused && pl.state != player::IDLE && pl.state != player::ENDED && pl.state != player::FAILED;
+      if (!saverIdleAt) saverIdleAt = now;
+      if (saverForced && !shotPath) saverForced = nullptr;
+      // Estilo interativo (Cosmos Ultra): alavanca, direcional e LT/RT brincam com a cena; só os outros botões acordam.
+      if (saverOn && !pausedVideo && saver::interactive(saverStyle())) {
+        activity = false;
+        for (int b : {Input::A, Input::B, Input::X, Input::Y, Input::START, Input::BACK, Input::LB, Input::RB, Input::LS, Input::RS}) activity = activity || in.fired[b];
+        auto axis = [](float v) { return std::clamp(v, -1.f, 1.f); };
+        saver::play.inX = axis(stickX + (in.held[Input::RIGHT] ? 1.f : 0.f) - (in.held[Input::LEFT] ? 1.f : 0.f));
+        saver::play.inY = axis(stickY + (in.held[Input::DOWN] ? 1.f : 0.f) - (in.held[Input::UP] ? 1.f : 0.f));
+        if (in.fired[Input::LT]) ++saver::play.bursts;
+        if (in.fired[Input::RT]) ++saver::play.bursts;
+      } else { saver::play.inX = saver::play.inY = 0; }
+      if (saverOn && !saverForced && (activity || playingNow)) {
+        const bool resume = pausedVideo && in.fired[Input::A];
+        saverOn = false; saverSwallow = true; saverIdleAt = now; in.clear();
+        if (resume) { if (pl.live) resumeLive(); else pl.setPaused(false); }
+        LOG("salvapantallas: desligado%s", resume ? " (continua o video)" : "");
+      } else if (!saverOn) {
+        if (activity || playingNow || introMode == 1) saverIdleAt = now;
+        static const int saverTestMs = std::getenv("XT_SAVER_MS") ? std::atoi(std::getenv("XT_SAVER_MS")) : 0;  // testes: espera em ms
+        const bool due = saverTestMs > 0 ? now - saverIdleAt >= uint64_t(saverTestMs) : settings.saver > 0 && now - saverIdleAt >= uint64_t(settings.saver) * 60000;
+        if ((due || (saverForced && now - runStart > 1500)) && !playingNow && introMode != 1) {
+          saverOn = true; saverAt = now;
+          LOG("salvapantallas: ligado (estilo %d%s)", progress.saver, pausedVideo ? ", video em pausa" : "");
+        }
+      }
+      if (saverSwallow) { bool held = false; for (int b = 0; b < Input::N; ++b) held = held || in.held[b]; if (!held) saverSwallow = false; in.clear(); }
+      if (saverOn) in.clear();
+      saverFade += ((saverOn ? 1.f : 0.f) - saverFade) * ui::ease(saverOn ? 0.03f : 0.25f);
+      if (!saverOn && saverFade < 0.01f) saverFade = 0;
+      if (saverForced) saverFade = 1;
     }
 
     if (introMode == 1) {  // A, B ou Start pulam; nada chega à Home por baixo
@@ -4430,6 +4479,13 @@ int run(int argc, char** argv) {
         int at = settings.fps == 30 ? 0 : settings.fps == 45 ? 1 : settings.fps == 75 && N > 3 ? 3 : 2;
         settings.fps = FPS_RATES[(at + (direction < 0 ? N - 1 : 1)) % N]; playerBarAt = now; saveSettings(); LOG("fps: %d", settings.fps);
         if (settings.fps == 75) { toast = tr(K::Fps75Toast); toastUntil = now + 5000; uiSound.play(uisound::UPD_ERROR); }
+      }
+      if (settingsRow==32 && (direction || in.hit(Input::A))) {  // formato da hora: 24 h / 12 h
+        settings.clock12 = !settings.clock12; saveSettings(); LOG("relogio: %s", settings.clock12 ? "12h" : "24h");
+      }
+      if (settingsRow==31 && (direction || in.hit(Input::A))) {  // salvapantallas: desligado, 2, 5, 10, 15 min
+        int at = 0; for (int k = 0; k < saver::DELAY_COUNT; ++k) if (saver::DELAYS[k] == settings.saver) at = k;
+        settings.saver = saver::DELAYS[(at + (direction < 0 ? saver::DELAY_COUNT - 1 : 1)) % saver::DELAY_COUNT]; saveSettings(); LOG("salvapantallas: %d min", settings.saver);
       }
       if (settingsRow==23 && (direction || in.hit(Input::A))) {
         settings.monitor=(settings.monitor+(direction<0 ? 2 : 1))%3; saveSettings(); LOG("monitor: %d",settings.monitor);
@@ -5439,7 +5495,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -5464,6 +5520,8 @@ int run(int argc, char** argv) {
         std::string value;
         if (i==28) { const K names[]={K::LayoutTabs,K::LayoutCategories,K::LayoutTiles}; return tr(names[std::clamp(settings.settingsLayout,0,2)]); }
         if (i==30) return std::to_string(settings.volume) + " %";
+        if (i==32) return std::string(tr(settings.clock12 ? K::Clock12 : K::Clock24));
+        if (i==31) return settings.saver ? std::to_string(settings.saver) + " " + tr(K::SaverMinutes) : std::string(tr(K::SettingOff));
         if (i==29) return std::to_string(settings.fps) + (settings.fps == 75 ? " fps · beta" : " fps");
         if (i==0) value=accountFailed ? tr(K::AccountUnavailable) : !accountKnown && accountBusy ? tr(K::Loading) : account.signedIn() ? tr(K::SignedInAs)+account.name : account.state==Account::PENDING ? tr(K::Pending) : tr(K::SignInAction);
         else if (i==1) value=tr(ui::columns(settings.cols)==2 ? K::Two : ui::columns(settings.cols)==3 ? K::Three : K::Four);
@@ -5719,7 +5777,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -5739,8 +5797,8 @@ int run(int argc, char** argv) {
 
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
-      static const bool hasPreview[31] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0};
-      if (listActive && settingsRow >= 0 && settingsRow < 31 && !hasPreview[settingsRow]) {
+      static const bool hasPreview[33] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0};
+      if (listActive && settingsRow >= 0 && settingsRow < 33 && !hasPreview[settingsRow]) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -6814,6 +6872,33 @@ int run(int argc, char** argv) {
     }
     usbNotice.draw(g,settings.lang); cacheNotice.draw(g,settings.lang);
     progressUI.drawWelcome(g, settings.lang, t);
+    if (saverFade > 0) {
+      saver::Info si;
+      si.lang = settings.lang;
+      si.style = saverStyle(); si.h12 = settings.clock12;
+      si.paused = (screen == PLAYER && pl.paused && pl.state != player::IDLE && pl.state != player::ENDED && pl.state != player::FAILED) || (saverForced && *saverForced == 'p');
+      if (progress.active) {
+        const int lv = progress.level(); const auto& rk = prog::rankInfo(progress.rank());
+        si.level = lv; si.rank = rk.name.get(settings.lang); si.rankC1 = rk.c1; si.rankC2 = rk.c2; si.streak = progress.streak;
+        si.xpIn = progress.xp - prog::xpAt(lv); si.xpNeed = std::max(1, prog::xpAt(lv + 1) - prog::xpAt(lv));
+        if (lv >= prog::MAX_LEVEL) si.xpIn = si.xpNeed;
+      } else si.level = 0;
+      si.title = playing.title; si.channel = playing.channel; si.pos = pl.position(); si.dur = pl.duration;
+      if (saverForced && *saverForced == 'p' && si.title.empty()) { si.title = "Tube360 Ultra"; si.channel = "Tube360"; si.pos = 504; si.dur = 1197; }
+      if (!playing.id.empty() && !si.paused) {
+        si.lastTitle = playing.title; si.lastChannel = playing.channel;
+        if (const auto* slot = thumbs.get(thumbsWorker, playing.id, frame)) si.lastThumb = &slot->tex;
+      }
+      std::vector<const Video*> pics;
+      if (!cats.empty()) for (const auto& v : cats[0].feed.items) if (!v.shortForm && pics.size() < 24) pics.push_back(&v);
+      si.thumbCount = int(pics.size());
+      si.thumb = [&](int i) -> const gfx::Tex* { const auto* slot = thumbs.get(thumbsWorker, pics[size_t(i)]->id, frame); return slot ? &slot->tex : nullptr; };
+      si.brand = [&](float x, float y, float a) { return wordmark(g, x, y, a, rgb(0x050508)); };
+      si.hintA = tr(K::SaverPress); si.hintRest = tr(si.paused ? K::SaverResume : K::SaverBack);
+      si.hintPlay = tr(K::SaverPlay); si.hintShort = tr(K::SaverShort);
+      static const double saverShift = std::getenv("XT_SAVER_T") ? std::atof(std::getenv("XT_SAVER_T")) : 0;
+      saver::draw(g, si, double(now - saverAt) / 1000.0 + saverShift, saverFade);
+    }
 
     if (g.arabicAttempted && !g.arabicAtlas.img) {
       gfx::rect(g,ui::X0,8,ui::W-ui::X0-32,88,ui::SURFACE2,14);

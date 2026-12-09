@@ -230,14 +230,31 @@ inline const BarInfo& barInfo(int i) {
     };
     return table[std::clamp(i, 0, BAR_COUNT - 1)];
 }
-enum Cat { CAT_ACCENT, CAT_EFFECT, CAT_FRAME, CAT_TITLE, CAT_BAR, CAT_COUNT };
-inline int catCount(int c) { const int n[CAT_COUNT] = {ACCENT_COUNT, EFFECT_COUNT, FRAME_COUNT, TITLE_COUNT, BAR_COUNT}; return n[std::clamp(c, 0, CAT_COUNT - 1)]; }
+// Salvapantallas (screensaver.hpp): o estilo do quadro que aparece depois de alguns minutos sem tocar no controle.
+struct SaverInfo { int level; Name name; uint32_t c1, c2; };
+inline constexpr int SAVER_COUNT = 8;
+inline const SaverInfo& saverInfo(int i) {
+    static const SaverInfo table[SAVER_COUNT] = {
+        {1,  {{"Ambient", "Ambiente", "Ambiente", "أجواء"}}, 0xff0f3c, 0xff5a52},
+        {1,  {{"Clock", "Relógio", "Reloj", "ساعة"}}, 0x52525b, 0xe4e4e7},
+        {5,  {{"Starry night", "Noite estrelada", "Noche estrellada", "ليلة مرصعة بالنجوم"}}, 0x1e3a8a, 0xe0e7ff},
+        {12, {{"Aurora", "Aurora", "Aurora", "شفق"}}, 0x22c55e, 0xa855f7},
+        {20, {{"Retro", "Retrô", "Retro", "ريترو"}}, 0xff2d95, 0x22d3ee},
+        {30, {{"Galaxy", "Galáxia", "Galaxia", "مجرة"}}, 0x7c3aed, 0xf472b6},
+        {40, {{"Fireworks", "Fogos de artifício", "Fuegos artificiales", "ألعاب نارية"}}, 0xf59e0b, 0xef4444},
+        {60, {{"Ultra cosmos", "Cosmos Ultra", "Cosmos Ultra", "كون ألترا"}}, 0x7c3aed, 0xf472b6},
+    };
+    return table[std::clamp(i, 0, SAVER_COUNT - 1)];
+}
+enum Cat { CAT_ACCENT, CAT_EFFECT, CAT_FRAME, CAT_TITLE, CAT_BAR, CAT_SAVER, CAT_COUNT };
+inline int catCount(int c) { const int n[CAT_COUNT] = {ACCENT_COUNT, EFFECT_COUNT, FRAME_COUNT, TITLE_COUNT, BAR_COUNT, SAVER_COUNT}; return n[std::clamp(c, 0, CAT_COUNT - 1)]; }
 inline int itemLevel(int c, int i) {
     switch (c) {
     case CAT_ACCENT: return accentInfo(i).level;
     case CAT_EFFECT: return effectInfo(i).level;
     case CAT_FRAME: return frameInfo(i).level;
     case CAT_TITLE: return titleInfo(i).level;
+    case CAT_SAVER: return saverInfo(i).level;
     default: return barInfo(i).level;
     }
 }
@@ -247,6 +264,7 @@ inline const char* itemName(int c, int i, i18n::Lang l) {
     case CAT_EFFECT: return effectInfo(i).name.get(l);
     case CAT_FRAME: return frameInfo(i).name.get(l);
     case CAT_TITLE: return titleInfo(i).name.get(l);
+    case CAT_SAVER: return saverInfo(i).name.get(l);
     default: return barInfo(i).name.get(l);
     }
 }
@@ -371,7 +389,7 @@ struct Progress {
     bool goalDone = false;
     int minutes = 0, videos = 0;
     unsigned guide = 0; bool welcomed = false, guideDone = false;
-    int accent = 0, effect = 0, frame = 0, title = 0, bar = 0; bool seasonal = true;
+    int accent = 0, effect = 0, frame = 0, title = 0, bar = 0, saver = 0; bool seasonal = true;
     int gift[S_COUNT] = {};  // ano do último presente de cada temporada
     string uid, key, name;   // name = apelido aleatório ("Zorro Veloz 42")
     bool useNick = false;    // no ranking: apelido em vez do nome da conta
@@ -405,8 +423,8 @@ struct Progress {
     }
     bool unlockedAccent(int i) const { return unlocked(CAT_ACCENT, i); }
     bool unlockedEffect(int i) const { return unlocked(CAT_EFFECT, i); }
-    int& equipped(int cat) { int* v[CAT_COUNT] = {&accent, &effect, &frame, &title, &bar}; return *v[std::clamp(cat, 0, CAT_COUNT - 1)]; }
-    int equippedC(int cat) const { const int v[CAT_COUNT] = {accent, effect, frame, title, bar}; return v[std::clamp(cat, 0, CAT_COUNT - 1)]; }
+    int& equipped(int cat) { int* v[CAT_COUNT] = {&accent, &effect, &frame, &title, &bar, &saver}; return *v[std::clamp(cat, 0, CAT_COUNT - 1)]; }
+    int equippedC(int cat) const { const int v[CAT_COUNT] = {accent, effect, frame, title, bar, saver}; return v[std::clamp(cat, 0, CAT_COUNT - 1)]; }
     // Nome no ranking: sempre o da conta (limpo); o apelido só se o nome da conta não servir. Não dá para trocar.
     string displayName() const { string c = cleanName(account); return c.empty() ? name : c; }
     bool guideActive() const { return welcomed && !guideDone; }
@@ -629,6 +647,7 @@ struct Progress {
                 else if (k == "frame") frame = i;
                 else if (k == "title") title = i;
                 else if (k == "bar") bar = i;
+                else if (k == "saver") saver = i;
                 else if (k == "nick") useNick = i != 0;
                 else if (k == "bonus") bonusGot = std::max(0, i);
                 else if (k == "invited") invited = std::max(0, i);
@@ -657,7 +676,7 @@ struct Progress {
                                 todayDay, todayXp, todayWatch, todayVideo, goalDone ? 1 : 0, minutes, videos) > 0;
         ok = ok && std::fprintf(f, "guide=%u\nwelcomed=%d\nguide_done=%d\naccent=%d\neffect=%d\nseasonal=%d\nframe=%d\ntitle=%d\nbar=%d\nnick=%d\n",
                                 guide, welcomed ? 1 : 0, guideDone ? 1 : 0, accent, effect, seasonal ? 1 : 0, frame, title, bar, useNick ? 1 : 0) > 0;
-        ok = ok && std::fprintf(f, "bonus=%d\ninvited=%d\nreferred=%d\nreferrer=%s\n", bonusGot, invited, referred ? 1 : 0, referrer.c_str()) > 0;
+        ok = ok && std::fprintf(f, "bonus=%d\ninvited=%d\nreferred=%d\nreferrer=%s\nsaver=%d\n", bonusGot, invited, referred ? 1 : 0, referrer.c_str(), saver) > 0;
         ok = ok && std::fprintf(f, "wk_min=%d\nwk_vid=%d\nwk_goals=%d\nwk_bonus=%d\nwk_done=%u\nach=%u\ngoals_total=%d\nmissions_total=%d\nweeks_done=%d\nupd_build=%d\n",
                                 wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach), goalsTotal, missionsTotal, weeksDone, updBuild) > 0;
         for (int i = 1; i < S_COUNT && ok; ++i) if (gift[i]) ok = std::fprintf(f, "gift_%s=%d\n", seasonInfo(i).key, gift[i]) > 0;

@@ -28,6 +28,8 @@ struct Settings {
   bool server = false, nest = false, sleepNotebook = false, captions = false;
   bool hideShorts = false, errorReports = true;
   int monitor = 0;  // monitor de rendimento: 0 desligado, 1 compacto, 2 completo
+  int saver = 5;  // salvapantallas: minutos sem tocar no controle (0 desligado, 2, 5, 10 ou 15)
+  bool clock12 = false;  // relógio do salvapantallas: 12 h (AM/PM) em vez de 24 h
   int animations = 0;  // 0 completas (sempre), 1 automáticas, 2 reduzidas, 3 desligadas (ui::fxSetting)
   int uiSounds = 2;  // 0 desligado, 1 clássico, 2 bolha (uisound::Theme)
   bool rgbSelector = true;  // seletor de cartões/categorias: RGB animado ou branco clássico
@@ -93,6 +95,8 @@ struct Settings {
           for (int i = 0; i < 6; ++i) if (val == names[i]) playerBar = i;
         }
         else if (key == "monitor") monitor = val == "full" ? 2 : val == "compact" ? 1 : 0;
+        else if (key == "clock") clock12 = val == "12h";
+        else if (key == "screensaver") { const int m = std::atoi(val.c_str()); if (val == "off") saver = 0; else if (m == 2 || m == 5 || m == 10 || m == 15) saver = m; }
         else if (key == "animations") animations = val == "always" ? 0 : val == "reduced" ? 2 : val == "off" ? 3 : 1;  // "full" antigo = automáticas
         else if (key == "ui_sounds") uiSounds = val == "off" ? 0 : val == "bubble" ? 2 : 1;
         else if (key == "video_mode") videoMode = playback::modeFromName(val.c_str());
@@ -153,6 +157,8 @@ struct Settings {
     ok = ok && std::fprintf(f,"audio_channels=%s\n",surround == 3 ? "5.1" : surround == 2 ? "3d" : surround == 1 ? "wide" : "stereo") > 0;
     ok = ok && std::fprintf(f,"volume=%d\nfps=%d\nseen_build=%u\n",volume,fps,seenBuild) > 0;
     ok = ok && std::fprintf(f,"monitor=%s\n",monitor == 2 ? "full" : monitor == 1 ? "compact" : "off") > 0;
+    ok = ok && (saver ? std::fprintf(f,"screensaver=%d\n",saver) : std::fprintf(f,"screensaver=off\n")) > 0;
+    ok = ok && std::fprintf(f,"clock=%s\n",clock12 ? "12h" : "24h") > 0;
     ok = ok && std::fprintf(f,"animations=%s\n",animations == 0 ? "always" : animations == 2 ? "reduced" : animations == 3 ? "off" : "auto") > 0;
     ok = ok && std::fprintf(f,"shorts=%s\nerror_reports=%s\nui_sounds=%s\nselector=%s\nplayer_bar=%s\nandroid_color=%s\n",hideShorts ? "hide" : "row",errorReports ? "on" : "off",uiSounds == 0 ? "off" : uiSounds == 2 ? "bubble" : "classic",rgbSelector ? "rgb" : "classic",barNames[std::clamp(playerBar,0,5)],colorNames[std::clamp(androidColor,0,4)]) > 0;
     if (std::fclose(f) != 0) ok = false;

@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60306,
+   "version": "5.3.6",
+   "notes": {
+    "en": "New: a screensaver with 8 styles you unlock by leveling up (Cosmos Ultra at level 60 is interactive), more animated the higher your level. Settings > Display: when it starts and a 12/24-hour clock.",
+    "pt": "Novo: protecao de tela com 8 estilos que voce libera subindo de nivel (Cosmos Ultra no nivel 60 e interativo), mais animada quanto maior o nivel. Configuracoes > Tela: quando comeca e relogio de 12/24 horas.",
+    "es": "Nuevo: salvapantallas con 8 estilos que desbloqueas al subir de nivel (Cosmos Ultra en el nivel 60 es interactivo), más animado cuanto más nivel tienes. Ajustes > Pantalla: cuándo empieza y reloj de 12/24 horas."
+   }
+  },
+  {
    "build": 60305,
    "version": "5.3.5",
    "notes": {

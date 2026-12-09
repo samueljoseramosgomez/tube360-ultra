@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60305,
-  "version": "5.3.5",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.5/tube360.xex",
-  "size": 15515648,
-  "sha256": "60e0fa767b171ac31de6f337eb5d28a80bb6aff4e5cb86a091d14d4bca38d41e",
+  "build": 60306,
+  "version": "5.3.6",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.6/tube360.xex",
+  "size": 15589376,
+  "sha256": "db8bddbf68bf2c842cb9df147330dbd2e6a3dd51777c62d6c616239c82e859e9",
   "notes": {
-    "en": "Fix: the Aurora cover now shows. Aurora leaves empty cover files and 5.3.4 didn't replace them. Open Tube360 once, wait a few seconds and go back to Aurora (refresh the artwork or restart Aurora if needed).",
-    "pt": "Correcao: a capa no Aurora agora aparece. O Aurora deixa arquivos de capa vazios e a 5.3.4 nao os substituia. Abra o Tube360 uma vez, espere alguns segundos e volte ao Aurora (atualize a arte ou reinicie o Aurora se precisar).",
-    "es": "Arreglo: ahora sí aparece la carátula en Aurora. Aurora deja archivos de carátula vacíos y la 5.3.4 no los reemplazaba. Abre Tube360 una vez, espera unos segundos y vuelve a Aurora (refresca el arte o reinicia Aurora si hace falta)."
+    "en": "New: a screensaver with 8 styles you unlock by leveling up (Cosmos Ultra at level 60 is interactive), more animated the higher your level. Settings > Display: when it starts and a 12/24-hour clock.",
+    "pt": "Novo: protecao de tela com 8 estilos que voce libera subindo de nivel (Cosmos Ultra no nivel 60 e interativo), mais animada quanto maior o nivel. Configuracoes > Tela: quando comeca e relogio de 12/24 horas.",
+    "es": "Nuevo: salvapantallas con 8 estilos que desbloqueas al subir de nivel (Cosmos Ultra en el nivel 60 es interactivo), más animado cuanto más nivel tienes. Ajustes > Pantalla: cuándo empieza y reloj de 12/24 horas."
   }
 }

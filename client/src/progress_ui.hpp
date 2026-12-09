@@ -1540,6 +1540,14 @@ struct ProgressUI {
             const auto& ti = prog::titleInfo(idx);
             gfx::rect(g, icx - 20, icy - 11, 40, 22, ui::alpha(rgb(ti.color), 0.25f * dim), 11);
             gfx::text(g, ui::F_TINY, "Aa", icx, icy - g.fonts[ui::F_TINY].lineH / 2, ui::alpha(rgb(ti.color), dim), 1);
+        } else if (cat == prog::CAT_SAVER) {
+            // mini TV com o degradê do estilo e uma hora pequena
+            const auto& si = prog::saverInfo(idx);
+            gfx::rect(g, icx - 21, icy - 14, 42, 28, ui::alpha(rgb(0x3a3a42), a), 6);
+            gfx::vgrad(g, icx - 19, icy - 12, 38, 24, ui::alpha(rgb(si.c1), dim), ui::alpha(rgb(si.c2), 0.55f * dim), 4);
+            gfx::rect(g, icx - 9, icy - 3, 18, 3, ui::alpha(rgb(0xffffff), 0.9f * dim), 1.5f);
+            gfx::rect(g, icx - 6, icy + 3, 12, 2, ui::alpha(rgb(0xffffff), 0.6f * dim), 1);
+            gfx::rect(g, icx - 6, icy + 15, 12, 3, ui::alpha(rgb(0x3a3a42), a), 1.5f);
         } else if (cat == prog::CAT_BAR) {
             gfx::rect(g, icx - 20, icy - 3, 40, 6, ui::alpha(ui::SURFACE2, a), 3);
             barSkinFill(g, idx, icx - 20, icy - 3, 26, 6, 3, unlocked ? t : 0, dim);
@@ -1584,7 +1592,7 @@ struct ProgressUI {
         scrollY += (target - scrollY) * ui::ease(0.25f);
         const float oy = y0 - scrollY;
         const float sH = g.fonts[ui::F_SMALL].lineH, tH = g.fonts[ui::F_TINY].lineH;
-        const K heads[prog::CAT_COUNT] = {K::ProgAccent, K::ProgEffect, K::ProgFrame, K::ProgTitle, K::ProgBarSkin};
+        const K heads[prog::CAT_COUNT] = {K::ProgAccent, K::ProgEffect, K::ProgFrame, K::ProgTitle, K::ProgBarSkin, K::ProgSaver};
         int got = 0, total = 0;
         for (int c = 0; c < prog::CAT_COUNT; ++c) for (int i = 0; i < prog::catCount(c); ++i) { ++total; got += p->unlocked(c, i); }
         for (int c = 0; c < prog::CAT_COUNT; ++c) {
@@ -1592,6 +1600,7 @@ struct ProgressUI {
             if (hy < y0 - 40 || hy > ui::H) continue;
             const float hw = gfx::text(g, ui::F_BODY, tr(heads[c]), x0, hy, ui::alpha(ui::TEXT, a));
             if (c == prog::CAT_BAR) gfx::text(g, ui::F_SMALL, tr(K::ProgBarNote), x0 + hw + 14, hy + 3, ui::alpha(ui::MUTED, a));
+            if (c == prog::CAT_SAVER) gfx::text(g, ui::F_SMALL, tr(K::ProgSaverNote), x0 + hw + 14, hy + 3, ui::alpha(ui::MUTED, a));
             if (c == 0) gfx::text(g, ui::F_SMALL, std::to_string(got) + " / " + std::to_string(total), x0 + cw, hy + 3, ui::alpha(ui::MUTED, a), 2);
         }
         for (auto& tl : list) {
