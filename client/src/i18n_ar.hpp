@@ -117,6 +117,16 @@ inline const char* arabic(Key key) {
     case Key::SettingClock: return "تنسيق الوقت";
     case Key::Clock24: return "24 ساعة";
     case Key::Clock12: return "12 ساعة (ص/م)";
+    case Key::ProgRewards: return "المكافآت";
+    case Key::ProgLeague: return "الدوري";
+    case Key::ProgChest: return "الصندوق اليومي";
+    case Key::ProgChestOpen: return "افتح الصندوق";
+    case Key::ProgChestLater: return "لاحقًا";
+    case Key::ProgChestContinue: return "متابعة";
+    case Key::ProgShields: return "دروع السلسلة";
+    case Key::ProgShield: return "درع السلسلة";
+    case Key::ProgPass: return "بطاقة الشهر";
+    case Key::ProgWhyChest: return "صندوق";
     case Key::ProgSeasonEvent: return "حدث موسمي";
     case Key::ProgChipSignIn: return "سجّل الدخول لتكسب نقاط الخبرة وتدخل الترتيب";
     case Key::ProgGateTitle: return "سجّل الدخول لاستخدام التقدم";

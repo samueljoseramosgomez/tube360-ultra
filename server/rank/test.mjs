@@ -118,4 +118,39 @@ assert.equal(await invite(g, codeA), 'err\ttoo_old');
 // Semana nueva: la tabla semanal arranca vacía
 now += 7 * DAY;
 assert.equal((await board('week', a.uid)).trim(), '#\t0\t0\t0');
+// Ligas: 8 jugadores nuevos en la misma semana entran en un grupo de Bronce
+now += 7 * DAY;
+const lw = Math.floor((Math.floor(now / DAY) + 3) / 7);
+const lp = Array.from({ length: 8 }, (_, i) => ({ uid: 'f0f0f0f0f0f0f0' + i.toString(16).padStart(2, '0'), key: 'f'.repeat(30) + i.toString(16).padStart(2, '0'),
+  name: 'Liga ' + i, xp: 1000, level: 5, streak: 1, week: lw, wxp: 0 }));
+for (const o of lp) await send(o);
+let lb = await rows('league', lp[0].uid);
+console.log(lb.join('\n'));
+assert.equal(lb[0], '#\t8\t1\t0\t0\t2\t2\t0');
+now += 2 * HOUR;
+for (const [i, o] of lp.entries()) await send({ ...o, xp: 1000 + i * 10, wxp: i * 10 });  // el 7 gana más
+lb = await rows('league', lp[0].uid);
+assert.match(lb[1], /^1\tLiga 7\t/);
+assert.equal(lb[0], '#\t8\t8\t0\t0\t2\t2\t0');
+// Semana siguiente: los 2 primeros suben a Plata, los demás siguen en Bronce (no se baja de Bronce)
+now += 7 * DAY;
+const lw2 = lw + 1;
+for (const [i, o] of lp.entries()) await send({ ...o, xp: 1000 + i * 10, week: lw2, wxp: 0 });
+const lg = (u) => db.prepare('SELECT league, lres FROM players WHERE uid = ?').get(u);
+assert.deepEqual([lg(lp[7].uid).league, lg(lp[6].uid).league, lg(lp[5].uid).league], [1, 1, 0]);
+assert.equal(lg(lp[7].uid).lres, 1);
+assert.match((await rows('league', lp[7].uid))[0], /^#\t2\t[12]\t0\t1\t1\t0\t1$/);  // empate a 0: por orden de llegada
+assert.equal((await rows('league', lp[0].uid))[0], '#\t6\t1\t0\t0\t1\t1\t0');
+// En Plata, el último del grupo de 4 baja la semana siguiente
+const extra = lp.slice(0, 2).map((o, i) => ({ ...o, uid: 'abababababab00' + i.toString(16).padStart(2, '0'), key: 'ab'.repeat(15) + i.toString(16).padStart(2, '0') }));
+db.prepare('UPDATE players SET league = 1 WHERE uid IN (?, ?)').run(lp[5].uid, lp[4].uid);  // dos más en Plata (como si hubieran subido)
+db.prepare('UPDATE players SET grp = (SELECT grp FROM players WHERE uid = ?) WHERE uid IN (?, ?)').run(lp[7].uid, lp[5].uid, lp[4].uid);
+now += 2 * HOUR;
+await send({ ...lp[7], xp: 1200, week: lw2, wxp: 100 }); await send({ ...lp[6], xp: 1150, week: lw2, wxp: 50 });
+await send({ ...lp[5], xp: 1080, week: lw2, wxp: 30 });
+now += 7 * DAY;
+for (const o of [lp[7], lp[6], lp[5], lp[4]]) await send({ ...o, xp: 1300, week: lw2 + 1, wxp: 0 });
+assert.deepEqual([lg(lp[7].uid).league, lg(lp[6].uid).league, lg(lp[5].uid).league, lg(lp[4].uid).league], [2, 1, 1, 0]);
+assert.equal(lg(lp[4].uid).lres, -1);
+void extra;
 console.log('PASS');

@@ -19,9 +19,10 @@
 namespace rank {
 using std::string;
 enum State { IDLE, LOADING, READY, OFFLINE, NO_SERVER };
-enum BoardId { WEEK, GLOBAL, BOARD_COUNT };
+enum BoardId { WEEK, GLOBAL, LEAGUE, BOARD_COUNT };  // LEAGUE: meu grupo da liga (servidor 5.4)
 struct Row { int rank = 0; string name; int level = 0, score = 0, streak = 0; bool me = false; int frame = 0, title = 0; };
-struct Board { State state = IDLE; std::vector<Row> rows; int players = 0, myRank = 0, myScore = 0; uint64_t at = 0; };
+struct Board { State state = IDLE; std::vector<Row> rows; int players = 0, myRank = 0, myScore = 0; uint64_t at = 0;
+               int league = -1, promote = 0, demote = 0, result = 0; };  // liga: -1 = servidor sem ligas
 struct Snapshot { string uid, key, name; int xp = 0, level = 1, streak = 0, week = 0, weekXp = 0, frame = 0, title = 0; string version; };
 
 inline string urlEncode(const string& s) {
@@ -40,13 +41,20 @@ inline std::vector<string> split(const string& s, char sep) {
 }
 // Resposta de /v1/top: "#\tjogadores\tminha posição\tminha pontuação" e depois "posição\tnome\tnível\tpontos\tracha\teu".
 inline bool parseBoard(const string& body, Board& b) {
-    b.rows.clear(); b.players = b.myRank = b.myScore = 0;
+    b.rows.clear(); b.players = b.myRank = b.myScore = 0; b.league = -1; b.promote = b.demote = b.result = 0;
     bool header = false;
     for (const string& raw : split(body, '\n')) {
         string line = raw; if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
         auto f = split(line, '\t');
-        if (f[0] == "#" && f.size() >= 4) { header = true; b.players = std::atoi(f[1].c_str()); b.myRank = std::atoi(f[2].c_str()); b.myScore = std::atoi(f[3].c_str()); continue; }
+        if (f[0] == "#" && f.size() >= 4) {
+            header = true; b.players = std::atoi(f[1].c_str()); b.myRank = std::atoi(f[2].c_str()); b.myScore = std::atoi(f[3].c_str());
+            if (f.size() >= 8) {  // liga: "#\tjogadores\tposição\tpontos\tliga\tsobem\tdescem\tresultado"
+                b.league = std::clamp(std::atoi(f[4].c_str()), 0, 4); b.promote = std::max(0, std::atoi(f[5].c_str()));
+                b.demote = std::max(0, std::atoi(f[6].c_str())); b.result = std::clamp(std::atoi(f[7].c_str()), -1, 1);
+            }
+            continue;
+        }
         if (f.size() < 6 || b.rows.size() >= 20) continue;
         Row r; r.rank = std::atoi(f[0].c_str()); r.name = f[1].substr(0, 40); r.level = std::atoi(f[2].c_str());
         r.score = std::atoi(f[3].c_str()); r.streak = std::atoi(f[4].c_str()); r.me = f[5] == "1";
@@ -157,7 +165,7 @@ struct Client {
             lock();
             bool doSubmit = wantSubmit; Snapshot s = pending; wantSubmit = false;
             bool doRefer = wantRefer; string rUid = referUid, rKey = referKey, rCode = referCode; wantRefer = false;
-            int which = want[WEEK] ? WEEK : want[GLOBAL] ? GLOBAL : -1;
+            int which = want[WEEK] ? WEEK : want[GLOBAL] ? GLOBAL : want[LEAGUE] ? LEAGUE : -1;
             if (which >= 0) want[which] = false;
             unlock();
             if (!doSubmit && !doRefer && which < 0) continue;
@@ -217,21 +225,23 @@ struct Client {
             if (which >= 0) {
                 yt::Request r; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 16384;
                 lock(); const string me = uid; unlock();
-                r.url = b + "v1/top?b=" + (which == WEEK ? "week" : "all") + "&uid=" + urlEncode(me) + "&n=10";
+                r.url = b + "v1/top?b=" + (which == WEEK ? "week" : which == GLOBAL ? "all" : "league") + "&uid=" + urlEncode(me) + (which == LEAGUE ? "&n=20" : "&n=10");
 #ifndef __XSDK__
                 decltype(net->send(r)) res;
                 if (fakeBoard) {
-                    if (FILE* f = std::fopen(fakeBoard, "rb")) { char buf[4096]; size_t n; while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) res.body.append(buf, n); std::fclose(f); res.status = 200; }
+                    const char* fakeLeague = std::getenv("XT_RANK_LEAGUE");
+                    if (FILE* f = std::fopen(which == LEAGUE && fakeLeague ? fakeLeague : fakeBoard, "rb")) { char buf[4096]; size_t n; while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) res.body.append(buf, n); std::fclose(f); res.status = 200; }
                 } else res = net->send(r);
 #else
                 auto res = net->send(r);
 #endif
                 Board got; bool ok = res.status == 200 && parseBoard(res.body, got);
                 lock();
+                if (ok && which == LEAGUE && got.league < 0) got.rows.clear();  // servidor antigo: respondeu o top global
                 if (ok) { got.state = READY; got.at = SDL_GetTicks(); boards[which] = got; }
                 else { boards[which].state = boards[which].rows.empty() ? OFFLINE : READY; boards[which].at = SDL_GetTicks(); }
                 unlock();
-                LOG("ranking: tabela %s http %ld linhas %zu", which == WEEK ? "semana" : "global", res.status, got.rows.size());
+                LOG("ranking: tabela %s http %ld linhas %zu", which == WEEK ? "semana" : which == GLOBAL ? "global" : "liga", res.status, got.rows.size());
             }
         }
     }

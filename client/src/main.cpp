@@ -3183,6 +3183,7 @@ int run(int argc, char** argv) {
     if (!std::strcmp(s, "chips")) { zone = 1; }
     if (!std::strcmp(s, "settings")) { screen = SETTINGS; }
     if (!std::strcmp(s, "login")) { screen = SETTINGS; loginPanel = true; }  // painel de login (sem pedir código)
+    if (!std::strcmp(s, "progress")) { progressUI.show(); if (const char* tb = std::getenv("XT_PROG_TAB")) progressUI.tab = std::atoi(tb); }  // XT_PROG_TAB: 0-6
   }
   if (const char* text=std::getenv("XT_SEARCH_TEXT")) query=text;
   if (g.win) SDL_StartTextInput(g.win);
@@ -3603,6 +3604,7 @@ int run(int argc, char** argv) {
       if (usbNotice.pending && homeFree) usbNotice.show();
       if (thanksUI.pending && introMode != 1 && screen == HOME && !updateUI.open && !usbNotice.pending && !usbNotice.open) thanksUI.show();
       if (progressUI.welcomePending && homeFree && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open) progressUI.showWelcome();
+      if (homeFree && !saverOn && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && !cacheNotice.open && progressUI.chestDue()) progressUI.showChest();
       if (homeFree && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && !progressUI.welcomePending && !progressUI.welcomeOpen && cacheNotice.due(now))
         cacheNotice.check(diskcache::thumbs.used() + diskcache::media.used(), thumbsCacheBytes + mediaCacheBytes);
       if (cacheNotice.clearRequested) {
@@ -3631,7 +3633,7 @@ int run(int argc, char** argv) {
       if (progress.active && progress.accent == prog::ACCENT_RAINBOW && !ui::fxOff()) { const float h = float(std::fmod(now / 1000.0 * 0.04, 1.0)); ui::A1 = hsv(h, .85f, 1); ui::A2 = hsv(h + .12f, .7f, 1); }
       barSkin = progress.active ? progress.bar : 0;
       if (progressUI.loginRequested) { progressUI.loginRequested = false; progressUI.open = false; screen = SETTINGS; beginLogin(); }
-      progressUI.pump(screen != PLAYER && introMode != 1 && !usbNotice.open && !thanksUI.open && !progressUI.welcomeOpen, progressUI.chipVisible());
+      progressUI.pump(screen != PLAYER && introMode != 1 && !usbNotice.open && !thanksUI.open && !progressUI.welcomeOpen && !progressUI.chestOpen, progressUI.chipVisible());
       progressUI.sync();
       progress.tick(now);
     }
@@ -4074,6 +4076,7 @@ int run(int argc, char** argv) {
       }
     } else if (usbNotice.input(in)) {
     } else if (progressUI.welcomeInput(in)) {
+    } else if (progressUI.chestInput(in)) {
     } else if (cacheNotice.input(in)) {
     } else if (thanksUI.input(in)) {
     } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel)) {
@@ -6872,6 +6875,7 @@ int run(int argc, char** argv) {
     }
     usbNotice.draw(g,settings.lang); cacheNotice.draw(g,settings.lang);
     progressUI.drawWelcome(g, settings.lang, t);
+    progressUI.drawChest(g, settings.lang, t);
     if (saverFade > 0) {
       saver::Info si;
       si.lang = settings.lang;

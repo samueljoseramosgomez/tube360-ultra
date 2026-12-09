@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60306,
-  "version": "5.3.6",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.3.6/tube360.xex",
-  "size": 15589376,
-  "sha256": "db8bddbf68bf2c842cb9df147330dbd2e6a3dd51777c62d6c616239c82e859e9",
+  "build": 60400,
+  "version": "5.4.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.4/tube360.xex",
+  "size": 15654912,
+  "sha256": "efbdb4bb5dbd672fe7bec862c34fa6c19fc47921a2f531b377b6b92407ebb10a",
   "notes": {
-    "en": "New: a screensaver with 8 styles you unlock by leveling up (Cosmos Ultra at level 60 is interactive), more animated the higher your level. Settings > Display: when it starts and a 12/24-hour clock.",
-    "pt": "Novo: protecao de tela com 8 estilos que voce libera subindo de nivel (Cosmos Ultra no nivel 60 e interativo), mais animada quanto maior o nivel. Configuracoes > Tela: quando comeca e relogio de 12/24 horas.",
-    "es": "Nuevo: salvapantallas con 8 estilos que desbloqueas al subir de nivel (Cosmos Ultra en el nivel 60 es interactivo), más animado cuanto más nivel tienes. Ajustes > Pantalla: cuándo empieza y reloj de 12/24 horas."
+    "en": "New in Progress > Rewards: a daily chest you open by hitting A (7-day calendar), streak shields, and a monthly pass with a frame for each month. Weekly leagues from Bronze to Ultra, item rarities and collections.",
+    "pt": "Novo em Progresso > Recompensas: bau diario que voce abre batendo com A (calendario de 7 dias), protetores de racha e passe do mes com uma moldura para cada mes. Ligas semanais de Bronze a Ultra, raridades e colecoes de itens.",
+    "es": "Nuevo en Progreso > Recompensas: cofre diario que abres a golpes con A (calendario de 7 días), protectores de racha y pase del mes con un marco para cada mes. Ligas semanales de Bronce a Ultra, rarezas y colecciones de objetos."
   }
 }

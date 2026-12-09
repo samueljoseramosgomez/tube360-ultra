@@ -5,6 +5,8 @@
 //   POST /v1/refer   (formulario) uid, key, code  ->  "ok\t<EXP de regalo total>\t<nombre de quien invitó>"  o  "err\t<motivo>"
 //   GET  /v1/top?b=week|all&uid=<uid>&n=10                                        ->  texto con tabulaciones:
 //        "#\t<jugadores>\t<mi puesto>\t<mis puntos>"  y luego  "<puesto>\t<apodo>\t<nivel>\t<puntos>\t<racha>\t<soy yo 0/1>\t<marco>\t<título>"
+//   GET  /v1/top?b=league&uid=<uid>  (5.4) mi grupo de la liga de esta semana, misma forma, con la cabecera
+//        "#\t<jugadores>\t<mi puesto>\t<mis puntos>\t<liga 0-4>\t<suben>\t<bajan>\t<resultado de la semana pasada -1/0/1>"
 //
 // Texto plano en vez de JSON: la Xbox 360 lo lee sin un analizador. Privacidad: un id aleatorio y el nombre que el
 // jugador elige mostrar (el de su cuenta o un apodo generado); ningún correo ni dato de la consola.
@@ -24,6 +26,12 @@ const cleanName = (raw, uid) => {
     .slice(0, 24).join('').trim();
   return [...n].length >= 3 ? n : 'Player ' + uid.slice(0, 4);
 };
+
+// Ligas (5.4): Bronce, Plata, Oro, Diamante y Ultra. Cada semana el jugador entra en un grupo de hasta 20 de su liga
+// (por orden de llegada). Al empezar la semana siguiente, el primer cuarto del grupo sube y el último cuarto baja.
+const LEAGUES = 5, GROUP = 20;
+const promoteN = (n) => (n >= 2 ? Math.max(1, Math.floor(n / 4)) : 0);
+const demoteN = (n) => (n >= 4 ? Math.floor(n / 4) : 0);
 
 const dayNow = () => Math.floor(Date.now() / 86_400_000);
 const weekOf = (day) => Math.floor((day + 3) / 7);  // semanas de lunes a domingo, igual que la app
@@ -51,7 +59,7 @@ export async function submit(req, env, now = Date.now()) {
   const hash = await sha256(key);
 
   const row = await env.DB.prepare(
-    'SELECT keyhash, name, frame, title, xp, streak, week, wxp, code, ref_by, refs, bonus, updated, created FROM players WHERE uid = ?').bind(uid).first();
+    'SELECT keyhash, name, frame, title, xp, streak, week, wxp, code, ref_by, refs, bonus, updated, created, league, grp, pweek FROM players WHERE uid = ?').bind(uid).first();
   if (row && row.keyhash !== hash) return text('err\tbad_key', 403);
   // Regalos de invitaciones: la consola suma la diferencia con lo que ya recibió.
   const reply = (x, w) => text(`ok\t${x}\t${w}\t${row ? row.bonus : 0}\t${row ? row.refs : 0}\t${row && row.ref_by ? 1 : 0}`);
@@ -68,8 +76,10 @@ export async function submit(req, env, now = Date.now()) {
   const prevWxp = row && row.week === serverWeek ? row.wxp : 0;
   const newWxp = week === serverWeek ? Math.max(prevWxp, Math.min(wxp, prevWxp + gained, MAX_PER_DAY * 7, newXp)) : prevWxp;
   const newStreak = row ? Math.min(streak, row.streak + Math.ceil(days) + 1) : Math.min(streak, 3650);
+  // Liga: primer envío de la semana (o primero desde la 5.4): cierra el grupo anterior y entra en uno nuevo.
+  const lg = !row || row.week !== serverWeek || !row.grp ? await joinWeek(env, row, serverWeek) : null;
   // Escrituras: si nada cambió (consola abierta en un menú), no se escribe; D1 cobra cada fila e índice escritos.
-  if (row && newXp === row.xp && newWxp === row.wxp && serverWeek === row.week && newStreak === row.streak && name === row.name
+  if (!lg && row && newXp === row.xp && newWxp === row.wxp && serverWeek === row.week && newStreak === row.streak && name === row.name
       && frame === row.frame && title === row.title && row.code)
     return reply(newXp, newWxp);
 
@@ -80,7 +90,42 @@ export async function submit(req, env, now = Date.now()) {
        week = excluded.week, wxp = excluded.wxp, frame = excluded.frame, title = excluded.title, code = excluded.code,
        updated = excluded.updated`
   ).bind(uid, hash, name, newXp, levelOf(newXp), newStreak, serverWeek, newWxp, now, frame, title, codeOf(uid)).run();
+  if (lg) await env.DB.prepare('UPDATE players SET league = ?2, grp = ?3, pweek = ?4, pgrp = ?5, pwxp = ?6, lres = ?7 WHERE uid = ?1')
+    .bind(uid, lg.league, lg.grp, lg.pweek, lg.pgrp, lg.pwxp, lg.lres).run();
   return reply(newXp, newWxp);
+}
+
+// Resultado del grupo de la semana anterior y grupo nuevo. Los que ya pasaron a la semana nueva guardaron sus puntos
+// en pwxp/pgrp; los que no, siguen con wxp/grp.
+async function joinWeek(env, row, serverWeek) {
+  let league = row ? row.league || 0 : 0, lres = 0;
+  const closing = row && row.grp && row.week < serverWeek;
+  if (closing) {
+    const q = await env.DB.prepare(
+      `SELECT COUNT(*) AS n, SUM(CASE WHEN score > ?3 THEN 1 ELSE 0 END) AS ahead FROM (
+         SELECT wxp AS score FROM players WHERE week = ?1 AND grp = ?2
+         UNION ALL SELECT pwxp AS score FROM players WHERE pweek = ?1 AND pgrp = ?2)`).bind(row.week, row.grp, row.wxp).first();
+    const n = q ? q.n : 1, place = (q && q.ahead ? q.ahead : 0) + 1;
+    if (place <= promoteN(n) && row.wxp > 0 && league < LEAGUES - 1) { league++; lres = 1; }
+    else if (place > n - demoteN(n) && league > 0) { league--; lres = -1; }
+  }
+  const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM players WHERE week = ?1 AND league = ?2 AND grp > 0').bind(serverWeek, league).first();
+  const grp = league * 1_000_000 + Math.floor((c ? c.n : 0) / GROUP) + 1;
+  return { league, grp, lres, pweek: closing ? row.week : row ? row.pweek || 0 : 0, pgrp: closing ? row.grp : 0, pwxp: closing ? row.wxp : 0 };
+}
+
+// Mi grupo de la liga: como mucho ~20 filas, sin tabla en memoria.
+async function leagueBoard(uid, env, now) {
+  const wk = weekOf(Math.floor(now / 86_400_000));
+  const me = /^[0-9a-f]{16}$/.test(uid) ? await env.DB.prepare('SELECT league, grp, week, lres FROM players WHERE uid = ?').bind(uid).first() : null;
+  if (!me || me.week !== wk || !me.grp) return text(`#\t0\t0\t0\t${me ? me.league || 0 : 0}\t0\t0\t0\n`);
+  const { results } = await env.DB.prepare(
+    'SELECT uid, name, level, wxp AS score, streak, frame, title FROM players WHERE week = ?1 AND grp = ?2 ORDER BY wxp DESC, updated ASC LIMIT 60').bind(wk, me.grp).all();
+  const n = results.length, i = results.findIndex((r) => r.uid === uid);
+  const clean = (v) => String(v).replace(/[\t\r\n]/g, ' ');
+  const lines = [`#\t${n}\t${i + 1}\t${i >= 0 ? results[i].score : 0}\t${me.league}\t${promoteN(n)}\t${demoteN(n)}\t${me.lres || 0}`];
+  results.slice(0, TOP_MAX).forEach((r, k) => lines.push(`${k + 1}\t${clean(r.name)}\t${r.level}\t${r.score}\t${r.streak}\t${r.uid === uid ? 1 : 0}\t${r.frame ?? 0}\t${r.title ?? 0}`));
+  return text(lines.join('\n') + '\n');
 }
 
 // Invitación: el invitado manda el código de quien lo invitó. Los dos reciben EXP de regalo, que se suma aquí a su
@@ -145,6 +190,7 @@ function above(scores, v) {
 }
 
 export async function top(url, env, now = Date.now()) {
+  if (url.searchParams.get('b') === 'league') return leagueBoard(String(url.searchParams.get('uid') || ''), env, now);
   const weekly = url.searchParams.get('b') === 'week';
   const n = int(url.searchParams.get('n') || 10, 1, TOP_MAX);
   const uid = String(url.searchParams.get('uid') || '');

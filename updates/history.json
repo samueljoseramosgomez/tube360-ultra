@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60400,
+   "version": "5.4.0",
+   "notes": {
+    "en": "New in Progress > Rewards: a daily chest you open by hitting A (7-day calendar), streak shields, and a monthly pass with a frame for each month. Weekly leagues from Bronze to Ultra, item rarities and collections.",
+    "pt": "Novo em Progresso > Recompensas: bau diario que voce abre batendo com A (calendario de 7 dias), protetores de racha e passe do mes com uma moldura para cada mes. Ligas semanais de Bronze a Ultra, raridades e colecoes de itens.",
+    "es": "Nuevo en Progreso > Recompensas: cofre diario que abres a golpes con A (calendario de 7 días), protectores de racha y pase del mes con un marco para cada mes. Ligas semanales de Bronce a Ultra, rarezas y colecciones de objetos."
+   }
+  },
+  {
    "build": 60306,
    "version": "5.3.6",
    "notes": {

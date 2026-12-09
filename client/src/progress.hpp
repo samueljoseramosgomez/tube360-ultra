@@ -128,9 +128,11 @@ inline int rankOf(int level) { int r = 0; while (r + 1 < RANK_COUNT && level >= 
 
 // ---------- Objetos: cor do app, efeito do início, moldura do emblema, título e barra do vídeo ----------
 // level 0 = objeto de data comemorativa: libera ao receber o presente de qualquer data (gift).
+// LV_CHEST = só sai no cofre diário; LV_PASS = prêmio final do passe do mês (some quando o mês acaba).
+inline constexpr int LV_CHEST = -1, LV_PASS = -2;
 inline constexpr int ACCENT_RAINBOW = 17;  // muda de cor sem parar (main recalcula A1/A2 a cada quadro)
 struct AccentInfo { int level; Name name; uint32_t c1, c2; };
-inline constexpr int ACCENT_COUNT = 18;
+inline constexpr int ACCENT_COUNT = 21;
 inline const AccentInfo& accentInfo(int i) {
     static const AccentInfo table[ACCENT_COUNT] = {
         {1,  {{"Tube360 red", "Vermelho Tube360", "Rojo Tube360", "أحمر Tube360"}}, 0xff0f3c, 0xff5a52},
@@ -151,6 +153,9 @@ inline const AccentInfo& accentInfo(int i) {
         {50, {{"Lava", "Lava", "Lava", "حمم"}}, 0xb91c1c, 0xf97316},
         {55, {{"Galaxy", "Galáxia", "Galaxia", "مجرة"}}, 0x6d28d9, 0xec4899},
         {70, {{"Rainbow", "Arco-íris", "Arcoíris", "قوس قزح"}}, 0xff0f3c, 0x22d3ee},
+        {LV_CHEST, {{"Cherry", "Cereja", "Cereza", "كرز"}}, 0xbe123c, 0xfda4af},
+        {LV_CHEST, {{"Emerald", "Esmeralda", "Esmeralda", "زمرد"}}, 0x047857, 0x34d399},
+        {LV_CHEST, {{"Northern lights", "Aurora boreal", "Aurora boreal", "الشفق القطبي"}}, 0x0d9488, 0xa855f7},
     };
     return table[std::clamp(i, 0, ACCENT_COUNT - 1)];
 }
@@ -178,7 +183,7 @@ inline const EffectInfo& effectInfo(int i) {
 }
 // Moldura do emblema (perfil, cabeçalho e ranking). style: 0 liso, 1 chamas, 2 neon, 3 diamante, 4 coroa, 5 arco-íris.
 struct FrameInfo { int level; Name name; uint32_t c1, c2; int style; int season; };
-inline constexpr int FRAME_COUNT = 12;
+inline constexpr int FRAME_COUNT = 25, FRAME_MONTH0 = 12, FRAME_TREASURE = 24;
 inline const FrameInfo& frameInfo(int i) {
     static const FrameInfo table[FRAME_COUNT] = {
         {1,  {{"Basic", "Básica", "Básico", "أساسي"}}, 0x52525b, 0x71717a, 0, 0},
@@ -193,12 +198,26 @@ inline const FrameInfo& frameInfo(int i) {
         {0,  {{"Halloween", "Halloween", "Halloween", "الهالوين"}}, 0xff7a00, 0x8b5cf6, 0, S_HALLOWEEN},
         {0,  {{"Christmas", "Natal", "Navidad", "عيد الميلاد"}}, 0xe11d48, 0x22c55e, 0, S_CHRISTMAS},
         {0,  {{"Valentine", "Namorados", "San Valentín", "عيد الحب"}}, 0xff3d7f, 0xff9ec4, 0, S_VALENTINE},
+        // Passe do mês: um por mês (índice 12 + mês - 1)
+        {LV_PASS, {{"January frost", "Gelo de janeiro", "Escarcha de enero", "صقيع يناير"}}, 0x0284c7, 0xe0f2fe, 3, 0},
+        {LV_PASS, {{"February rose", "Rosa de fevereiro", "Rosa de febrero", "وردة فبراير"}}, 0xbe185d, 0xfda4af, 2, 0},
+        {LV_PASS, {{"March clover", "Trevo de março", "Trébol de marzo", "برسيم مارس"}}, 0x15803d, 0x86efac, 0, 0},
+        {LV_PASS, {{"April blossom", "Flor de abril", "Flor de abril", "زهرة أبريل"}}, 0xdb2777, 0xfbcfe8, 2, 0},
+        {LV_PASS, {{"May meadow", "Campo de maio", "Pradera de mayo", "مرج مايو"}}, 0x65a30d, 0xfde047, 0, 0},
+        {LV_PASS, {{"June sun", "Sol de junho", "Sol de junio", "شمس يونيو"}}, 0xf59e0b, 0xfef08a, 1, 0},
+        {LV_PASS, {{"July wave", "Onda de julho", "Ola de julio", "موجة يوليو"}}, 0x0369a1, 0x67e8f9, 2, 0},
+        {LV_PASS, {{"August blaze", "Fogo de agosto", "Fuego de agosto", "لهيب أغسطس"}}, 0xdc2626, 0xfb923c, 1, 0},
+        {LV_PASS, {{"September harvest", "Colheita de setembro", "Cosecha de septiembre", "حصاد سبتمبر"}}, 0xb45309, 0xfcd34d, 3, 0},
+        {LV_PASS, {{"October phantom", "Fantasma de outubro", "Fantasma de octubre", "شبح أكتوبر"}}, 0x6d28d9, 0xf97316, 2, 0},
+        {LV_PASS, {{"November ember", "Brasa de novembro", "Brasa de noviembre", "جمرة نوفمبر"}}, 0x9a3412, 0xfdba74, 1, 0},
+        {LV_PASS, {{"December aurora", "Aurora de dezembro", "Aurora de diciembre", "شفق ديسمبر"}}, 0x0f766e, 0xa78bfa, 3, 0},
+        {LV_CHEST, {{"Treasure", "Tesouro", "Tesoro", "كنز"}}, 0x047857, 0xfbbf24, 4, 0},
     };
     return table[std::clamp(i, 0, FRAME_COUNT - 1)];
 }
 // Título que aparece embaixo do nome no ranking e no perfil.
 struct TitleInfo { int level; Name name; uint32_t color; };
-inline constexpr int TITLE_COUNT = 12;
+inline constexpr int TITLE_COUNT = 14;
 inline const TitleInfo& titleInfo(int i) {
     static const TitleInfo table[TITLE_COUNT] = {
         {1,  {{"Rookie", "Novato", "Novato", "مبتدئ"}}, 0xa1a1aa},
@@ -213,12 +232,14 @@ inline const TitleInfo& titleInfo(int i) {
         {45, {{"Legend", "Lenda", "Leyenda", "أسطورة"}}, 0xffd700},
         {0,  {{"Holiday fan", "Fã das datas", "Fan de temporada", "محب المناسبات"}}, 0xf472b6},
         {60, {{"Ultra", "Ultra", "Ultra", "ألترا"}}, 0xff5a52},
+        {LV_CHEST, {{"Lucky", "Sortudo", "Afortunado", "محظوظ"}}, 0x4ade80},
+        {LV_CHEST, {{"Treasure hunter", "Caçador de tesouros", "Cazatesoros", "صائد الكنوز"}}, 0xfbbf24},
     };
     return table[std::clamp(i, 0, TITLE_COUNT - 1)];
 }
 // Barra do vídeo (preenchimento da linha do tempo nos estilos Clássico, Vidro e Mínimo).
 struct BarInfo { int level; Name name; uint32_t c1, c2, c3; };
-inline constexpr int BAR_COUNT = 6, BAR_RAINBOW = 2;
+inline constexpr int BAR_COUNT = 8, BAR_RAINBOW = 2;
 inline const BarInfo& barInfo(int i) {
     static const BarInfo table[BAR_COUNT] = {
         {1,  {{"Classic", "Clássica", "Clásica", "كلاسيكي"}}, 0xff0033, 0xff0033, 0xff0033},
@@ -227,6 +248,8 @@ inline const BarInfo& barInfo(int i) {
         {26, {{"Fire", "Fogo", "Fuego", "نار"}}, 0xb91c1c, 0xf97316, 0xfde047},
         {36, {{"Galaxy", "Galáxia", "Galaxia", "مجرة"}}, 0x4c1d95, 0x7c3aed, 0xec4899},
         {48, {{"Gold", "Ouro", "Oro", "ذهبي"}}, 0xb45309, 0xfbbf24, 0xfde68a},
+        {LV_CHEST, {{"Neon", "Neon", "Neón", "نيون"}}, 0x22d3ee, 0xa855f7, 0xf472b6},
+        {LV_CHEST, {{"Mint", "Menta", "Menta", "نعناع"}}, 0x059669, 0x34d399, 0xa7f3d0},
     };
     return table[std::clamp(i, 0, BAR_COUNT - 1)];
 }
@@ -258,6 +281,42 @@ inline int itemLevel(int c, int i) {
     default: return barInfo(i).level;
     }
 }
+// Raridade: pelo nível (comum < 15, raro < 35, épico < 60, lendário), datas comemorativas épicas,
+// cofre épico (o marco Tesouro é lendário) e o prêmio do passe lendário.
+enum Rarity { RAR_COMMON, RAR_RARE, RAR_EPIC, RAR_LEGEND, RAR_COUNT };
+struct RarityInfo { Name name; uint32_t color; };
+inline const RarityInfo& rarityInfo(int r) {
+    static const RarityInfo t[RAR_COUNT] = {
+        {{{"Common", "Comum", "Común", "عادي"}}, 0xa1a1aa},
+        {{{"Rare", "Raro", "Raro", "نادر"}}, 0x38bdf8},
+        {{{"Epic", "Épico", "Épico", "ملحمي"}}, 0xc084fc},
+        {{{"Legendary", "Lendário", "Legendario", "أسطوري"}}, 0xffd23f},
+    };
+    return t[std::clamp(r, 0, RAR_COUNT - 1)];
+}
+inline int itemRarity(int c, int i) {
+    const int lv = itemLevel(c, i);
+    if (lv == LV_PASS) return RAR_LEGEND;
+    if (lv == LV_CHEST) return c == CAT_FRAME ? RAR_LEGEND : RAR_EPIC;
+    if (lv == 0) return RAR_EPIC;
+    return lv >= 60 ? RAR_LEGEND : lv >= 35 ? RAR_EPIC : lv >= 15 ? RAR_RARE : RAR_COMMON;
+}
+inline int monthFrame(int month) { return FRAME_MONTH0 + std::clamp(month, 1, 12) - 1; }
+
+// Ligas semanais (servidor): o primeiro quarto do grupo sobe e o último quarto desce toda segunda-feira.
+struct LeagueInfo { Name name; uint32_t c1, c2; };
+inline constexpr int LEAGUE_COUNT = 5;
+inline const LeagueInfo& leagueInfo(int i) {
+    static const LeagueInfo t[LEAGUE_COUNT] = {
+        {{{"Bronze", "Bronze", "Bronce", "برونزي"}}, 0x92400e, 0xd97706},
+        {{{"Silver", "Prata", "Plata", "فضي"}}, 0x71717a, 0xe4e4e7},
+        {{{"Gold", "Ouro", "Oro", "ذهبي"}}, 0xb8860b, 0xffd700},
+        {{{"Diamond", "Diamante", "Diamante", "ماسي"}}, 0x0ea5e9, 0xbae6fd},
+        {{{"Ultra", "Ultra", "Ultra", "ألترا"}}, 0xff0f3c, 0xffd23f},
+    };
+    return t[std::clamp(i, 0, LEAGUE_COUNT - 1)];
+}
+
 inline const char* itemName(int c, int i, i18n::Lang l) {
     switch (c) {
     case CAT_ACCENT: return accentInfo(i).name.get(l);
@@ -296,7 +355,17 @@ inline string accountFile(const string& account) {
 
 // ---------- Guia de boas-vindas ----------
 enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
-enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE, R_UPDATE };
+enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE, R_UPDATE,
+              R_CHEST, R_PASS, R_SHIELD, R_LOST, R_NOTE };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
+
+// ---------- Cofre diário, protetor de racha e passe do mês ----------
+// Cofre: um por dia; o calendário vai do dia 1 ao 7 (o 7 é o cofre grande) e volta ao 1 se pular um dia.
+// Protetor: se faltar um dia, gasta um e a racha continua. Leva até 2; saem no cofre, no passe e nas 3 missões da semana.
+// Passe: a cada PASS_STEP EXP ganha no mês sobe um degrau; o 30 dá o marco do mês, que não volta.
+inline constexpr int CHEST_DAYS = 7, MAX_SHIELDS = 2, PASS_TIERS = 30, PASS_STEP = 80, PASS_XP = 10;
+enum PassReward { PR_XP, PR_CHEST, PR_SHIELD, PR_FRAME };
+inline int passReward(int tier) { return tier >= PASS_TIERS ? PR_FRAME : tier % 10 == 0 ? PR_SHIELD : tier % 5 == 0 ? PR_CHEST : PR_XP; }
+struct ChestResult { int rarity = 0, xp = 0, cat = -1, idx = -1, run = 0; bool shield = false, big = false, ok = false; };
 inline constexpr int UPDATE_XP = 100;  // uma vez por versão nova instalada
 
 // ---------- Missões semanais ----------
@@ -313,9 +382,9 @@ struct Mission { int kind = 0, target = 0, xp = 0; };
 
 // ---------- Conquistas ----------
 // Uma vez só cada; o tipo diz o que conta e o alvo, quanto.
-enum AchKind { A_VIDEOS, A_MINUTES, A_STREAK, A_LEVEL, A_GOALS, A_FRIENDS, A_WEEKS, A_MISSIONS, A_EQUIP, A_GIFT, A_REFERRED };
+enum AchKind { A_VIDEOS, A_MINUTES, A_STREAK, A_LEVEL, A_GOALS, A_FRIENDS, A_WEEKS, A_MISSIONS, A_EQUIP, A_GIFT, A_REFERRED, A_COLLECT };  // A_COLLECT: target = categoria
 struct AchInfo { int kind, target, xp; uint32_t color; Name name; };
-inline constexpr int ACH_COUNT = 21;
+inline constexpr int ACH_COUNT = 27;
 inline const AchInfo& achInfo(int i) {
     static const AchInfo table[ACH_COUNT] = {
         {A_VIDEOS, 1, 25, 0xf87171, {{"First video", "Primeiro vídeo", "Primer vídeo", "أول فيديو"}}},
@@ -339,6 +408,12 @@ inline const AchInfo& achInfo(int i) {
         {A_MISSIONS, 10, 100, 0x14b8a6, {{"Mission expert", "Especialista em missões", "Experto en misiones", "خبير المهام"}}},
         {A_EQUIP, 1, 25, 0xf472b6, {{"New look", "Visual novo", "Nuevo look", "مظهر جديد"}}},
         {A_GIFT, 1, 25, 0xec4899, {{"Party time", "Hora da festa", "Hora de fiesta", "وقت الاحتفال"}}},
+        {A_COLLECT, CAT_ACCENT, 150, 0xf43f5e, {{"Color collector", "Colecionador de cores", "Coleccionista de colores", "جامع الألوان"}}},
+        {A_COLLECT, CAT_EFFECT, 150, 0x22d3ee, {{"Effect collector", "Colecionador de efeitos", "Coleccionista de efectos", "جامع المؤثرات"}}},
+        {A_COLLECT, CAT_FRAME, 300, 0xffd23f, {{"Frame collector", "Colecionador de molduras", "Coleccionista de marcos", "جامع الإطارات"}}},
+        {A_COLLECT, CAT_TITLE, 150, 0x34d399, {{"Title collector", "Colecionador de títulos", "Coleccionista de títulos", "جامع الألقاب"}}},
+        {A_COLLECT, CAT_BAR, 150, 0xa855f7, {{"Bar collector", "Colecionador de barras", "Coleccionista de barras", "جامع الأشرطة"}}},
+        {A_COLLECT, CAT_SAVER, 150, 0x818cf8, {{"Screensaver collector", "Colecionador de proteções", "Coleccionista de salvapantallas", "جامع شاشات التوقف"}}},
     };
     return table[std::clamp(i, 0, ACH_COUNT - 1)];
 }
@@ -401,6 +476,11 @@ struct Progress {
     uint32_t ach = 0;        // conquistas (bit i = achInfo(i))
     int goalsTotal = 0, missionsTotal = 0, weeksDone = 0;
     int updBuild = 0;        // última versão do app que já deu a recompensa de atualizar
+    uint32_t owned[CAT_COUNT] = {};        // objetos ganhos no cofre ou no passe (bit i)
+    int chestDay = 0, chestRun = 0, chestKeys = 0;  // cofre: último dia aberto, dia do calendário (1-7), cofres extras do passe
+    int shields = 0;                       // protetores de racha (até MAX_SHIELDS)
+    int passMonth = 0, passXp = 0, passTier = 0;    // passe: mês (ano*12+mês), EXP ganha no mês, degraus alcançados
+    int lgWeek = 0, lgRank = 0, lgSeen = 0;         // liga: semana e posição vistas por último; semana cujo resultado já avisou
     // Sessão
     bool checking = false;
     bool active = false;     // só com sessão iniciada: sem conta não ganha EXP nem entra no ranking
@@ -417,6 +497,8 @@ struct Progress {
     int rank() const { return rankOf(level()); }
     bool anyGift() const { for (int s = 1; s < S_COUNT; ++s) if (gift[s]) return true; return false; }
     bool unlocked(int cat, int i) const {
+        if (cat >= 0 && cat < CAT_COUNT && i >= 0 && i < 32 && ((owned[cat] >> i) & 1u)) return true;
+        if (itemLevel(cat, i) < 0) return false;
         if (cat == CAT_FRAME && frameInfo(i).season) return gift[frameInfo(i).season] != 0;
         const int lv = itemLevel(cat, i);
         return lv == 0 ? anyGift() : level() >= lv;
@@ -439,10 +521,76 @@ struct Progress {
         int before = level();
         xp += amount; weekXp += amount; todayXp += amount; dirty = true;
         if (why == R_MISSION || why == R_ACHIEVE) wkBonus += amount;
+        if (why != R_PASS) passXp += amount;
         Event e; e.xp = amount; e.why = why; e.oldLevel = before; e.level = level(); e.item = item;
         events.push_back(e);
         if (!goalDone && todayXp >= DAILY_GOAL && why != R_GOAL) { goalDone = true; ++wkGoals; ++goalsTotal; add(10, R_GOAL); }
+        passClimb();
         check();
+    }
+    // Aviso sem EXP (protetor, racha perdida, prêmio do passe).
+    void note(Reason why, int item) { Event e; e.why = why; e.level = e.oldLevel = level(); e.item = item; events.push_back(e); }
+    void passClimb() {
+        while (passMonth && passTier < PASS_TIERS && passXp >= (passTier + 1) * PASS_STEP) {
+            const int tier = ++passTier; dirty = true;
+            switch (passReward(tier)) {
+            case PR_FRAME: owned[CAT_FRAME] |= 1u << monthFrame(date.m); note(R_PASS, tier); break;
+            case PR_SHIELD: if (shields < MAX_SHIELDS) { ++shields; note(R_PASS, tier); } else add(PASS_XP * 3, R_PASS, tier); break;
+            case PR_CHEST: ++chestKeys; note(R_PASS, tier); break;
+            default: add(PASS_XP, R_PASS, tier); break;
+            }
+        }
+    }
+    int passDaysLeft() const {
+        if (!date.valid) return 0;
+        const int ny = date.m == 12 ? date.y + 1 : date.y, nm = date.m == 12 ? 1 : date.m + 1;
+        return daysFromCivil(ny, nm, 1) - date.day;
+    }
+    // ----- Cofre diário -----
+    bool chestReady() const { return active && welcomed && date.valid && chestDay != date.day; }
+    bool chestAvailable() const { return active && welcomed && (chestReady() || chestKeys > 0); }
+    // Dia do calendário do próximo cofre diário (1-7): segue se abriu ontem, senão volta ao 1.
+    int chestNextRun() const { return chestDay > 0 && chestDay == date.day - 1 ? chestRun % CHEST_DAYS + 1 : 1; }
+    // Dias já abertos no calendário que aparece hoje (0-7).
+    int chestShownRun() const {
+        if (chestDay == date.day) return chestRun;
+        if (chestDay == date.day - 1 && chestRun < CHEST_DAYS) return chestRun;
+        return 0;
+    }
+    int collected(int cat) const { int n = 0; for (int i = 0; i < catCount(cat); ++i) n += unlocked(cat, i) ? 1 : 0; return n; }
+    void pickChestItem(int rarity, Rng& rng, int& cat, int& idx) const {
+        int n = 0, cs[32], is[32];
+        for (int c = 0; c < CAT_COUNT; ++c)
+            for (int i = 0; i < catCount(c) && i < 32; ++i)
+                if (itemLevel(c, i) == LV_CHEST && itemRarity(c, i) == rarity && !((owned[c] >> i) & 1u) && n < 32) { cs[n] = c; is[n] = i; ++n; }
+        if (!n) return;
+        const int k = int(rng.next() % uint64_t(n)); cat = cs[k]; idx = is[k];
+    }
+    // Abre o cofre do dia (ou um extra do passe). O sorteio sai do uid e do dia: fechar o app não troca o prêmio.
+    ChestResult openChest() {
+        ChestResult r;
+        if (!chestAvailable()) return r;
+        const bool daily = chestReady();
+        if (daily) { r.run = chestNextRun(); chestRun = r.run; chestDay = date.day; } else --chestKeys;
+        dirty = true; r.ok = true;
+        uint64_t h = 1469598103934665603ull;
+        for (char c : uid) { h ^= (unsigned char)c; h *= 1099511628211ull; }
+        Rng rng(h ^ (uint64_t(unsigned(date.day)) * 0x9e3779b97f4a7c15ull) ^ (daily ? 0 : uint64_t(chestKeys + 1) * 0x51ed2701ull));
+        rng.next();
+        r.big = r.run == CHEST_DAYS;
+        const int roll = int(rng.next() % 1000);
+        r.rarity = r.big ? (roll < 250 ? RAR_LEGEND : RAR_EPIC) : roll < 600 ? RAR_COMMON : roll < 850 ? RAR_RARE : roll < 970 ? RAR_EPIC : RAR_LEGEND;
+        if (r.rarity >= RAR_EPIC) {
+            for (int want = r.rarity; want >= RAR_EPIC && r.cat < 0; --want) pickChestItem(want, rng, r.cat, r.idx);
+            if (r.cat >= 0) { owned[r.cat] |= 1u << r.idx; r.rarity = itemRarity(r.cat, r.idx); }
+            else r.xp = r.rarity == RAR_LEGEND ? 150 : 80;  // já tem todos: EXP
+        } else if (r.rarity == RAR_RARE) {
+            if (shields < MAX_SHIELDS) { ++shields; r.shield = true; r.xp = 25; } else r.xp = 50;
+        } else r.xp = 15 + int(rng.next() % 16);
+        if (r.big) r.xp += 50;
+        if (r.xp) add(r.xp, R_CHEST);
+        check();
+        return r;
     }
 
     // ----- Missões e conquistas -----
@@ -481,6 +629,7 @@ struct Progress {
         case A_MISSIONS: return missionsTotal;
         case A_EQUIP: return equippedAny() ? 1 : 0;
         case A_GIFT: return anyGift() ? 1 : 0;
+        case A_COLLECT: return collected(achInfo(i).target);
         default: return referred ? 1 : 0;
         }
     }
@@ -492,6 +641,7 @@ struct Progress {
         updBuild = build; dirty = true;
         if (give) add(UPDATE_XP, R_UPDATE);
     }
+    int achTarget(int i) const { const auto& a = achInfo(i); return a.kind == A_COLLECT ? catCount(a.target) : a.target; }
     bool achieved(int i) const { return (ach >> i) & 1u; }
     int achCount() const { int n = 0; for (int i = 0; i < ACH_COUNT; ++i) n += achieved(i) ? 1 : 0; return n; }
     // Dá o que foi cumprido (repete: a EXP de uma pode subir o nível e cumprir outra).
@@ -506,9 +656,12 @@ struct Progress {
                 if (missionValue(m.kind) < m.target) continue;
                 wkDone |= 1u << s; ++missionsTotal; dirty = true; add(m.xp, R_MISSION, s); again = true;
             }
-            if (missionsDoneCount() == MISSION_COUNT && !(wkDone & 8u)) { wkDone |= 8u; ++weeksDone; dirty = true; add(MISSION_BONUS, R_MISSION, 3); again = true; }
+            if (missionsDoneCount() == MISSION_COUNT && !(wkDone & 8u)) {
+                wkDone |= 8u; ++weeksDone; dirty = true; add(MISSION_BONUS, R_MISSION, 3); again = true;
+                if (shields < MAX_SHIELDS) { ++shields; note(R_SHIELD, 0); }  // as 3 missões também dão um protetor
+            }
             for (int i = 0; i < ACH_COUNT; ++i) {
-                if (achieved(i) || achValue(i) < achInfo(i).target) continue;
+                if (achieved(i) || achValue(i) < achTarget(i)) continue;
                 ach |= 1u << i; dirty = true; add(achInfo(i).xp, R_ACHIEVE, i); again = true;
             }
         }
@@ -521,6 +674,7 @@ struct Progress {
         if (!d.valid) { date = d; season = seasonOf(d); return; }
         if (d.day == date.day && date.valid) return;
         date = d; season = seasonOf(d);
+        if (d.y * 12 + d.m != passMonth) { passMonth = d.y * 12 + d.m; passXp = passTier = 0; dirty = true; }
         if (d.day != todayDay) { todayDay = d.day; todayXp = todayWatch = todayVideo = 0; goalDone = false; dirty = true; }
         if (weekOf(d.day) != week) { week = weekOf(d.day); weekXp = wkMin = wkVid = wkGoals = wkBonus = 0; wkDone = 0; dirty = true; }
     }
@@ -530,7 +684,13 @@ struct Progress {
         const int day = date.day;
         if (day > lastDay) {
             int gap = day - lastDay;
-            streak = lastDay > 0 && gap == 1 ? streak + 1 : 1;
+            const int missed = lastDay > 0 ? gap - 1 : 0;
+            if (missed > 0 && streak > 0 && missed <= shields) {  // protetores cobrem os dias que faltaram
+                shields -= missed; streak += 1; note(R_SHIELD, missed);
+            } else {
+                if (missed > 0 && streak >= 2) note(R_LOST, streak);
+                streak = lastDay > 0 && gap == 1 ? streak + 1 : 1;
+            }
             activeMask = (lastDay > 0 && gap < 32 ? activeMask << gap : 0) | 1u;
             lastDay = day; best = std::max(best, streak); dirty = true;
             add(10, R_DAILY);
@@ -662,6 +822,17 @@ struct Progress {
                 else if (k == "missions_total") missionsTotal = std::max(0, i);
                 else if (k == "weeks_done") weeksDone = std::max(0, i);
                 else if (k == "upd_build") updBuild = std::max(0, i);
+                else if (k == "chest_day") chestDay = std::max(0, i);
+                else if (k == "chest_run") chestRun = std::clamp(i, 0, CHEST_DAYS);
+                else if (k == "chest_keys") chestKeys = std::clamp(i, 0, 99);
+                else if (k == "shields") shields = std::clamp(i, 0, MAX_SHIELDS);
+                else if (k == "pass_month") passMonth = std::max(0, i);
+                else if (k == "pass_xp") passXp = std::max(0, i);
+                else if (k == "pass_tier") passTier = std::clamp(i, 0, PASS_TIERS);
+                else if (k == "lg_week") lgWeek = i;
+                else if (k == "lg_rank") lgRank = std::max(0, i);
+                else if (k == "lg_seen") lgSeen = i;
+                else if (k.compare(0, 4, "own_") == 0) { const int c = std::atoi(k.c_str() + 4); if (c >= 0 && c < CAT_COUNT) owned[c] = uint32_t(std::strtoul(v.c_str(), nullptr, 10)); }
             }
         }
         std::fclose(f);
@@ -679,6 +850,9 @@ struct Progress {
         ok = ok && std::fprintf(f, "bonus=%d\ninvited=%d\nreferred=%d\nreferrer=%s\nsaver=%d\n", bonusGot, invited, referred ? 1 : 0, referrer.c_str(), saver) > 0;
         ok = ok && std::fprintf(f, "wk_min=%d\nwk_vid=%d\nwk_goals=%d\nwk_bonus=%d\nwk_done=%u\nach=%u\ngoals_total=%d\nmissions_total=%d\nweeks_done=%d\nupd_build=%d\n",
                                 wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach), goalsTotal, missionsTotal, weeksDone, updBuild) > 0;
+        ok = ok && std::fprintf(f, "chest_day=%d\nchest_run=%d\nchest_keys=%d\nshields=%d\npass_month=%d\npass_xp=%d\npass_tier=%d\nlg_week=%d\nlg_rank=%d\nlg_seen=%d\n",
+                                chestDay, chestRun, chestKeys, shields, passMonth, passXp, passTier, lgWeek, lgRank, lgSeen) > 0;
+        for (int c = 0; c < CAT_COUNT && ok; ++c) if (owned[c]) ok = std::fprintf(f, "own_%d=%u\n", c, unsigned(owned[c])) > 0;
         for (int i = 1; i < S_COUNT && ok; ++i) if (gift[i]) ok = std::fprintf(f, "gift_%s=%d\n", seasonInfo(i).key, gift[i]) > 0;
         if (std::fclose(f) != 0) ok = false;
         if (ok && std::rename(tmp.c_str(), dest.c_str()) != 0) { std::remove(dest.c_str()); ok = std::rename(tmp.c_str(), dest.c_str()) == 0; }  // onde o rename não substitui
