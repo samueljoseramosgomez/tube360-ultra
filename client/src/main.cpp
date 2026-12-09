@@ -113,9 +113,13 @@ struct ItemGrid {
   std::vector<int> itemRows;
   int gridSize = -1, gridCols = 0, gridColumn = 0, shortColumn = 0;
   bool gridHide = false, gridGrouped = false;
+  int wideItem = -1, gridWide = -1;  // item que ocupa 2 colunas (só no começo de uma fileira); gridColumn guarda a coluna na tela
+  bool hasWide(int row) const { return gridCols >= 2 && row >= 0 && row < (int)rows.size() && !rows[row].shorts && !rows[row].items.empty() && rows[row].items[0] == wideItem; }
+  int visualCol(int row, int pos) const { return pos + (hasWide(row) && pos > 0 ? 1 : 0); }
+  int posForCol(int row, int col) const { return hasWide(row) ? (col <= 1 ? 0 : col - 1) : col; }
   template<class Item> void build(const std::vector<Item>& items, int& sel, int cols, bool hide, bool grouped = false) {
-    if (gridSize != (int)items.size() || gridCols != cols || gridHide != hide || gridGrouped != grouped) {
-      gridSize = (int)items.size(); gridCols = cols; gridHide = hide; gridGrouped = grouped;
+    if (gridSize != (int)items.size() || gridCols != cols || gridHide != hide || gridGrouped != grouped || gridWide != wideItem) {
+      gridSize = (int)items.size(); gridCols = cols; gridHide = hide; gridGrouped = grouped; gridWide = wideItem;
       rows.clear(); itemRows.assign(items.size(), -1);
       int shortRow = -1;
       for (int i = 0; i < gridSize; ++i) {
@@ -126,7 +130,9 @@ struct ItemGrid {
         } else {
           bool newGroup = false;
           if constexpr (requires { items[i].section; }) newGroup = grouped && !items[i].section.empty() && (i == 0 || items[i].section != items[i-1].section);
-          if (rows.empty() || rows.back().shorts || (int)rows.back().items.size() == cols || newGroup) {
+          const bool wide = i == wideItem && cols >= 2 && (rows.empty() || rows.back().shorts || (int)rows.back().items.size() == cols);
+          const int used = rows.empty() || rows.back().shorts ? 0 : (int)rows.back().items.size() + (hasWide((int)rows.size() - 1) ? 1 : 0);
+          if (rows.empty() || rows.back().shorts || used >= cols || newGroup || wide) {
             rows.push_back({});
             if constexpr (requires { items[i].section; }) if (grouped && (newGroup || rows.size() == 1)) rows.back().heading = items[i].section;
           }
@@ -154,13 +160,13 @@ struct ItemGrid {
     if (horizontal) {
       col = std::clamp(col+horizontal,0,(int)rows[row].items.size()-1);
       sel = rows[row].items[col];
-      if (rows[row].shorts) shortColumn = col; else gridColumn = col;
+      if (rows[row].shorts) shortColumn = col; else gridColumn = visualCol(row,col);
     }
     if (vertical) {
-      if (!rows[row].shorts) gridColumn = col;
+      if (!rows[row].shorts && !(hasWide(row) && col == 0 && gridColumn <= 1)) gridColumn = visualCol(row,col);
       int next = row+vertical;
       if (next < 0 || next >= (int)rows.size()) return false;
-      int column = rows[next].shorts ? shortColumn : gridColumn;
+      int column = rows[next].shorts ? shortColumn : posForCol(next,gridColumn);
       sel = rows[next].items[std::clamp(column,0,(int)rows[next].items.size()-1)];
     }
     return true;
@@ -2676,20 +2682,32 @@ static int auroraArtMain(void* data) {
 #include "progress_ui.hpp"
 #include <set>
 // Plaquinha de contador (menu lateral): vermelha, com borda da cor do fundo; passa de 99 vira "+99".
-static void countBadge(gfx::Gfx& g, float cx, float cy, int n, Color ring) {
-  if (n <= 0) return;
+// Salto da plaquinha: aparece com um pulo ao abrir o app e pula de novo quando o número sobe.
+struct BadgePop {
+  int n = -1; uint64_t at = 0;
+  float scale(int v, uint64_t now) {
+    if (n < 0) { n = v; at = now + 1200; }
+    else if (v > n) { n = v; at = now; } else n = v;
+    if (ui::fxOff()) return 1;
+    if (now < at) return 0;
+    const float k = float(now - at) / 450.f;
+    return k < 1 ? std::min(1.f, k * 3) + 0.4f * std::sin(k * 3.14159f) * (1 - k) : 1;
+  }
+};
+static void countBadge(gfx::Gfx& g, float cx, float cy, int n, Color ring, float pop = 1) {
+  if (n <= 0 || pop <= 0.01f) return;
   const std::string s = n > 99 ? "+99" : std::to_string(n);
-  const float h = g.fonts[ui::F_BADGE].lineH + 5, w = std::max(h, gfx::textWidth(g, ui::F_BADGE, s) + 10);
+  const float h = (g.fonts[ui::F_BADGE].lineH + 5) * pop, w = std::max(h, (gfx::textWidth(g, ui::F_BADGE, s) + 10) * pop);
   gfx::rect(g, cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4, ring, h / 2 + 2);
   gfx::rect(g, cx - w / 2, cy - h / 2, w, h, rgb(0xff0f3c), h / 2);
-  gfx::text(g, ui::F_BADGE, s, cx, cy - g.fonts[ui::F_BADGE].lineH / 2, rgb(0xffffff), 1);
+  if (pop > 0.6f) gfx::text(g, ui::F_BADGE, s, cx, cy - g.fonts[ui::F_BADGE].lineH / 2, rgb(0xffffff), 1);
 }
 
 // Vídeos novos das inscrições: a cada 20 min pede a página das inscrições em segundo plano e conta os vídeos
 // que não estavam lá da última vez que o usuário a abriu (lista guardada em subs-seen.txt).
 struct SubsBadge {
   std::string file; std::vector<std::string> order; std::set<std::string> seen; bool loaded = false;
-  std::vector<std::string> last;  // vídeos da última consulta
+  std::vector<std::string> last; std::set<std::string> lastSet;  // vídeos da última consulta
   int count = 0; uint64_t stamp = 0, nextAt = 20000, serial = 0;
   void load(const std::string& path) {
     file = path; loaded = true; order.clear(); seen.clear();
@@ -2709,11 +2727,12 @@ struct SubsBadge {
     stamp = 0;
     NavPage p; p.kind = "subscriptions";
     if (!Navigation::parse(body, p)) return;
-    last = videos(p);
+    last = videos(p); lastSet = std::set<std::string>(last.begin(), last.end());
     if (seen.empty()) { add(last); count = 0; return; }  // primeira vez: o que já está lá não é novidade
     count = 0; for (auto& id : last) count += seen.count(id) ? 0 : 1;
   }
-  void opened() { count = 0; add(last); }   // abriu as inscrições: tudo o que viu deixa de ser novo
+  void opened() { count = 0; add(last); }
+  bool isNew(const std::string& id) const { return count > 0 && lastSet.count(id) && !seen.count(id); }  // "NUEVO" nas miniaturas   // abriu as inscrições: tudo o que viu deixa de ser novo
   void reset() { count = 0; last.clear(); stamp = 0; nextAt = SDL_GetTicks() + 20000; loaded = false; }
 };
 #include "screensaver.hpp"
@@ -2991,7 +3010,8 @@ int run(int argc, char** argv) {
 
   enum Screen { HOME, SEARCH, PLAYER, SETTINGS, NAV } screen = HOME;
   Screen navReturn = HOME, searchBack = HOME; bool searchMusic = false, navReturnRail = false;
-  int zone = 0;  // 0 grade, 1 categorias
+  int zone = 0;  // 0 grade, 1 categorias, 2 fileira "Para ti hoy"
+  int stripSel = 0;
   float scroll = 0; static float selAnim[600] = {};
   bool railFocus = false; int railSel = 0; float railOpen = 0;
   // Menu lateral animado: cápsula com mola, pulso ao apertar A e destaque por item.
@@ -3084,6 +3104,7 @@ int run(int argc, char** argv) {
   // Estantería del reproductor: relacionados completos y vídeos del canal (pedidos al abrirla).
   std::vector<Video> relatedList, channelList; uint64_t channelStamp = 0; bool channelLoading = false; std::string channelFor;
   SubsBadge subsBadge;  // contador de vídeos novos das inscrições no menu lateral
+  BadgePop subsPop, trophyPop;
 #ifndef __XSDK__
   if (const char* e = std::getenv("XT_SUBS_COUNT")) { subsBadge.count = std::atoi(e); subsBadge.nextAt = ~0ull; }  // testes: contador fixo
 #endif
@@ -3114,6 +3135,12 @@ int run(int argc, char** argv) {
   // Progreso: EXP, racha, rangos, objetos e ranking compartilhado (progress.hpp, progress_ui.hpp, rank.hpp).
   // Só com sessão iniciada: cada conta tem o seu arquivo (progress-<hash>.txt) e aparece no ranking com o nome da conta.
   prog::Progress progress; progress.dir = assets;
+  auto dayWide = [&](const Feed& f) {
+    if (inResults || cat != 0 || !progress.active || !progress.welcomed) return -1;
+    for (int i = 0; i < (int)f.items.size(); ++i) if (progress.isDayVideo(f.items[(size_t)i].id)) return i;
+    return -1;
+  };
+  auto homeStripOn = [&]() { return !inResults && progress.active && progress.welcomed; };
   rank::Client rankNet; rankNet.start(assets, "");
   progui::ProgressUI progressUI; progressUI.p = &progress; progressUI.net = &rankNet; progressUI.sound = &uiSound; progressUI.version = updates::appVersion;
   auto applyAccent = [&]() { const auto& ac = prog::accentInfo(progress.accent); ui::A1 = rgb(ac.c1); ui::A2 = rgb(ac.c2); };
@@ -4671,15 +4698,25 @@ int run(int argc, char** argv) {
     } else if (screen == HOME) {
       Shelf& cur = inResults ? results : cats[(size_t)cat];
       auto& grid=cur.feed.layout;
+      grid.wideItem=dayWide(cur.feed);
       grid.build(cur.feed.items,cur.sel,ui::columns(settings.cols),settings.hideShorts);
       int n = (int)cur.feed.items.size(), previousSel = cur.sel;
       bool hasItems=!grid.rows.empty();
+      const bool strip = homeStripOn();
+      if (zone == 2 && !strip) zone = 1;
       if (zone == 1 && !inResults) {
         if (in.hit(Input::LEFT)) { if (cat > 0) { cat--; scroll = 0; } else { railFocus = true; railSel = 0; } }
         if (in.hit(Input::RIGHT) && cat + 1 < (int)cats.size()) { cat++; scroll = 0; }
         if (!cats[cat].stamp) requestFeed(cats[cat], cat == 0 ? 0 : 3);
         if (cur.kind == "subs" && (in.hit(Input::DOWN) || in.hit(Input::A))) { subsBadge.opened(); openNav("subscriptions"); }
+        else if (strip && in.hit(Input::DOWN)) zone = 2;
         else if ((in.hit(Input::DOWN) || in.hit(Input::A)) && hasItems) zone = 0;
+      } else if (zone == 2) {  // fileira "Para ti hoy"
+        if (in.hit(Input::LEFT)) { if (stripSel > 0) stripSel--; else { railFocus = true; railSel = 0; } }
+        if (in.hit(Input::RIGHT) && stripSel + 1 < progui::ProgressUI::STRIP_N) stripSel++;
+        if (in.hit(Input::UP)) zone = 1;
+        if (in.hit(Input::DOWN) && hasItems) zone = 0;
+        if (in.hit(Input::A)) progressUI.stripAction(stripSel);
       } else {
         if (in.hit(Input::LEFT)) { if (grid.gridPosition(cur.sel)>0) grid.moveGrid(cur.sel,-1,0); else { railFocus = true; railSel = inResults ? 1 : 0; } }
         if (in.hit(Input::RIGHT)) grid.moveGrid(cur.sel,1,0);
@@ -4694,7 +4731,7 @@ int run(int argc, char** argv) {
           cur.feed.loadingMore = true;
           requestFeed(cur, inResults ? 1 : cat == 0 ? 0 : 3, false, n, true);
         }
-        if (in.hit(Input::UP) && !grid.moveGrid(cur.sel,0,-1) && !inResults) zone = 1;
+        if (in.hit(Input::UP) && !grid.moveGrid(cur.sel,0,-1) && !inResults) zone = strip ? 2 : 1;
         if (in.hit(Input::A) && hasItems) {
           const Video& v = cur.feed.items[(size_t)cur.sel];
           // Um item já concluído recomeça; pedir o fim exato devolve HTTP 416.
@@ -4708,7 +4745,7 @@ int run(int argc, char** argv) {
         cur.feed = Feed{}; requestFeed(cur, inResults ? 1 : cat == 0 ? 0 : 3, true, 0, true);
         cur.sel = 0; scroll = 0; zone = 0; toast = tr(K::Refreshing); toastUntil = now + 2500;
       }
-      if (in.hit(Input::B)) { if (inResults) goHome(); else if (zone == 0) zone = 1; }
+      if (in.hit(Input::B)) { if (inResults) goHome(); else if (zone != 1) zone = 1; }
       if (in.hit(Input::BACK)) quitPanel = true;
     } else if (screen == SEARCH) {
       if (settings.lang==i18n::Lang::AR && in.hit(Input::RB)) latinKeyboard=!latinKeyboard;
@@ -5316,8 +5353,15 @@ int run(int argc, char** argv) {
 
     if (screen == HOME && !progressUI.open) {
       const int cols = ui::columns(settings.cols);
-      const float gap=24, cw=std::floor((ui::W-ui::X0-64-(cols-1)*gap)/cols), th=std::round(cw*9/16), rowH=th+(ui::large ? 128 : 106), top=150;
+      const bool strip=homeStripOn();
+      const float stripY=128, stripBottom=strip ? stripY+progressUI.stripH(g) : 0;
+      const float gap=24, cw=std::floor((ui::W-ui::X0-64-(cols-1)*gap)/cols), th=std::round(cw*9/16), rowH=th+(ui::large ? 128 : 106), top=strip ? stripBottom+26 : 150, clipTop=top-10;
       auto& grid=cur.feed.layout;
+      if (!inResults && cat==0) {  // vídeo do dia: o primeiro do Início; se sumiu da lista (e o bônus não saiu), escolhe de novo
+        bool present=false; for (const auto& v:cur.feed.items) present=present || progress.isDayVideo(v.id);
+        if (!present) for (const auto& v:cur.feed.items) if (!v.shortForm && !v.id.empty()) { progress.pickDayVideo(v.id); break; }
+      }
+      grid.wideItem=dayWide(cur.feed);
       grid.build(cur.feed.items,cur.sel,cols,settings.hideShorts);
       float shortW=std::min(cw*.5f,112.f), shortH=shortW*16/9, shortHeading=std::max(30.f,g.fonts[ui::F_KEY].lineH+8), shortRowH=shortHeading+shortH+(ui::large ? 124 : 100);
       float want=0;
@@ -5330,14 +5374,14 @@ int run(int argc, char** argv) {
           if (homeRing[0]<0) homeRing[k]=homeRingTarget[k];
           else { homeRing[k]+=(homeRingTarget[k]-homeRing[k])*ui::ease(.3f); if (std::abs(homeRingTarget[k]-homeRing[k])<.05f) homeRing[k]=homeRingTarget[k]; }
         }
-        if (homeRing[1]-24>=140 && homeRing[1]+homeRing[3]+32<=646) gfx::shadow(g,homeRing[0],homeRing[1]+10,homeRing[2],homeRing[3],14,22,.6f*homeRingAlpha);
+        if (homeRing[1]-24>=clipTop && homeRing[1]+homeRing[3]+32<=646) gfx::shadow(g,homeRing[0],homeRing[1]+10,homeRing[2],homeRing[3],14,22,.6f*homeRingAlpha);
         rgbRing(g,homeRing[0],homeRing[1],homeRing[2],homeRing[3],homeRingShort ? 8 : 12,homeRingAlpha);
       } else homeRing[0]=-1;
       homeRingSeen=false;
       for (const auto& row:grid.rows) {
         float y=rowY;
         rowY+=row.shorts ? shortRowH : rowH;
-        if (y<140 || y>=646) continue;
+        if (y<clipTop || y>=646) continue;
         int first=0, visible=(int)row.items.size();
         if (row.shorts) {
           if (y+g.fonts[ui::F_KEY].lineH<=646) gfx::text(g,ui::F_KEY,tr(K::ChannelShorts),ui::X0,y,ui::TEXT);
@@ -5349,15 +5393,26 @@ int run(int argc, char** argv) {
         for (int col=first;col<std::min((int)row.items.size(),first+visible);++col) {
         int i=row.items[col];
         const Video& v=cur.feed.items[(size_t)i];
-        float artW=row.shorts ? shortW : cw, artH=row.shorts ? shortH : th;
-        float x=ui::X0+(col-first)*(artW+gap);
+        const bool wideCard=!row.shorts && i==grid.wideItem && col==0 && grid.gridCols>=2;
+        float artW=row.shorts ? shortW : wideCard ? 2*cw+gap : cw, artH=row.shorts ? shortH : th;
+        float x=ui::X0+(row.shorts ? (col-first)*(artW+gap) : (col+(col>0 && grid.gridCols>=2 && !row.items.empty() && row.items[0]==grid.wideItem ? 1 : 0))*(cw+gap));
         bool focused=zone==0 && !railFocus && i==cur.sel;
         float& an=selAnim[i%600]; an+=((focused ? 1.f : 0.f)-an)*ui::ease(.25f);
-        float s=row.shorts ? 1 : 1+.045f*an, w=artW*s, h=artH*s, ix=x-(w-artW)/2, iy=y-(h-artH)/2;
+        float s=row.shorts ? 1 : 1+(wideCard ? .025f : .045f)*an, w=artW*s, h=artH*s, ix=x-(w-artW)/2, iy=y-(h-artH)/2;
         if (focused) {  // alvo do anel RGB no próximo quadro
           homeRingTarget[0]=ix; homeRingTarget[1]=iy; homeRingTarget[2]=w; homeRingTarget[3]=h;
           homeRingShort=row.shorts; homeRingSeen=true; homeRingAlpha=std::max(an,.35f);
         }
+        if (wideCard) {  // vídeo do dia: imagem larga recortada no meio, com brilho dourado e degradê embaixo
+          const auto* st=v.id.empty() ? nullptr : thumbs.get(thumbsWorker,v.id,frame,cur.feed.direct);
+          const float visH=std::min(h,646-iy);
+          if (!ui::reduced()) gfx::rect(g,ix-8,iy-8,w+16,visH+16,ui::alpha(rgb(0xfbbf24),.10f+.06f*float(std::sin(t*2.2))),18,14);
+          if (st && visH>0) {
+            const float vf=std::min(1.f,(h/w)*16.f/9.f), v0=.5f-vf/2;
+            gfx::imagePart(g,st->tex,ix,iy,w,visH,0,v0,1,v0+vf*visH/h,{1,1,1,1});
+          } else if (visH>0) gfx::rect(g,ix,iy,w,visH,ui::SURFACE2,12);
+          if (visH>=h) gfx::vgrad(g,ix,iy+h*.45f,w,h*.55f,Color{0,0,0,0},Color{0,0,0,.65f},0);
+        } else
         Navigation::artwork(g,thumbs,thumbsWorker,v.id,frame,ix,iy,w,h,false,false,cur.feed.direct,row.shorts,646);
         const auto* saved=(!account.signedIn() || cur.kind=="local_later" || cur.kind=="local_history")?local::Library::find(localUI.library.history,v.id):nullptr;
         double shownPos=saved?saved->position:v.pos, shownDuration=saved?saved->duration:v.dur;
@@ -5387,6 +5442,33 @@ int run(int argc, char** argv) {
           gfx::text(g,ui::F_TINY,d,ix+w-dw/2-7,badgeY+(badgeH-g.fonts[ui::F_TINY].size)/2,rgb(0xffffff),1);
         }
         if (iy+7+(ui::large ? std::max(36.f,g.fonts[ui::F_TINY].size+8) : 20)<=646) memberBadge(g,v.members,settings.lang,ix+7,iy+7);
+        if (!row.shorts && iy+h<=646 && progress.active && progress.welcomed) {
+          const float bh=std::max(20.f,g.fonts[ui::F_TINY].lineH+4), by=iy+h-bh-7;
+          if (progress.isDayVideo(v.id)) {  // vídeo do dia: selo dourado e EXP extra
+            const std::string lb=std::string(tr(K::ProgDayVideo))+"  \xC2\xB7  "+tr(K::ProgOnlyToday);
+            const float lw=gfx::textWidth(g,ui::F_TINY,lb)+16;
+            gfx::hgrad(g,ix+8,iy+8,lw,bh+2,rgb(0xf59e0b),rgb(0xfde047),6);
+            gfx::text(g,ui::F_TINY,lb,ix+8+lw/2,iy+9+(bh+2-g.fonts[ui::F_TINY].lineH)/2,ui::INK,1);
+            const std::string xp=progress.dayVideoDone ? std::string("\xE2\x9C\x93 +")+std::to_string(progress.dayVideoXp())+" "+tr(K::ProgXp)
+                                                       : "+"+std::to_string(progress.dayVideoXp()+progress.videoXpLeft())+" "+tr(K::ProgXp);
+            const float xw=gfx::textWidth(g,ui::F_TINY,xp)+14;
+            if (progress.dayVideoDone) gfx::rect(g,ix+8,by,xw,bh,rgb(0x14532d),5);
+            else gfx::hgrad(g,ix+8,by,xw,bh,rgb(0x7c3aed),rgb(0xc026d3),5);
+            gfx::text(g,ui::F_TINY,xp,ix+8+xw/2,by+(bh-g.fonts[ui::F_TINY].lineH)/2,rgb(0xffffff),1);
+          } else if (progress.videoXpLeft()>0 && !(v.dur>0 && v.pos>0)) {  // EXP que o vídeo dá
+            const std::string xp="+"+std::to_string(progress.videoXpLeft())+" "+tr(K::ProgXp);
+            const float xw=gfx::textWidth(g,ui::F_TINY,xp)+14;
+            gfx::rect(g,ix+8,by,xw,bh,Color{0,0,0,.72f},5);
+            gfx::text(g,ui::F_TINY,xp,ix+8+xw/2,by+(bh-g.fonts[ui::F_TINY].lineH)/2,rgb(0xffd23f),1);
+          }
+          if (subsBadge.isNew(v.id)) {  // novo das inscrições
+            const std::string nw=tr(K::ProgNew);
+            const float nwW=gfx::textWidth(g,ui::F_TINY,nw)+14, pulse=ui::reduced() ? 0 : 0.5f+0.5f*float(std::sin(t*4));
+            gfx::rect(g,ix+w-nwW-12,iy+4,nwW+8,bh+8,ui::alpha(ui::A1,.25f*pulse),9);
+            gfx::rect(g,ix+w-nwW-8,iy+8,nwW,bh,ui::A1,6);
+            gfx::text(g,ui::F_TINY,nw,ix+w-nwW/2-8,iy+8+(bh-g.fonts[ui::F_TINY].lineH)/2,rgb(0xffffff),1);
+          }
+        }
         int titleFont=row.shorts ? ui::F_SMALL : ui::F_CARD, metaFont=row.shorts ? ui::F_TINY : ui::F_SMALL;
         float ty=y+artH+(row.shorts ? 16 : 14);
         for (const auto& line:gfx::wrap(g,titleFont,v.title,artW,2)) {
@@ -5422,8 +5504,10 @@ int run(int argc, char** argv) {
       }
       if (ui::large || ui::narrow) gfx::rect(g,96,648,ui::W-96,72,ui::BG);
       // topo fixo: o nome e as categorias (a grade passa por baixo)
-      gfx::rect(g, 0, 0, ui::W, 118, ui::BG, 0);
-      gfx::vgrad(g, 0, 118, ui::W, 36, ui::BG, ui::alpha(ui::BG, 0));
+      const float coverH = strip ? stripBottom + 10 : 118;
+      gfx::rect(g, 0, 0, ui::W, coverH, ui::BG, 0);
+      gfx::vgrad(g, 0, coverH, ui::W, 36, ui::BG, ui::alpha(ui::BG, 0));
+      if (strip) progressUI.drawHomeStrip(g, settings.lang, t, ui::X0, stripY, ui::W - ui::X0 - 64, zone == 2 && !railFocus ? stripSel : -1);
       const float brandW = wordmark(g, ui::X0, 22, 1, ui::BG);
       {
         float hw = 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::Refresh)) + 26 + 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::Search)) + 26 + 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::MoreOptions));
@@ -6138,8 +6222,8 @@ int run(int argc, char** argv) {
           if (!act || railFocus) ic = ui::mix(ui::mix(gold, ui::TEXT, act ? 0.3f : 0.f), focusInk, cover);
         }
         icon(g, symbols[i], 56 + nudge, y, ic, cut, railHot[i], t);
-        if (i == 2) countBadge(g, 70 + nudge, y - 13, subsBadge.count, cut);                         // vídeos novos das inscrições
-        if (i == 6 && progress.active) countBadge(g, 72 + nudge, y - 15, progress.badgeCount(), cut);  // baús e novidades do Progresso
+        if (i == 2) countBadge(g, 70 + nudge, y - 13, subsBadge.count, cut, subsPop.scale(subsBadge.count, now));  // vídeos novos das inscrições
+        if (i == 6 && progress.active) { const int bc = progress.badgeCount(); countBadge(g, 72 + nudge, y - 15, bc, cut, trophyPop.scale(bc, now)); }  // baús e novidades
         if (i == 6 && !progress.active) {  // Progresso sem sessão: cadeado no troféu
           progui::circle(g, 68 + nudge, y + 12, 8, ui::mix(ui::SURFACE2, cut, 0.3f));
           progui::lock(g, 68 + nudge, y + 14, 5.5f, ui::mix(ui::TEXT, focusInk, cover), ui::mix(ui::SURFACE2, cut, 0.3f));

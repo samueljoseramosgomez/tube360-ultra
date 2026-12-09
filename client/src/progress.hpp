@@ -356,7 +356,7 @@ inline string accountFile(const string& account) {
 // ---------- Guia de boas-vindas ----------
 enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
 enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE, R_UPDATE,
-              R_CHEST, R_PASS, R_SHIELD, R_LOST, R_NOTE };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
+              R_CHEST, R_PASS, R_DAYVIDEO, R_SHIELD, R_LOST, R_NOTE };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
 
 // ---------- Cofre diário, protetor de racha e passe do mês ----------
 // Cofre: um por dia; o calendário vai do dia 1 ao 7 (o 7 é o cofre grande) e volta ao 1 se pular um dia.
@@ -480,6 +480,7 @@ struct Progress {
     int chestDay = 0, chestRun = 0, chestKeys = 0;  // cofre: último dia aberto, dia do calendário (1-7), cofres extras do passe
     int shields = 0;                       // protetores de racha (até MAX_SHIELDS)
     int passMonth = 0, passXp = 0, passTier = 0;    // passe: mês (ano*12+mês), EXP ganha no mês, degraus alcançados
+    string dayVideo; int dayVideoDay = 0; bool dayVideoDone = false;  // vídeo do dia (Início): EXP extra uma vez
     int seenAch = -1, seenItems = -1;              // conquistas e objetos que já tinha na última visita ao Progresso (-1: ainda não visitou)
     int lgWeek = 0, lgRank = 0, lgSeen = 0;         // liga: semana e posição vistas por último; semana cujo resultado já avisou
     // Sessão
@@ -644,6 +645,17 @@ struct Progress {
     }
     int achTarget(int i) const { const auto& a = achInfo(i); return a.kind == A_COLLECT ? catCount(a.target) : a.target; }
     bool achieved(int i) const { return (ach >> i) & 1u; }
+    static constexpr int DAY_VIDEO_XP = 20;
+    // Vídeo do dia: o primeiro vídeo do Início de cada dia; assistido (3 min) dá EXP extra uma vez.
+    void pickDayVideo(const string& id) {
+        // Só troca se ainda não ganhou o bônus hoje (o vídeo escolhido sumiu do Início, por exemplo depois de atualizar).
+        if (!active || !welcomed || !date.valid || id.empty() || (dayVideoDay == date.day && (dayVideoDone || id == dayVideo))) return;
+        dayVideo = id; dayVideoDay = date.day; dayVideoDone = false; dirty = true;
+    }
+    bool isDayVideo(const string& id) const { return date.valid && dayVideoDay == date.day && !id.empty() && id == dayVideo; }
+    int dayVideoXp() const { return DAY_VIDEO_XP * (doubleXp() ? 2 : 1); }
+    // EXP que um vídeo ainda dá hoje (0 quando o limite do dia já foi alcançado).
+    int videoXpLeft() const { const int m = doubleXp() ? 2 : 1; return std::max(0, std::min(5 * m, VIDEO_CAP * m - todayVideo)); }
     int itemsUnlocked() const { int n = 0; for (int c = 0; c < CAT_COUNT; ++c) n += collected(c); return n; }
     // Contador do troféu no menu lateral: baús por abrir + conquistas e objetos novos desde a última visita.
     int badgeCount() const {
@@ -732,6 +744,7 @@ struct Progress {
             videoCounted = true; ++videos; ++wkVid; dirty = true;
             int gain = std::min(5 * mult, VIDEO_CAP * mult - todayVideo);
             if (gain > 0) { todayVideo += gain; add(gain, R_VIDEO); }
+            if (isDayVideo(id) && !dayVideoDone) { dayVideoDone = true; dirty = true; add(dayVideoXp(), R_DAYVIDEO); }
         }
         check();
     }
@@ -789,6 +802,7 @@ struct Progress {
             else if (k == "key") key = v.size() == 32 ? v : "";
             else if (k == "name") name = v.substr(0, 40);
             else if (k == "referrer") referrer = v.substr(0, 40);
+            else if (k == "day_video") dayVideo = v.substr(0, 20);
             else if (k.compare(0, 5, "gift_") == 0) {
                 for (int i = 1; i < S_COUNT; ++i) if (k.substr(5) == seasonInfo(i).key) gift[i] = std::atoi(v.c_str());
             } else {
@@ -844,6 +858,8 @@ struct Progress {
                 else if (k == "lg_rank") lgRank = std::max(0, i);
                 else if (k == "lg_seen") lgSeen = i;
                 else if (k == "seen_ach") seenAch = std::max(-1, i);
+                else if (k == "day_video_day") dayVideoDay = std::max(0, i);
+                else if (k == "day_video_done") dayVideoDone = i != 0;
                 else if (k == "seen_items") seenItems = std::max(-1, i);
                 else if (k.compare(0, 4, "own_") == 0) { const int c = std::atoi(k.c_str() + 4); if (c >= 0 && c < CAT_COUNT) owned[c] = uint32_t(std::strtoul(v.c_str(), nullptr, 10)); }
             }
@@ -865,7 +881,7 @@ struct Progress {
                                 wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach), goalsTotal, missionsTotal, weeksDone, updBuild) > 0;
         ok = ok && std::fprintf(f, "chest_day=%d\nchest_run=%d\nchest_keys=%d\nshields=%d\npass_month=%d\npass_xp=%d\npass_tier=%d\nlg_week=%d\nlg_rank=%d\nlg_seen=%d\n",
                                 chestDay, chestRun, chestKeys, shields, passMonth, passXp, passTier, lgWeek, lgRank, lgSeen) > 0;
-        ok = ok && std::fprintf(f, "seen_ach=%d\nseen_items=%d\n", seenAch, seenItems) > 0;
+        ok = ok && std::fprintf(f, "seen_ach=%d\nseen_items=%d\nday_video=%s\nday_video_day=%d\nday_video_done=%d\n", seenAch, seenItems, dayVideo.c_str(), dayVideoDay, dayVideoDone ? 1 : 0) > 0;
         for (int c = 0; c < CAT_COUNT && ok; ++c) if (owned[c]) ok = std::fprintf(f, "own_%d=%u\n", c, unsigned(owned[c])) > 0;
         for (int i = 1; i < S_COUNT && ok; ++i) if (gift[i]) ok = std::fprintf(f, "gift_%s=%d\n", seasonInfo(i).key, gift[i]) > 0;
         if (std::fclose(f) != 0) ok = false;

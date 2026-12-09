@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60402,
+   "version": "5.4.2",
+   "notes": {
+    "en": "Home has a For you today row (chest, goal or mission, league), a video of the day with extra XP, and XP and NEW tags on thumbnails.",
+    "pt": "O Início tem a fileira Para você hoje (baú, meta ou missão, liga), um vídeo do dia com EXP extra e etiquetas de EXP e NOVO nas miniaturas.",
+    "es": "El Inicio tiene la fila Para ti hoy (cofre, meta o misión, liga), un vídeo del día con EXP extra y etiquetas de EXP y NUEVO en las miniaturas."
+   }
+  },
+  {
    "build": 60401,
    "version": "5.4.1",
    "notes": {

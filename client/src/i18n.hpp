@@ -602,6 +602,16 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ProgCatTitles, "Titles", "Títulos", "Títulos") \
   X(ProgCatBars, "Bars", "Barras", "Barras") \
   X(ProgCatSavers, "Screensavers", "Telas de descanso", "Salvapantallas") \
+  X(ProgDayVideo, "Video of the day", "Vídeo do dia", "Vídeo del día") \
+  X(ProgOnlyToday, "today only", "só hoje", "solo hoy") \
+  X(ProgChestHome, "Your daily chest is ready", "Seu baú diário está pronto", "Tu cofre diario está listo") \
+  X(ProgChestDone, "Chest opened", "Baú aberto", "Cofre abierto") \
+  X(ProgChestBack, "Come back tomorrow", "Volte amanhã", "Vuelve mañana") \
+  X(ProgOpen, "Open", "Abrir", "Abrir") \
+  X(ProgToPass, "%d XP to pass", "%d EXP para passar", "%d EXP para pasar a") \
+  X(ProgInPromo, "In the promotion zone", "Na zona de subida", "En zona de ascenso") \
+  X(ProgJoinLeague, "Climb the weekly league", "Suba na liga semanal", "Sube en la liga semanal") \
+  X(ProgGoalLeft, "%d XP left today", "Faltam %d EXP hoje", "Faltan %d EXP hoy") \
   X(ProgChestOpen, "Open chest", "Abrir baú", "Abrir cofre") \
   X(ProgChestLater, "Later", "Depois", "Más tarde") \
   X(ProgChestContinue, "Continue", "Continuar", "Continuar") \
