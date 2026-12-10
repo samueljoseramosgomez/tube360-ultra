@@ -21,11 +21,11 @@ using std::string;
 enum State { IDLE, LOADING, READY, OFFLINE, NO_SERVER };
 enum BoardId { WEEK, GLOBAL, LEAGUE, BOARD_COUNT };  // LEAGUE: meu grupo da liga (servidor 5.4)
 struct Row { int rank = 0; string name; int level = 0, score = 0, streak = 0; bool me = false; int frame = 0, title = 0;
-             int id = 0, hearts = 0, videos = 0, minutes = 0, best = 0, act = 0; uint32_t ach = 0; };  // perfil (servidor 5.5.1; id 0 = sem perfil)
+             int id = 0, hearts = 0, videos = 0, minutes = 0, best = 0, act = 0; uint64_t ach = 0; };  // perfil (servidor 5.5.1; id 0 = sem perfil)
 struct Board { State state = IDLE; std::vector<Row> rows; int players = 0, myRank = 0, myScore = 0; uint64_t at = 0;
                int league = -1, promote = 0, demote = 0, result = 0; };  // liga: -1 = servidor sem ligas
 struct Snapshot { string uid, key, name; int xp = 0, level = 1, streak = 0, week = 0, weekXp = 0, frame = 0, title = 0; string version;
-                  int videos = 0, minutes = 0, best = 0, act = 0; uint32_t ach = 0;
+                  int videos = 0, minutes = 0, best = 0, act = 0; uint64_t ach = 0;
                   bool linked = false; int pver = 0; string prog; };  // Xbox vinculadas (5.6): versão que tem e progresso se mudou
 struct Joined { string uid, key, name, prog; int ver = 0; };   // resposta de /v1/join
 
@@ -67,6 +67,7 @@ inline bool parseBoard(const string& body, Board& b) {
             r.id = std::max(0, std::atoi(f[8].c_str())); r.hearts = std::max(0, std::atoi(f[9].c_str()));
             r.videos = std::max(0, std::atoi(f[10].c_str())); r.minutes = std::max(0, std::atoi(f[11].c_str()));
             r.best = std::max(0, std::atoi(f[12].c_str())); r.ach = uint32_t(std::strtoul(f[13].c_str(), nullptr, 10)); r.act = std::atoi(f[14].c_str()) & 127;
+            if (f.size() >= 16) r.ach |= uint64_t(std::strtoul(f[15].c_str(), nullptr, 10)) << 27;  // logros da 5.7.1
         }
         if (r.rank > 0) b.rows.push_back(r);
     }
@@ -238,7 +239,8 @@ struct Client {
                          "&week=" + std::to_string(s.week) + "&wxp=" + std::to_string(s.weekXp) + "&frame=" + std::to_string(s.frame) +
                          "&title=" + std::to_string(s.title) + "&v=" + urlEncode(s.version) +
                          "&videos=" + std::to_string(s.videos) + "&minutes=" + std::to_string(s.minutes) + "&best=" + std::to_string(s.best) +
-                         "&ach=" + std::to_string(s.ach) + "&act=" + std::to_string(s.act);
+                         "&ach=" + std::to_string(unsigned(s.ach & ((uint64_t(1) << 27) - 1))) + "&ach2=" + std::to_string(unsigned(s.ach >> 27)) +
+                         "&act=" + std::to_string(s.act);
                 if (s.linked) { r.body += "&pv=" + std::to_string(s.pver); if (!s.prog.empty()) r.body += "&prog=" + urlEncode(s.prog); }
                 r.maxBytes = 16384;
 #ifndef __XSDK__

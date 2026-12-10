@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60701,
+   "version": "5.7.1",
+   "notes": {
+    "en": "18 new achievements (45 in all), each medal with its own drawing and Bronze-to-Ultra series. +10 XP for opening Settings once a day and for each option you change for the first time.",
+    "pt": "18 conquistas novas (45 no total), cada medalha com seu desenho e séries de Bronze a Ultra. +10 EXP ao abrir as Configurações uma vez por dia e por cada opção que mudar pela primeira vez.",
+    "es": "18 logros nuevos (45 en total), cada medalla con su dibujo y series de Bronce a Ultra. +10 EXP al entrar en Configuración una vez al día y por cada opción que cambies por primera vez."
+   }
+  },
+  {
    "build": 60700,
    "version": "5.7.0",
    "notes": {

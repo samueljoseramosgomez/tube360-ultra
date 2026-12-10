@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tube360 Ultra · Logros nuevos</title>
+<style>
+  :root { --bg: #0b0b0d; --surface: #18181b; --surface2: #232328; --text: #f4f4f5; --muted: #a1a1aa; --faint: #3f3f46;
+    --a1: #ff1744; --gold: #ffd23f; --green: #4ade80; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 Inter, "Segoe UI", system-ui, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 26px 60px; }
+  h1 { font-size: 27px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .layout { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
+  .card { background: var(--surface); border-radius: 20px; padding: 22px 24px; position: relative; overflow: hidden; }
+  .card::before { content: ""; position: absolute; left: 20px; right: 20px; top: 0; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--gold), #ff6a3d); }
+  .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .head h2 { margin: 0; font-size: 21px; }
+  .head b { color: var(--gold); font-weight: 600; }
+  .total { height: 8px; background: var(--bg); border-radius: 8px; overflow: hidden; margin: 6px 0 4px; }
+  .total span { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #ff6a3d); border-radius: 8px; }
+  .group { margin-top: 18px; }
+  .group h3 { margin: 0 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; display: flex; gap: 8px; align-items: center; }
+  .group h3 small { color: var(--faint); font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+
+  /* medalla */
+  .m { --c: #888; --s: 70px; width: var(--s); height: var(--s); position: relative; border-radius: 50%; cursor: pointer; flex: none; transition: transform .15s; }
+  .m:hover { transform: scale(1.06); }
+  .m .disc { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 70%, #fff), var(--c) 62%, color-mix(in srgb, var(--c) 70%, #000)); box-shadow: inset 0 -4px 0 #0003, 0 4px 14px color-mix(in srgb, var(--c) 35%, transparent); }
+  .m .disc svg { width: 52%; height: 52%; fill: #fff; stroke: none; filter: drop-shadow(0 2px 2px #0004); }
+  .m.on .disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(115deg, transparent 35%, #ffffff70 48%, transparent 60%); background-size: 260% 100%; animation: sweep 3.6s ease-in-out infinite; }
+  .m .tier { position: absolute; right: -2px; bottom: -2px; min-width: 24px; height: 20px; padding: 0 6px; border-radius: 10px; font-size: 11px; font-weight: 800; display: grid; place-items: center; background: var(--surface2); border: 2px solid var(--surface); color: var(--text); }
+  .m.off .disc { background: var(--surface2); box-shadow: none; }
+  .m.off .disc svg { fill: #52525b; filter: none; }
+  .m.part .disc svg { fill: color-mix(in srgb, var(--c) 55%, #3f3f46); }
+  .m .prog { position: absolute; inset: -4px; }
+  .m .prog circle { fill: none; stroke-width: 3.5; stroke-linecap: round; }
+  .m.sel { outline: 3px solid var(--a1); outline-offset: 5px; }
+  .m .new { position: absolute; left: -6px; top: -6px; background: var(--a1); color: #fff; font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 8px; letter-spacing: .03em; }
+  @keyframes sweep { 0%, 55% { background-position: 130% 0; } 100% { background-position: -130% 0; } }
+  @media (prefers-reduced-motion: reduce) { .m.on .disc::after { animation: none; } }
+
+  /* detalle */
+  .detail { position: sticky; top: 20px; text-align: center; }
+  .detail .m { --s: 128px; margin: 14px auto 18px; cursor: default; }
+  .detail .m:hover { transform: none; }
+  .detail h2 { margin: 0; font-size: 22px; }
+  .detail .desc { color: var(--muted); margin: 4px 0 14px; }
+  .pill { display: inline-flex; gap: 8px; align-items: center; padding: 5px 12px; border-radius: 99px; font-size: 13px; font-weight: 700; }
+  .bar { height: 8px; background: var(--bg); border-radius: 8px; overflow: hidden; margin: 16px 6px 6px; }
+  .bar span { display: block; height: 100%; border-radius: 8px; }
+  .detail small { color: var(--muted); }
+  .series { display: flex; justify-content: center; gap: 8px; margin-top: 18px; }
+  .series .m { --s: 40px; margin: 0; }
+  .series .m .disc svg { width: 50%; height: 50%; }
+  .note { margin-top: 26px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .note div { background: var(--surface); border-radius: 16px; padding: 16px 18px; color: var(--muted); font-size: 14px; }
+  .note b { color: var(--text); display: block; margin-bottom: 4px; }
+  @media (max-width: 900px) { .layout, .note { grid-template-columns: 1fr; } .detail { position: static; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🏅 Logros</h1>
+  <p class="sub">Cada logro con un dibujo que cuenta lo que pide, agrupados por tipo, y 18 logros nuevos (marcados con <b style="color:var(--a1)">NUEVO</b>). Las series suben de bronce a plata, oro, diamante y Ultra.</p>
+  <div class="legend">
+    <span><i class="dot" style="background:#cd7f32"></i>Bronce</span><span><i class="dot" style="background:#cbd5e1"></i>Plata</span>
+    <span><i class="dot" style="background:#ffd23f"></i>Oro</span><span><i class="dot" style="background:#67e8f9"></i>Diamante</span>
+    <span><i class="dot" style="background:#ff1744"></i>Ultra</span><span>◔ aro = progreso hacia el logro</span>
+  </div>
+  <div class="layout">
+    <div class="card">
+      <div class="head"><h2>Logros</h2><b id="count"></b></div>
+      <div class="total"><span id="totalBar"></span></div>
+      <div id="groups"></div>
+    </div>
+    <div class="card detail" id="detail"></div>
+  </div>
+  <div class="note">
+    <div><b>Dibujos de la app</b>Todos se pueden hacer con círculos, rectángulos y triángulos, como el resto de Tube360 en la Xbox.</div>
+    <div><b>Del 27 al 45</b>Los nuevos usan datos que la app ya guarda: corazones, cofre, pase del mes, Xbox vinculada y actualizaciones.</div>
+    <div><b>Mismo premio</b>Cada logro sigue dando EXP: 25 los fáciles, hasta 250 los más difíciles.</div>
+  </div>
+</div>
+
+<script>
+// ---- Iconos (viewBox 24) ----
+const I = {
+  play: '<path d="M8 5.5v13l11-6.5z"/>',
+  clock: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm-1 2v5.6l4.3 2.6 1-1.7-3.3-2V7z"/>',
+  flame: '<path d="M12 2c1 3.5 5 5.6 5 10.5A5 5 0 0 1 7 13c0-2 .8-3.3 2-4.6.2 1.7 1 2.8 2.2 3.1C10.6 8.6 11 5 12 2zm0 12c-1.2 1-1.8 2-1.8 3a1.8 1.8 0 0 0 3.6 0c0-1-.6-2-1.8-3z"/>',
+  shield: '<path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zm0 5.2 4 4-1.4 1.4L12 10l-2.6 2.6L8 11.2zm0 4.6 4 4-1.4 1.4L12 14.6l-2.6 2.6L8 15.8z"/>',
+  crown: '<path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5zM5 19.5h14V21H5z"/>',
+  target: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/>',
+  flag: '<path d="M5 2h2v20H5zM8 3h11l-2.5 4L19 11H8z"/>',
+  calendar: '<path d="M6 2h2v2h8V2h2v2h2a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2zM5 9v10h14V9zm5.6 8.2-3.3-3.3 1.4-1.4 1.9 1.9 4.6-4.6 1.4 1.4z"/>',
+  people: '<path d="M9 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zm7.5 1.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM2 19c0-3.3 3.1-6 7-6s7 2.7 7 6v1H2zm15 1v-1c0-1.9-.7-3.6-1.9-4.9 3.6.1 6.9 1.9 6.9 4.9v1z"/>',
+  wave: '<path d="M10 3a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM3 20c0-3.3 3.1-6 7-6 1.3 0 2.5.3 3.5.8L12 20zM19 9l1.2 2.2L22 12l-1.8.8L19 15l-1.2-2.2L16 12l1.8-.8z"/>',
+  shirt: '<path d="M8 3 3 6l2 4.5 2-1V21h10V9.5l2 1L21 6l-5-3c-.5 1.4-2 2.4-4 2.4S8.5 4.4 8 3z"/>',
+  gift: '<path d="M4 9h16v3H4zm1 4h6v8H5zm8 0h6v8h-6zM11 9h2v12h-2zM12 8C10 4 6 4 6 6.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z"/>',
+  palette: '<path d="M12 2C6.5 2 2 6.2 2 11.5 2 16 5.6 19 9 19c1.4 0 2-.9 2-1.8 0-1.3-1-1.6-1-2.7 0-1 .8-1.7 2-1.7h3c3.9 0 7-2.4 7-5.8C22 4.8 17.5 2 12 2zM6.5 11a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/>',
+  sparkles: '<path d="M10 2l1.8 5.2L17 9l-5.2 1.8L10 16l-1.8-5.2L3 9l5.2-1.8zM18 13l.9 2.6 2.6.9-2.6.9L18 20l-.9-2.6-2.6-.9 2.6-.9z"/>',
+  frame: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM12 0l1.3 2.2L12 4l-1.3-1.8z"/>',
+  tag: '<path d="M3 3h8l10 10-8 8L3 11zm4.5 2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/>',
+  bars: '<path d="M3 14h18v6H3zm0-10h18v3H3zm0 5h12v3H3z"/>',
+  monitor: '<path d="M2 4h20v13H2zm2 2v9h16V6zm4 13h8v2H8zM7 13l3-4 2 2.5 2-1.5 3 3z"/>',
+  heart: '<path d="M12 21 3.5 12.6A5 5 0 0 1 12 6a5 5 0 0 1 8.5 6.6z"/>',
+  chest: '<path d="M3 10h18v10H3zm0-1V8a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v1zm7 3v4h4v-4z"/>',
+  ticket: '<path d="M2 6h20v4a2 2 0 0 0 0 4v4H2v-4a2 2 0 0 0 0-4zm10 2.5-1 2.3-2.5.2 1.9 1.6-.6 2.4 2.2-1.3 2.2 1.3-.6-2.4 1.9-1.6-2.5-.2z"/>',
+  consoles: '<path d="M1 7h9v10H1zm13 0h9v10h-9zM7.5 15a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm13 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM10.5 11h3v2h-3z"/>',
+  download: '<path d="M11 3h2v9l3.5-3.5L18 10l-6 6-6-6 1.5-1.5L11 12zM4 18h16v3H4z"/>',
+  trophy: '<path d="M7 3h10v2h4v3a5 5 0 0 1-4.6 5A5 5 0 0 1 13 15.9V18h3v3H8v-3h3v-2.1A5 5 0 0 1 7.6 13 5 5 0 0 1 3 8V5h4zm-2 4v1a3 3 0 0 0 2 2.8V7zm14 0h-2v3.8A3 3 0 0 0 19 8z"/>',
+};
+const TIER = ['#cd7f32', '#cbd5e1', '#ffd23f', '#67e8f9', '#ff1744'];
+const TIER_N = ['Bronce', 'Plata', 'Oro', 'Diamante', 'Ultra'];
+
+// ---- Jugador de ejemplo (nivel 26) ----
+const P = { videos: 143, minutes: 1250, streak: 21, level: 26, goals: 18, missions: 14, weeks: 2, friends: 2, referred: 1, equip: 1, gift: 1,
+  colors: 1, effects: 0, frames: 0, titles: 0, bars: 0, savers: 0, hearts: 12, chest: 1, pass: 0, linked: 0, updated: 1, collectAll: 0 };
+
+// ---- Logros: grupo, icono, nombre, qué pide, valor, meta, EXP, nuevo ----
+const G = [
+  { name: 'Ver vídeos', items: [
+    ['play', 'Primer vídeo', 'Mira tu primer vídeo', 'videos', 1, 25], ['play', 'Enganchado', 'Mira 10 vídeos', 'videos', 10, 25],
+    ['play', 'Maratón de vídeos', 'Mira 100 vídeos', 'videos', 100, 50], ['play', 'Leyenda del vídeo', 'Mira 500 vídeos', 'videos', 500, 100],
+    ['play', 'Mil vídeos', 'Mira 1.000 vídeos', 'videos', 1000, 200, 1]] },
+  { name: 'Tiempo viendo', items: [
+    ['clock', 'Primera hora', 'Mira 60 minutos en total', 'minutes', 60, 25], ['clock', 'Diez horas', 'Mira 10 horas en total', 'minutes', 600, 50],
+    ['clock', 'Cincuenta horas', 'Mira 50 horas en total', 'minutes', 3000, 100], ['clock', 'Cien horas', 'Mira 100 horas en total', 'minutes', 6000, 200, 1]] },
+  { name: 'Racha', items: [
+    ['flame', 'En racha', 'Abre Tube360 3 días seguidos', 'streak', 3, 25], ['flame', 'Semana completa', 'Racha de 7 días', 'streak', 7, 50],
+    ['flame', 'Imparable', 'Racha de 30 días', 'streak', 30, 100], ['flame', 'Centenario', 'Racha de 100 días', 'streak', 100, 250, 1]] },
+  { name: 'Nivel', items: [
+    ['shield', 'Nivel 10', 'Llega al nivel 10', 'level', 10, 25], ['shield', 'Nivel 25', 'Llega al nivel 25', 'level', 25, 50],
+    ['shield', 'Nivel 50', 'Llega al nivel 50', 'level', 50, 100], ['shield', 'Nivel 75', 'Llega al nivel 75', 'level', 75, 150, 1],
+    ['crown', 'Nivel máximo', 'Llega al nivel 99', 'level', 99, 250, 1]] },
+  { name: 'Metas y misiones', items: [
+    ['target', 'Cumplidor', 'Cumple la meta diaria 7 veces', 'goals', 7, 50], ['target', 'Constante', 'Cumple la meta diaria 30 veces', 'goals', 30, 100, 1],
+    ['target', 'Disciplina de hierro', 'Cumple la meta diaria 100 veces', 'goals', 100, 200, 1],
+    ['flag', 'Experto en misiones', 'Completa 10 misiones semanales', 'missions', 10, 100], ['flag', 'Cazador de misiones', 'Completa 50 misiones semanales', 'missions', 50, 200, 1],
+    ['calendar', 'Semana perfecta', 'Completa las 3 misiones de una semana', 'weeks', 1, 50], ['calendar', 'Mes perfecto', 'Completa 4 semanas perfectas', 'weeks', 4, 100, 1],
+    ['calendar', 'Trimestre perfecto', 'Completa 12 semanas perfectas', 'weeks', 12, 200, 1]] },
+  { name: 'Amigos', items: [
+    ['people', 'Amistoso', 'Invita a 1 amigo', 'friends', 1, 50], ['people', 'Líder del grupo', 'Invita a 5 amigos', 'friends', 5, 100],
+    ['people', 'Popular', 'Invita a 10 amigos', 'friends', 10, 200, 1], ['wave', 'Bienvenido, amigo', 'Entra con el código de un amigo', 'referred', 1, 25],
+    ['heart', 'Querido', 'Recibe 10 corazones en la liga', 'hearts', 10, 50, 1], ['heart', 'Ídolo', 'Recibe 50 corazones en la liga', 'hearts', 50, 150, 1]] },
+  { name: 'Colección', items: [
+    ['shirt', 'Nuevo look', 'Equipa cualquier objeto', 'equip', 1, 25], ['gift', 'Hora de fiesta', 'Recibe un regalo de temporada', 'gift', 1, 25],
+    ['palette', 'Coleccionista de colores', 'Consigue todos los colores', 'colors', 1, 150], ['sparkles', 'Coleccionista de efectos', 'Consigue todos los efectos', 'effects', 1, 150],
+    ['frame', 'Coleccionista de marcos', 'Consigue todos los marcos', 'frames', 1, 300], ['tag', 'Coleccionista de títulos', 'Consigue todos los títulos', 'titles', 1, 150],
+    ['bars', 'Coleccionista de barras', 'Consigue todas las barras', 'bars', 1, 150], ['monitor', 'Coleccionista de salvapantallas', 'Consigue todos los salvapantallas', 'savers', 1, 150],
+    ['trophy', 'Todo coleccionado', 'Consigue las 6 colecciones', 'collectAll', 1, 250, 1]] },
+  { name: 'Especiales', items: [
+    ['chest', 'Cofre grande', 'Abre el cofre del día 7', 'chest', 1, 50, 1], ['ticket', 'Pase completo', 'Llega al escalón 30 del pase del mes', 'pass', 1, 150, 1],
+    ['consoles', 'Dos consolas', 'Vincula otra Xbox a tu progreso', 'linked', 1, 50, 1], ['download', 'Siempre al día', 'Actualiza Tube360 desde la app', 'updated', 1, 25, 1]] },
+];
+// Color: en una serie (mismo icono), bronce -> plata -> oro -> diamante -> Ultra; si va sola, su propio color.
+const SOLO = { wave: '#fde047', heart: '#ff4d8d', shirt: '#f472b6', gift: '#ec4899', palette: '#f43f5e', sparkles: '#22d3ee', frame: '#ffd23f',
+  tag: '#34d399', bars: '#a855f7', monitor: '#818cf8', trophy: '#ffd23f', chest: '#d97706', ticket: '#a78bfa', consoles: '#38bdf8', download: '#4ade80' };
+const all = [];
+for (const g of G) {
+  const bySeries = {};
+  for (const it of g.items) (bySeries[it[0]] ||= []).push(it);
+  g.list = g.items.map((it) => {
+    const series = bySeries[it[0]], idx = series.indexOf(it);
+    const [icon, name, desc, key, target, xp, isNew] = it;
+    const multi = series.length > 1 && !SOLO[icon] || ['heart'].includes(icon) && series.length > 1;
+    const tier = multi ? Math.min(4, Math.round(idx * 4 / Math.max(1, series.length - 1))) : -1;
+    const color = multi ? TIER[series.length === 2 ? [1, 2][idx] : tier] : (SOLO[icon] || TIER[2]);
+    const val = P[key];
+    const a = { icon, name, desc, key, target, xp, isNew: !!isNew, color, tier: multi ? (series.length === 2 ? [1, 2][idx] : tier) : -1, val, series, group: g.name };
+    a.on = val >= target; a.frac = Math.min(1, val / target);
+    all.push(a); return a;
+  });
+}
+all.forEach((a) => { a.seriesAch = a.series.map((it) => all.find((b) => b.name === it[1])); });
+
+function medal(a, size, opts = {}) {
+  const m = document.createElement('div');
+  const part = !a.on && a.frac > 0;
+  m.className = 'm ' + (a.on ? 'on' : 'off') + (part ? ' part' : '');
+  m.style.setProperty('--c', a.color); m.style.setProperty('--s', size + 'px');
+  m.innerHTML = `<div class="disc"><svg viewBox="0 0 24 24">${I[a.icon]}</svg></div>`;
+  if (part) {
+    const r = size / 2 + 2, c = 2 * Math.PI * r;
+    m.insertAdjacentHTML('beforeend', `<svg class="prog" viewBox="0 0 ${size + 8} ${size + 8}"><circle cx="${size / 2 + 4}" cy="${size / 2 + 4}" r="${r}" stroke="#2a2a30"/><circle cx="${size / 2 + 4}" cy="${size / 2 + 4}" r="${r}" stroke="${a.color}" stroke-dasharray="${c * a.frac} ${c}" transform="rotate(-90 ${size / 2 + 4} ${size / 2 + 4})"/></svg>`);
+  }
+  if (!a.on && !part) m.insertAdjacentHTML('beforeend', `<div class="tier" style="color:#71717a">🔒</div>`);
+  else if (a.tier >= 0 && !opts.noTier) m.insertAdjacentHTML('beforeend', `<div class="tier" style="color:${a.color}">${['I', 'II', 'III', 'IV', 'V'][a.tier]}</div>`);
+  if (a.isNew && !opts.noNew) m.insertAdjacentHTML('beforeend', '<div class="new">NUEVO</div>');
+  return m;
+}
+let sel = all[0];
+function render() {
+  const got = all.filter((a) => a.on).length;
+  document.getElementById('count').textContent = `${got} / ${all.length} desbloqueados`;
+  document.getElementById('totalBar').style.width = (got / all.length * 100) + '%';
+  const groups = document.getElementById('groups'); groups.replaceChildren();
+  for (const g of G) {
+    const s = document.createElement('div'); s.className = 'group';
+    const n = g.list.filter((a) => a.on).length;
+    s.innerHTML = `<h3>${g.name} <small>${n} / ${g.list.length}</small></h3>`;
+    const row = document.createElement('div'); row.className = 'row';
+    for (const a of g.list) { const m = medal(a, 70); if (a === sel) m.classList.add('sel'); m.onclick = () => { sel = a; render(); }; row.append(m); }
+    s.append(row); groups.append(s);
+  }
+  const d = document.getElementById('detail'); d.replaceChildren();
+  d.insertAdjacentHTML('beforeend', `<div style="color:var(--muted);font-size:13px">${sel.group}${sel.isNew ? ' · <b style="color:var(--a1)">NUEVO</b>' : ''}</div>`);
+  d.append(medal(sel, 128, { noNew: true }));
+  const tierTxt = sel.tier >= 0 ? ` · ${TIER_N[sel.tier]}` : '';
+  d.insertAdjacentHTML('beforeend', `<h2 style="color:${sel.on ? sel.color : 'var(--text)'}">${sel.name}</h2><p class="desc">${sel.desc}</p>`);
+  d.insertAdjacentHTML('beforeend', sel.on
+    ? `<span class="pill" style="background:#4ade8022;color:var(--green)">✓ Desbloqueado${tierTxt}</span>`
+    : `<span class="pill" style="background:#ffd23f1f;color:var(--gold)">+${sel.xp} EXP al conseguirlo${tierTxt}</span>`);
+  if (!sel.on && sel.target > 1) d.insertAdjacentHTML('beforeend', `<div class="bar"><span style="width:${sel.frac * 100}%;background:${sel.color}"></span></div><small>${sel.val.toLocaleString('es')} / ${sel.target.toLocaleString('es')}</small>`);
+  if (sel.seriesAch.length > 1) {
+    const sr = document.createElement('div'); sr.className = 'series';
+    sel.seriesAch.forEach((b) => { const m = medal(b, 40, { noNew: true, noTier: true }); if (b === sel) m.classList.add('sel'); m.onclick = () => { sel = b; render(); }; sr.append(m); });
+    d.insertAdjacentHTML('beforeend', '<div style="margin-top:20px;color:var(--muted);font-size:12px">Serie</div>'); d.append(sr);
+  }
+}
+render();
+</script>
+</body>
+</html>

@@ -3175,7 +3175,7 @@ int run(int argc, char** argv) {
   };
   auto saveSettings = [&]() {
     if (!settings.save(assets)) { toast = tr(K::SaveFailed); toastUntil = SDL_GetTicks() + 4000; }
-    if (screen == SETTINGS) progress.step(prog::STEP_CHANGE_SETTING);
+    if (screen == SETTINGS) { progress.step(prog::STEP_CHANGE_SETTING); progress.settingChanged(settingsRow); }
   };
   // "¡Gracias por actualizar!": uma vez, na primeira abertura de uma versão mais nova que a última vista.
   // Instalação nova (sem settings.txt) só registra a versão. XT_THANKS=1 força a janela para teste.
@@ -3712,7 +3712,7 @@ int run(int argc, char** argv) {
 #endif
         if (known && (!progressInit || want != progressOwner)) { progressInit = true; progressOwner = want; switchProgress(want); }
       }
-      if (screen == SETTINGS) progress.step(prog::STEP_OPEN_SETTINGS);
+      if (screen == SETTINGS) { progress.step(prog::STEP_OPEN_SETTINGS); progress.settingsVisit(); }
       if (progressUI.accentDirty) { progressUI.accentDirty = false; applyAccent(); progress.tick(now, true); }
       if (progress.active && progress.accent == prog::ACCENT_RAINBOW && !ui::fxOff()) { const float h = float(std::fmod(now / 1000.0 * 0.04, 1.0)); ui::A1 = hsv(h, .85f, 1); ui::A2 = hsv(h + .12f, .7f, 1); }
       barSkin = progress.active ? progress.bar : 0;

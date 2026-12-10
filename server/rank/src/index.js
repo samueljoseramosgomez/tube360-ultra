@@ -41,6 +41,8 @@ const validProg = (p) => p.length > 0 && p.length <= PROG_MAX
 // Índices de achInfo() en client/src/progress.hpp.
 const ACH_CHECK = [[7, 'streak', 3], [8, 'streak', 7], [9, 'streak', 30], [10, 'level', 10], [11, 'level', 25], [12, 'level', 50],
   [14, 'friends', 1], [15, 'friends', 5], [16, 'referred', 1]];
+// Logros de la 5.7.1 (índices 27 en adelante): van en `ach2`, con el bit = índice - 27.
+const ACH2_CHECK = [[2, 'streak', 100], [3, 'level', 75], [4, 'level', 99], [10, 'friends', 10], [11, 'hearts', 10], [12, 'hearts', 50]];
 function cleanProg(prog, cap) {
   const lines = prog.split('\n'), at = {};
   lines.forEach((l, i) => { const e = l.indexOf('='); if (e > 0) at[l.slice(0, e)] = i; });
@@ -53,12 +55,14 @@ function cleanProg(prog, cap) {
   clamp('streak', cap.streak); clamp('best', cap.best);
   clamp('bonus', cap.bonus); clamp('heart_xp', cap.hbonus); clamp('hearts', cap.hearts); clamp('invited', cap.refs);
   if (!cap.refBy && get('referred')) { set('referred', 0); set('referrer', ''); }
-  const ach = get('ach');
-  if (ach !== null) {
-    const val = { streak: Math.max(get('streak') ?? 0, get('best') ?? 0), level: levelOf(xp), friends: get('invited') ?? 0, referred: get('referred') ?? 0 };
-    let a = ach >>> 0;
-    for (const [bit, kind, need] of ACH_CHECK) if (val[kind] < need) a &= ~(1 << bit);
-    set('ach', a >>> 0);
+  const val = { streak: Math.max(get('streak') ?? 0, get('best') ?? 0), level: levelOf(xp), friends: get('invited') ?? 0,
+    referred: get('referred') ?? 0, hearts: get('hearts') ?? 0 };
+  for (const [k, checks] of [['ach', ACH_CHECK], ['ach2', ACH2_CHECK]]) {
+    const v = get(k);
+    if (v === null) continue;
+    let a = v >>> 0;
+    for (const [bit, kind, need] of checks) if (val[kind] < need) a &= ~(1 << bit);
+    set(k, a >>> 0);
   }
   return lines.join('\n');
 }
@@ -104,13 +108,15 @@ export async function submit(req, env, now = Date.now()) {
   const has = f.get('videos') !== null;
   const videos = int(f.get('videos'), 0, 10_000_000), minutes = int(f.get('minutes'), 0, 100_000_000);
   const best = int(f.get('best'), 0, 100_000), ach = int(f.get('ach'), 0, 2_147_483_647), act = int(f.get('act'), 0, 127);
+  const hasAch2 = f.get('ach2') !== null, ach2 = int(f.get('ach2'), 0, 2_147_483_647);  // logros de la 5.7.1
   const serverWeek = weekOf(Math.floor(now / 86_400_000));
   const hash = await sha256(key);
 
   const row = await env.DB.prepare(
-    'SELECT keyhash, name, frame, title, xp, streak, week, wxp, code, ref_by, refs, bonus, updated, created, league, grp, pweek, videos, minutes, best, ach, act, hearts, hbonus, prog, pver FROM players WHERE uid = ?').bind(uid).first();
+    'SELECT keyhash, name, frame, title, xp, streak, week, wxp, code, ref_by, refs, bonus, updated, created, league, grp, pweek, videos, minutes, best, ach, act, ach2, hearts, hbonus, prog, pver FROM players WHERE uid = ?').bind(uid).first();
   if (row && row.keyhash !== hash) return text('err\tbad_key', 403);
   const pv = has ? { videos, minutes, best, ach, act } : row ? { videos: row.videos, minutes: row.minutes, best: row.best, ach: row.ach, act: row.act } : { videos: 0, minutes: 0, best: 0, ach: 0, act: 0 };
+  pv.ach2 = has && hasAch2 ? ach2 : row ? row.ach2 : 0;
   // Cada jugador empieza el ranking en 0: la EXP que la consola ya tenía al entrar se guarda en `base` y los
   // puntos son xp - base. Así solo cuenta lo ganado desde que entró (y no hace falta un tope para el primer envío).
   const prevXp = row ? row.xp : xp;
@@ -145,18 +151,18 @@ export async function submit(req, env, now = Date.now()) {
   // Escrituras: si nada cambió (consola abierta en un menú), no se escribe; D1 cobra cada fila e índice escritos.
   if (!lg && row && newXp === row.xp && newWxp === row.wxp && serverWeek === row.week && newStreak === row.streak && name === row.name
       && frame === row.frame && title === row.title && row.code && pv.videos === row.videos && pv.minutes === row.minutes
-      && pv.best === row.best && pv.ach === row.ach && pv.act === row.act)
+      && pv.best === row.best && pv.ach === row.ach && pv.act === row.act && pv.ach2 === row.ach2)
     return reply(newXp, newWxp);
 
   await env.DB.prepare(
-    `INSERT INTO players (uid, keyhash, name, xp, base, level, streak, week, wxp, frame, title, code, updated, created, videos, minutes, best, ach, act)
-     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?12, ?9, ?9, ?13, ?14, ?15, ?16, ?17)
+    `INSERT INTO players (uid, keyhash, name, xp, base, level, streak, week, wxp, frame, title, code, updated, created, videos, minutes, best, ach, act, ach2)
+     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?12, ?9, ?9, ?13, ?14, ?15, ?16, ?17, ?18)
      ON CONFLICT(uid) DO UPDATE SET name = excluded.name, xp = excluded.xp, level = excluded.level, streak = excluded.streak,
        week = excluded.week, wxp = excluded.wxp, frame = excluded.frame, title = excluded.title, code = excluded.code,
        updated = excluded.updated, videos = excluded.videos, minutes = excluded.minutes, best = excluded.best, ach = excluded.ach,
-       act = excluded.act`
+       act = excluded.act, ach2 = excluded.ach2`
   ).bind(uid, hash, name, newXp, levelOf(newXp), newStreak, serverWeek, newWxp, now, frame, title, codeOf(uid),
-    pv.videos, pv.minutes, Math.max(pv.best, newStreak), pv.ach, pv.act).run();
+    pv.videos, pv.minutes, Math.max(pv.best, newStreak), pv.ach, pv.act, pv.ach2).run();
   if (lg) await env.DB.prepare('UPDATE players SET league = ?2, grp = ?3, pweek = ?4, pgrp = ?5, pwxp = ?6, lres = ?7 WHERE uid = ?1')
     .bind(uid, lg.league, lg.grp, lg.pweek, lg.pgrp, lg.pwxp, lg.lres).run();
   return reply(newXp, newWxp);
@@ -182,7 +188,7 @@ async function joinWeek(env, row, serverWeek) {
 }
 
 // Perfil al final de cada fila (5.5.1); las consolas viejas leen solo los 8 primeros campos.
-const prof = (r) => `\t${r.id ?? 0}\t${r.hearts ?? 0}\t${r.videos ?? 0}\t${r.minutes ?? 0}\t${r.best ?? 0}\t${r.ach ?? 0}\t${r.act ?? 0}`;
+const prof = (r) => `\t${r.id ?? 0}\t${r.hearts ?? 0}\t${r.videos ?? 0}\t${r.minutes ?? 0}\t${r.best ?? 0}\t${r.ach ?? 0}\t${r.act ?? 0}\t${r.ach2 ?? 0}`;
 
 // Mi grupo de la liga: como mucho ~20 filas, sin tabla en memoria.
 async function leagueBoard(uid, env, now) {
@@ -190,7 +196,7 @@ async function leagueBoard(uid, env, now) {
   const me = /^[0-9a-f]{16}$/.test(uid) ? await env.DB.prepare('SELECT league, grp, week, lres FROM players WHERE uid = ?').bind(uid).first() : null;
   if (!me || me.week !== wk || !me.grp) return text(`#\t0\t0\t0\t${me ? me.league || 0 : 0}\t0\t0\t0\n`);
   const { results } = await env.DB.prepare(
-    'SELECT uid, name, level, wxp AS score, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act FROM players WHERE week = ?1 AND grp = ?2 ORDER BY wxp DESC, updated ASC LIMIT 60').bind(wk, me.grp).all();
+    'SELECT uid, name, level, wxp AS score, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act, ach2 FROM players WHERE week = ?1 AND grp = ?2 ORDER BY wxp DESC, updated ASC LIMIT 60').bind(wk, me.grp).all();
   const n = results.length, i = results.findIndex((r) => r.uid === uid);
   const clean = (v) => String(v).replace(/[\t\r\n]/g, ' ');
   const lines = [`#\t${n}\t${i + 1}\t${i >= 0 ? results[i].score : 0}\t${me.league}\t${promoteN(n)}\t${demoteN(n)}\t${me.lres || 0}`];
@@ -244,8 +250,8 @@ async function standings(env, weekly, wk, now) {
   const c = boards.get(key);
   if (c && c.wk === wk && now - c.at < CACHE_MS && now >= c.at) return c;
   const stmt = env.DB.prepare(weekly
-    ? 'SELECT uid, name, level, wxp AS score, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act FROM players WHERE week = ?1 ORDER BY wxp DESC, updated ASC'
-    : 'SELECT uid, name, level, xp - base AS score, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act FROM players ORDER BY xp - base DESC, updated ASC');
+    ? 'SELECT uid, name, level, wxp AS score, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act, ach2 FROM players WHERE week = ?1 ORDER BY wxp DESC, updated ASC'
+    : 'SELECT uid, name, level, xp - base AS score, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act, ach2 FROM players ORDER BY xp - base DESC, updated ASC');
   const { results } = await (weekly ? stmt.bind(wk) : stmt).all();
   const fresh = { at: now, wk, top: results.slice(0, TOP_MAX), scores: results.map((r) => r.score),
     uids: new Set(results.map((r) => r.uid)) };
@@ -270,7 +276,7 @@ export async function top(url, env, now = Date.now()) {
   let rows = s.top.slice(0, n);
   if (/^[0-9a-f]{16}$/.test(uid)) {
     // Una sola fila: los puntos actuales del jugador, que pueden ser más nuevos que la tabla en memoria.
-    const me = await env.DB.prepare('SELECT name, xp, base, week, wxp, level, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act FROM players WHERE uid = ?').bind(uid).first();
+    const me = await env.DB.prepare('SELECT name, xp, base, week, wxp, level, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act, ach2 FROM players WHERE uid = ?').bind(uid).first();
     const mine = me ? (weekly ? (me.week === wk ? me.wxp : 0) : me.xp - me.base) : 0;
     // Todos aparecen, también con 0 puntos (en la semanal, si ya entraron esta semana).
     if (me && (!weekly || me.week === wk)) {

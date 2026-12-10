@@ -159,7 +159,7 @@ console.log('PASS');
 
 // ---- 5.5.1: perfiles y corazones ----
 {
-  const h1 = { uid: '1111111111111111', key: '1'.repeat(32), name: 'Corazon Uno', xp: 2000, level: 9, streak: 2, week, wxp: 0, videos: 50, minutes: 300, best: 8, ach: 5, act: 3 };
+  const h1 = { uid: '1111111111111111', key: '1'.repeat(32), name: 'Corazon Uno', xp: 2000, level: 9, streak: 2, week, wxp: 0, videos: 50, minutes: 300, best: 8, ach: 5, act: 3, ach2: 6 };
   const h2 = { uid: '2222222222222222', key: '2'.repeat(32), name: 'Corazon Dos', xp: 10, level: 1, streak: 1, week, wxp: 0 };
   now += DAY;
   await sendFull(h1); await sendFull(h2);
@@ -167,7 +167,7 @@ console.log('PASS');
   const id1 = idOf(h1.uid), id2 = idOf(h2.uid);
   // El perfil viaja al final de cada fila
   const line = (await boardFull('week', h1.uid)).trim().split('\n').find((l) => l.includes('Corazon Uno')).split('\t');
-  assert.deepEqual(line.slice(8), [String(id1), '0', '50', '300', '8', '5', '3']);
+  assert.deepEqual(line.slice(8), [String(id1), '0', '50', '300', '8', '5', '3', '6']);
   const give = async (who, to) => (await heart(form({ uid: who.uid, key: who.key, to }), env, now)).text();
   assert.equal(await give(h1, id1), 'err\tself');
   assert.equal(await give(h2, id1), 'err\tlevel');           // nivel bajo: no puede dar
@@ -225,7 +225,7 @@ console.log('PASS');
   // Trampa: progreso editado. El servidor lo corrige: EXP hasta lo que acepta el ranking, sin regalos que no dio, sin
   // logros de nivel 50 ni de amigos, racha limitada.
   now += HOUR;
-  await sendFull({ ...x1, xp: 99999, pv: 2, prog: 'xp=99999\nweek_xp=99999\nstreak=400\nbest=400\nbonus=5000\ninvited=9\nhearts=50\nreferred=1\nreferrer=Nadie\nach=' + ((1 << 12) | (1 << 15) | (1 << 16) | 1) + '\nvideos=7' });
+  await sendFull({ ...x1, xp: 99999, pv: 2, prog: 'xp=99999\nweek_xp=99999\nstreak=400\nbest=400\nbonus=5000\ninvited=9\nhearts=50\nreferred=1\nreferrer=Nadie\nach=' + ((1 << 12) | (1 << 15) | (1 << 16) | 1) + '\nach2=' + ((1 << 4) | (1 << 11) | 1) + '\nvideos=7' });
   const cheat = Object.fromEntries(stored().split('\n').map((l) => l.split('=')));
   const accepted = db.prepare('SELECT xp FROM players WHERE uid = ?').get(x1.uid).xp;
   assert.ok(Number(cheat.xp) <= accepted + 40 && Number(cheat.xp) < 1000, cheat.xp);
@@ -233,7 +233,7 @@ console.log('PASS');
   assert.ok(Number(cheat.streak) <= 10 && Number(cheat.best) <= 10);
   assert.equal(cheat.bonus, '0'); assert.equal(cheat.invited, '0'); assert.equal(cheat.hearts, '0');
   assert.equal(cheat.referred, '0'); assert.equal(cheat.referrer, '');
-  assert.equal(cheat.ach, '1'); assert.equal(cheat.videos, '7');  // lo que no se puede comprobar se queda
+  assert.equal(cheat.ach, '1'); assert.equal(cheat.ach2, '1'); assert.equal(cheat.videos, '7');  // lo que no se puede comprobar se queda
   // Máximo 3 Xbox nuevas en 30 días (la de antes ya cuenta 1)
   const newLink = async (t = now) => (await (await link(form({ uid: x1.uid, key: x1.key, prog: 'xp=500' }), env, t)).text()).split('\t')[1];
   const ipReq = (o, ip) => { const r = form(o); r.headers = new Headers({ 'cf-connecting-ip': ip }); return r; };

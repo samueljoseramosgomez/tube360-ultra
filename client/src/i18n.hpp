@@ -632,6 +632,14 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ProgAvatarHint, "Every 5 levels, a new animated frame for your profile photo.", "A cada 5 níveis, um marco animado novo para sua foto de perfil.", "Cada 5 niveles, un marco animado nuevo para tu foto de perfil.") \
   X(ProgAvatarLeft, "%d levels to go", "Faltam %d níveis", "Faltan %d niveles") \
   X(ProgAvatarOn, "Your current frame", "Seu marco atual", "Tu marco actual") \
+  X(ProgAchWeeksN, "Complete %d perfect weeks", "Complete %d semanas perfeitas", "Completa %d semanas perfectas") \
+  X(ProgAchHearts, "Receive %d hearts in the league", "Receba %d corações na liga", "Recibe %d corazones en la liga") \
+  X(ProgAchCollectAll, "Complete all %d collections", "Complete as %d coleções", "Completa las %d colecciones") \
+  X(ProgAchChest, "Open the big chest on day 7", "Abra o baú grande do dia 7", "Abre el cofre grande del día 7") \
+  X(ProgAchPass, "Reach step %d of the monthly pass", "Chegue ao degrau %d do passe do mês", "Llega al escalón %d del pase del mes") \
+  X(ProgAchLinked, "Link another Xbox to your progress", "Vincule outro Xbox ao seu progresso", "Vincula otra Xbox a tu progreso") \
+  X(ProgAchUpdated, "Update Tube360 from the app", "Atualize o Tube360 pelo app", "Actualiza Tube360 desde la app") \
+  X(ProgWhySettings, "Settings", "Configurações", "Configuración") \
   X(ProgGiveHeart, "Give a heart", "Dar coração", "Dar corazón") \
   X(ProgHeartSent, "Heart sent!", "Coração enviado!", "¡Corazón enviado!") \
   X(ProgHeartAlready, "You already gave one today", "Você já deu um hoje", "Ya le diste uno hoy") \

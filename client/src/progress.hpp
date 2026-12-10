@@ -357,7 +357,7 @@ inline string accountFile(const string& account) {
 // ---------- Guia de boas-vindas ----------
 enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
 enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE, R_UPDATE,
-              R_CHEST, R_PASS, R_DAYVIDEO, R_GUEST, R_HEARTS, R_SHIELD, R_LOST, R_NOTE };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
+              R_CHEST, R_PASS, R_DAYVIDEO, R_GUEST, R_HEARTS, R_SHIELD, R_LOST, R_NOTE, R_SETTINGS };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
 
 // ---------- Cofre diário, protetor de racha e passe do mês ----------
 // Cofre: um por dia; o calendário vai do dia 1 ao 7 (o 7 é o cofre grande) e volta ao 1 se pular um dia.
@@ -383,30 +383,35 @@ struct Mission { int kind = 0, target = 0, xp = 0; };
 
 // ---------- Conquistas ----------
 // Uma vez só cada; o tipo diz o que conta e o alvo, quanto.
-enum AchKind { A_VIDEOS, A_MINUTES, A_STREAK, A_LEVEL, A_GOALS, A_FRIENDS, A_WEEKS, A_MISSIONS, A_EQUIP, A_GIFT, A_REFERRED, A_COLLECT };  // A_COLLECT: target = categoria
-struct AchInfo { int kind, target, xp; uint32_t color; Name name; };
-inline constexpr int ACH_COUNT = 27;
+enum AchKind { A_VIDEOS, A_MINUTES, A_STREAK, A_LEVEL, A_GOALS, A_FRIENDS, A_WEEKS, A_MISSIONS, A_EQUIP, A_GIFT, A_REFERRED, A_COLLECT,  // A_COLLECT: target = categoria
+               A_HEARTS, A_COLLECT_ALL, A_CHEST, A_PASS, A_LINKED, A_UPDATED };  // 5.7.1
+// tier: degrau na série do mesmo tipo (0 bronze, 1 prata, 2 ouro, 3 diamante, 4 ultra; -1 = sozinha). A cor segue o degrau.
+struct AchInfo { int kind, target, xp; uint32_t color; Name name; int tier = -1; };
+// As 27 primeiras são as de antes da 5.7.1 (campo "ach"); as novas vão em "ach2" (bit = índice - ACH_OLD).
+inline constexpr int ACH_COUNT = 45, ACH_OLD = 27;
+inline constexpr uint64_t ACH_LOW = (uint64_t(1) << ACH_OLD) - 1;
+inline constexpr uint32_t ACH_T0 = 0xcd7f32, ACH_T1 = 0xcbd5e1, ACH_T2 = 0xffd23f, ACH_T3 = 0x67e8f9, ACH_T4 = 0xff1744;
 inline const AchInfo& achInfo(int i) {
     static const AchInfo table[ACH_COUNT] = {
-        {A_VIDEOS, 1, 25, 0xf87171, {{"First video", "Primeiro vídeo", "Primer vídeo", "أول فيديو"}}},
-        {A_VIDEOS, 10, 25, 0xfb7185, {{"Getting hooked", "Pegando o gosto", "Enganchado", "بداية الشغف"}}},
-        {A_VIDEOS, 100, 50, 0xf43f5e, {{"Binge watcher", "Maratonista de vídeos", "Maratón de vídeos", "مشاهد نهم"}}},
-        {A_VIDEOS, 500, 100, 0xe11d48, {{"Video legend", "Lenda dos vídeos", "Leyenda del vídeo", "أسطورة الفيديو"}}},
-        {A_MINUTES, 60, 25, 0x38bdf8, {{"First hour", "Primeira hora", "Primera hora", "الساعة الأولى"}}},
-        {A_MINUTES, 600, 50, 0x0ea5e9, {{"Ten hours", "Dez horas", "Diez horas", "عشر ساعات"}}},
-        {A_MINUTES, 3000, 100, 0x0284c7, {{"Fifty hours", "Cinquenta horas", "Cincuenta horas", "خمسون ساعة"}}},
-        {A_STREAK, 3, 25, 0xfb923c, {{"On a roll", "Embalado", "En racha", "على الطريق"}}},
-        {A_STREAK, 7, 50, 0xf97316, {{"Full week", "Semana completa", "Semana completa", "أسبوع كامل"}}},
-        {A_STREAK, 30, 100, 0xea580c, {{"Unstoppable", "Imparável", "Imparable", "لا يمكن إيقافه"}}},
-        {A_LEVEL, 10, 25, 0xa78bfa, {{"Level 10", "Nível 10", "Nivel 10", "المستوى 10"}}},
-        {A_LEVEL, 25, 50, 0x8b5cf6, {{"Level 25", "Nível 25", "Nivel 25", "المستوى 25"}}},
-        {A_LEVEL, 50, 100, 0x7c3aed, {{"Level 50", "Nível 50", "Nivel 50", "المستوى 50"}}},
-        {A_GOALS, 7, 50, 0x34d399, {{"Goal getter", "Cumpridor de metas", "Cumplidor", "محقق الأهداف"}}},
-        {A_FRIENDS, 1, 50, 0xfbbf24, {{"Friendly", "Amigável", "Amistoso", "ودود"}}},
-        {A_FRIENDS, 5, 100, 0xf59e0b, {{"Squad leader", "Líder da turma", "Líder del grupo", "قائد الفريق"}}},
+        {A_VIDEOS, 1, 25, ACH_T0, {{"First video", "Primeiro vídeo", "Primer vídeo", "أول فيديو"}}, 0},
+        {A_VIDEOS, 10, 25, ACH_T1, {{"Getting hooked", "Pegando o gosto", "Enganchado", "بداية الشغف"}}, 1},
+        {A_VIDEOS, 100, 50, ACH_T2, {{"Binge watcher", "Maratonista de vídeos", "Maratón de vídeos", "مشاهد نهم"}}, 2},
+        {A_VIDEOS, 500, 100, ACH_T3, {{"Video legend", "Lenda dos vídeos", "Leyenda del vídeo", "أسطورة الفيديو"}}, 3},
+        {A_MINUTES, 60, 25, ACH_T0, {{"First hour", "Primeira hora", "Primera hora", "الساعة الأولى"}}, 0},
+        {A_MINUTES, 600, 50, ACH_T1, {{"Ten hours", "Dez horas", "Diez horas", "عشر ساعات"}}, 1},
+        {A_MINUTES, 3000, 100, ACH_T3, {{"Fifty hours", "Cinquenta horas", "Cincuenta horas", "خمسون ساعة"}}, 3},
+        {A_STREAK, 3, 25, ACH_T0, {{"On a roll", "Embalado", "En racha", "على الطريق"}}, 0},
+        {A_STREAK, 7, 50, ACH_T1, {{"Full week", "Semana completa", "Semana completa", "أسبوع كامل"}}, 1},
+        {A_STREAK, 30, 100, ACH_T3, {{"Unstoppable", "Imparável", "Imparable", "لا يمكن إيقافه"}}, 3},
+        {A_LEVEL, 10, 25, ACH_T0, {{"Level 10", "Nível 10", "Nivel 10", "المستوى 10"}}, 0},
+        {A_LEVEL, 25, 50, ACH_T1, {{"Level 25", "Nível 25", "Nivel 25", "المستوى 25"}}, 1},
+        {A_LEVEL, 50, 100, ACH_T3, {{"Level 50", "Nível 50", "Nivel 50", "المستوى 50"}}, 3},
+        {A_GOALS, 7, 50, ACH_T0, {{"Goal getter", "Cumpridor de metas", "Cumplidor", "محقق الأهداف"}}, 0},
+        {A_FRIENDS, 1, 50, ACH_T0, {{"Friendly", "Amigável", "Amistoso", "ودود"}}, 0},
+        {A_FRIENDS, 5, 100, ACH_T2, {{"Squad leader", "Líder da turma", "Líder del grupo", "قائد الفريق"}}, 2},
         {A_REFERRED, 1, 25, 0xfde047, {{"Welcome, friend", "Bem-vindo, amigo", "Bienvenido, amigo", "أهلًا يا صديق"}}},
-        {A_WEEKS, 1, 50, 0x2dd4bf, {{"Perfect week", "Semana perfeita", "Semana perfecta", "أسبوع مثالي"}}},
-        {A_MISSIONS, 10, 100, 0x14b8a6, {{"Mission expert", "Especialista em missões", "Experto en misiones", "خبير المهام"}}},
+        {A_WEEKS, 1, 50, ACH_T0, {{"Perfect week", "Semana perfeita", "Semana perfecta", "أسبوع مثالي"}}, 0},
+        {A_MISSIONS, 10, 100, ACH_T1, {{"Mission expert", "Especialista em missões", "Experto en misiones", "خبير المهام"}}, 1},
         {A_EQUIP, 1, 25, 0xf472b6, {{"New look", "Visual novo", "Nuevo look", "مظهر جديد"}}},
         {A_GIFT, 1, 25, 0xec4899, {{"Party time", "Hora da festa", "Hora de fiesta", "وقت الاحتفال"}}},
         {A_COLLECT, CAT_ACCENT, 150, 0xf43f5e, {{"Color collector", "Colecionador de cores", "Coleccionista de colores", "جامع الألوان"}}},
@@ -415,8 +420,40 @@ inline const AchInfo& achInfo(int i) {
         {A_COLLECT, CAT_TITLE, 150, 0x34d399, {{"Title collector", "Colecionador de títulos", "Coleccionista de títulos", "جامع الألقاب"}}},
         {A_COLLECT, CAT_BAR, 150, 0xa855f7, {{"Bar collector", "Colecionador de barras", "Coleccionista de barras", "جامع الأشرطة"}}},
         {A_COLLECT, CAT_SAVER, 150, 0x818cf8, {{"Screensaver collector", "Colecionador de proteções", "Coleccionista de salvapantallas", "جامع شاشات التوقف"}}},
+        // 5.7.1
+        {A_VIDEOS, 1000, 200, ACH_T4, {{"A thousand videos", "Mil vídeos", "Mil vídeos", "ألف فيديو"}}, 4},
+        {A_MINUTES, 6000, 200, ACH_T4, {{"A hundred hours", "Cem horas", "Cien horas", "مئة ساعة"}}, 4},
+        {A_STREAK, 100, 250, ACH_T4, {{"Centurion", "Centenário", "Centenario", "مئة يوم"}}, 4},
+        {A_LEVEL, 75, 150, ACH_T4, {{"Level 75", "Nível 75", "Nivel 75", "المستوى 75"}}, 4},
+        {A_LEVEL, 99, 250, ACH_T2, {{"Max level", "Nível máximo", "Nivel máximo", "المستوى الأقصى"}}},
+        {A_GOALS, 30, 100, ACH_T2, {{"Consistent", "Constante", "Constante", "مثابر"}}, 2},
+        {A_GOALS, 100, 200, ACH_T4, {{"Iron discipline", "Disciplina de ferro", "Disciplina de hierro", "انضباط حديدي"}}, 4},
+        {A_MISSIONS, 50, 200, ACH_T2, {{"Mission hunter", "Caçador de missões", "Cazador de misiones", "صياد المهام"}}, 2},
+        {A_WEEKS, 4, 100, ACH_T2, {{"Perfect month", "Mês perfeito", "Mes perfecto", "شهر مثالي"}}, 2},
+        {A_WEEKS, 12, 200, ACH_T4, {{"Perfect quarter", "Trimestre perfeito", "Trimestre perfecto", "فصل مثالي"}}, 4},
+        {A_FRIENDS, 10, 200, ACH_T4, {{"Popular", "Popular", "Popular", "محبوب الجميع"}}, 4},
+        {A_HEARTS, 10, 50, ACH_T1, {{"Beloved", "Querido", "Querido", "محبوب"}}, 1},
+        {A_HEARTS, 50, 150, ACH_T2, {{"Idol", "Ídolo", "Ídolo", "نجم"}}, 2},
+        {A_COLLECT_ALL, CAT_COUNT, 250, 0xffd23f, {{"Collected it all", "Coleção completa", "Todo coleccionado", "جمعت كل شيء"}}},
+        {A_CHEST, 1, 50, 0xd97706, {{"Big chest", "Baú grande", "Cofre grande", "الصندوق الكبير"}}},
+        {A_PASS, PASS_TIERS, 150, 0xa78bfa, {{"Full pass", "Passe completo", "Pase completo", "التذكرة كاملة"}}},
+        {A_LINKED, 1, 50, 0x38bdf8, {{"Two consoles", "Dois consoles", "Dos consolas", "جهازان"}}},
+        {A_UPDATED, 1, 25, 0x4ade80, {{"Always up to date", "Sempre em dia", "Siempre al día", "دائمًا محدّث"}}},
     };
     return table[std::clamp(i, 0, ACH_COUNT - 1)];
+}
+// Ordem na tela: por grupo (vídeos, tempo, racha, nível, metas e missões, amigos, coleção, especiais).
+inline constexpr int ACH_GROUPS = 8;
+inline const int ACH_ORDER[ACH_COUNT] = {0, 1, 2, 3, 27,  4, 5, 6, 28,  7, 8, 9, 29,  10, 11, 12, 30, 31,  13, 32, 33, 18, 34, 17, 35, 36,
+                                         14, 15, 37, 16, 38, 39,  19, 20, 21, 22, 23, 24, 25, 26, 40,  41, 42, 43, 44};
+inline int achGroupOf(int pos) { const int end[ACH_GROUPS] = {5, 9, 13, 18, 26, 32, 41, 45}; int gi = 0; while (gi < ACH_GROUPS - 1 && pos >= end[gi]) ++gi; return gi; }
+inline const Name& achGroupName(int gi) {
+    static const Name n[ACH_GROUPS] = {
+        {{"Videos", "Vídeos", "Vídeos", "الفيديوهات"}}, {{"Watch time", "Tempo assistindo", "Tiempo viendo", "وقت المشاهدة"}},
+        {{"Streak", "Sequência", "Racha", "الأيام المتتالية"}}, {{"Level", "Nível", "Nivel", "المستوى"}},
+        {{"Goals and missions", "Metas e missões", "Metas y misiones", "الأهداف والمهام"}}, {{"Friends", "Amigos", "Amigos", "الأصدقاء"}},
+        {{"Collection", "Coleção", "Colección", "المجموعة"}}, {{"Specials", "Especiais", "Especiales", "خاصة"}}};
+    return n[std::clamp(gi, 0, ACH_GROUPS - 1)];
 }
 
 // Convites: código de 8 caracteres tirado dos primeiros 40 bits do uid (igual ao servidor), sem 0/O nem 1/I.
@@ -519,7 +556,9 @@ struct Progress {
     bool referred = false; string referrer;  // já usei o código de alguém (e de quem)
     int wkMin = 0, wkVid = 0, wkGoals = 0, wkBonus = 0;  // da semana: minutos, vídeos, metas e EXP de missões/conquistas
     unsigned wkDone = 0;     // missões cumpridas na semana (bits 0-2; bit 3 = bônus)
-    uint32_t ach = 0;        // conquistas (bit i = achInfo(i))
+    uint64_t ach = 0;        // conquistas (bit i = achInfo(i))
+    int setDay = 0; uint64_t setMask = 0;  // Configuração (5.7.1): dia em que a visita deu EXP; opções que já deram EXP (bit = linha)
+    int updGot = 0;          // já ganhou a recompensa de atualizar pelo app (conquista "Sempre em dia")
     int goalsTotal = 0, missionsTotal = 0, weeksDone = 0;
     int updBuild = 0;        // última versão do app que já deu a recompensa de atualizar
     uint32_t owned[CAT_COUNT] = {};        // objetos ganhos no cofre ou no passe (bit i)
@@ -680,6 +719,12 @@ struct Progress {
         case A_EQUIP: return equippedAny() ? 1 : 0;
         case A_GIFT: return anyGift() ? 1 : 0;
         case A_COLLECT: return collected(achInfo(i).target);
+        case A_HEARTS: return heartsGot;
+        case A_COLLECT_ALL: { int n = 0; for (int c = 0; c < CAT_COUNT; ++c) n += collected(c) >= catCount(c) ? 1 : 0; return n; }
+        case A_CHEST: return chestRun >= CHEST_DAYS ? 1 : 0;
+        case A_PASS: return passTier;
+        case A_LINKED: return linked ? 1 : 0;
+        case A_UPDATED: return updGot;
         default: return referred ? 1 : 0;
         }
     }
@@ -689,7 +734,17 @@ struct Progress {
         if (!active || build <= 0 || updBuild >= build) return;
         const bool give = (updBuild > 0 || justUpdated) && welcomed;
         updBuild = build; dirty = true;
-        if (give) add(UPDATE_XP, R_UPDATE);
+        if (give) { updGot = 1; add(UPDATE_XP, R_UPDATE); }
+    }
+    // Configuração (5.7.1): +SETTINGS_XP ao entrar (uma vez por dia) e por cada opção mudada (a primeira vez de cada uma).
+    static constexpr int SETTINGS_XP = 10;
+    void settingsVisit() {
+        if (!active || !welcomed || !date.valid || setDay == date.day) return;
+        setDay = date.day; dirty = true; add(SETTINGS_XP, R_SETTINGS);
+    }
+    void settingChanged(int row) {
+        if (!active || !welcomed || row < 0 || row > 63 || ((setMask >> row) & 1u)) return;
+        setMask |= uint64_t(1) << row; dirty = true; add(SETTINGS_XP, R_SETTINGS, row);
     }
     int achTarget(int i) const { const auto& a = achInfo(i); return a.kind == A_COLLECT ? catCount(a.target) : a.target; }
     bool achieved(int i) const { return (ach >> i) & 1u; }
@@ -755,7 +810,7 @@ struct Progress {
             }
             for (int i = 0; i < ACH_COUNT; ++i) {
                 if (achieved(i) || achValue(i) < achTarget(i)) continue;
-                ach |= 1u << i; dirty = true; add(achInfo(i).xp, R_ACHIEVE, i); again = true;
+                ach |= uint64_t(1) << i; dirty = true; add(achInfo(i).xp, R_ACHIEVE, i); again = true;
             }
         }
         checking = false;
@@ -926,7 +981,11 @@ struct Progress {
                 else if (k == "wk_goals") wkGoals = std::max(0, i);
                 else if (k == "wk_bonus") wkBonus = std::max(0, i);
                 else if (k == "wk_done") wkDone = unsigned(i) & 15u;
-                else if (k == "ach") ach = uint32_t(std::strtoul(v.c_str(), nullptr, 10)) & ((1u << ACH_COUNT) - 1);
+                else if (k == "ach") ach = (ach & ~ACH_LOW) | (uint64_t(std::strtoul(v.c_str(), nullptr, 10)) & ACH_LOW);
+                else if (k == "ach2") ach = (ach & ACH_LOW) | ((uint64_t(std::strtoul(v.c_str(), nullptr, 10)) & ((uint64_t(1) << (ACH_COUNT - ACH_OLD)) - 1)) << ACH_OLD);
+                else if (k == "set_day") setDay = i;
+                else if (k == "set_mask") setMask = std::strtoull(v.c_str(), nullptr, 10);
+                else if (k == "upd_got") updGot = i != 0;
                 else if (k == "goals_total") goalsTotal = std::max(0, i);
                 else if (k == "missions_total") missionsTotal = std::max(0, i);
                 else if (k == "weeks_done") weeksDone = std::max(0, i);
@@ -971,7 +1030,9 @@ struct Progress {
                 guide, welcomed ? 1 : 0, guideDone ? 1 : 0, accent, effect, seasonal ? 1 : 0, frame, title, bar, useNick ? 1 : 0);
         appendf(s, "bonus=%d\ninvited=%d\nreferred=%d\nreferrer=%s\nsaver=%d\n", bonusGot, invited, referred ? 1 : 0, referrer.c_str(), saver);
         appendf(s, "wk_min=%d\nwk_vid=%d\nwk_goals=%d\nwk_bonus=%d\nwk_done=%u\nach=%u\ngoals_total=%d\nmissions_total=%d\nweeks_done=%d\nupd_build=%d\n",
-                wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach), goalsTotal, missionsTotal, weeksDone, updBuild);
+                wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach & ACH_LOW), goalsTotal, missionsTotal, weeksDone, updBuild);
+        appendf(s, "ach2=%u\nset_day=%d\nupd_got=%d\n", unsigned(ach >> ACH_OLD), setDay, updGot);
+        s += "set_mask=" + std::to_string((unsigned long long)setMask) + "\n";
         appendf(s, "chest_day=%d\nchest_run=%d\nchest_keys=%d\nshields=%d\npass_month=%d\npass_xp=%d\npass_tier=%d\n",
                 chestDay, chestRun, chestKeys, shields, passMonth, passXp, passTier);
         if (!forSync) appendf(s, "lg_week=%d\nlg_rank=%d\nlg_seen=%d\nseen_ach=%d\nseen_items=%d\nlinked=%d\nsync_ver=%d\n",
@@ -1049,6 +1110,7 @@ struct Progress {
         shields = std::clamp(S.shields + shields - B.shields, 0, MAX_SHIELDS);
         // conquistas, objetos e presentes de temporada
         ach |= S.ach;
+        setMask |= S.setMask; setDay = std::max(setDay, S.setDay); updGot = std::max(updGot, S.updGot);
         for (int c = 0; c < CAT_COUNT; ++c) owned[c] |= S.owned[c];
         for (int i = 1; i < S_COUNT; ++i) gift[i] = std::max(gift[i], S.gift[i]);
         guide |= S.guide; welcomed = welcomed || S.welcomed; guideDone = guideDone || S.guideDone;

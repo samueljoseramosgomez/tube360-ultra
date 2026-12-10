@@ -145,6 +145,14 @@ inline const char* arabic(Key key) {
     case Key::ProgAvatarFx: return "صورة متحركة";
     case Key::ProgAvatarAt: return "تُفتح في المستوى %d";
     case Key::ProgAvatarOn: return "إطارك الحالي";
+    case Key::ProgAchWeeksN: return "أكمل %d أسابيع مثالية";
+    case Key::ProgAchHearts: return "احصل على %d قلبًا في الدوري";
+    case Key::ProgAchCollectAll: return "أكمل كل المجموعات الـ %d";
+    case Key::ProgAchChest: return "افتح الصندوق الكبير في اليوم 7";
+    case Key::ProgAchPass: return "اوصل إلى الدرجة %d من تذكرة الشهر";
+    case Key::ProgAchLinked: return "اربط جهاز Xbox آخر بتقدمك";
+    case Key::ProgAchUpdated: return "حدّث Tube360 من التطبيق";
+    case Key::ProgWhySettings: return "الإعدادات";
     case Key::ProgGiveHeart: return "أرسل قلبًا";
     case Key::ProgHeartSent: return "تم إرسال القلب!";
     case Key::ProgHearts: return "القلوب";

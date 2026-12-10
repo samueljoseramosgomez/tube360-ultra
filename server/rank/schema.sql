@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS players (
   minutes INTEGER NOT NULL DEFAULT 0,
   best    INTEGER NOT NULL DEFAULT 0,
   ach     INTEGER NOT NULL DEFAULT 0,
+  ach2    INTEGER NOT NULL DEFAULT 0,  -- logros de la 5.7.1 (bit = índice - 27)
   act     INTEGER NOT NULL DEFAULT 0,
   hearts  INTEGER NOT NULL DEFAULT 0,  -- corazones recibidos (total)
   hbonus  INTEGER NOT NULL DEFAULT 0,  -- EXP de corazones recibida (ya sumada en xp): +100 cada 10
