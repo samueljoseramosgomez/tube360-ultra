@@ -10,6 +10,7 @@
 //   - Guia: +25 de boas-vindas, +20 por passo e +50 ao terminar.
 //   - Presente de temporada: +30 na primeira abertura em cada data comemorativa do ano.
 #include <algorithm>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -528,6 +529,8 @@ struct Progress {
     string dayVideo; int dayVideoDay = 0; bool dayVideoDone = false;  // vídeo do dia (Início): EXP extra uma vez
     int seenAch = -1, seenItems = -1;              // conquistas e objetos que já tinha na última visita ao Progresso (-1: ainda não visitou)
     int lgWeek = 0, lgRank = 0, lgSeen = 0;         // liga: semana e posição vistas por último; semana cujo resultado já avisou
+    bool linked = false; int syncVer = 0;           // Xbox vinculadas (5.6): versão do progresso no servidor que esta Xbox já tem
+    string baseText;                               // esse progresso (o último em comum com o servidor), em progress-…-sync.txt
     // Sessão
     bool checking = false;
     bool active = false;     // só com sessão iniciada: sem conta não ganha EXP nem entra no ranking
@@ -855,13 +858,26 @@ struct Progress {
         checkIn();  // os avisos "+EXP" ficam na fila até a Home estar livre
     }
 
+    static string readFile(const string& path) {
+        string out;
+        if (FILE* f = std::fopen(path.c_str(), "rb")) { char b[1024]; size_t n; while ((n = std::fread(b, 1, sizeof b, f)) > 0) out.append(b, n); std::fclose(f); }
+        return out;
+    }
+    string syncPath() const { return dir + (file.size() > 4 ? file.substr(0, file.size() - 4) : file) + "-sync.txt"; }
     void load() {
         FILE* f = std::fopen((dir + file).c_str(), "r");
         if (!f) return;
+        std::fclose(f);
         existed = true;
-        char line[256];
-        while (std::fgets(line, sizeof(line), f)) {
-            string s = line;
+        parse(readFile(dir + file));
+        if (linked) baseText = readFile(syncPath());
+    }
+    // Lê "chave=valor" por linha (arquivo do progresso ou o progresso que veio do servidor).
+    void parse(const string& all) {
+        size_t pos = 0;
+        while (pos < all.size()) {
+            size_t nl = all.find('\n', pos); if (nl == string::npos) nl = all.size();
+            string s = all.substr(pos, std::min<size_t>(nl - pos, 255)); pos = nl + 1;
             while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ')) s.pop_back();
             size_t eq = s.find('='); if (eq == string::npos) continue;
             string k = s.substr(0, eq), v = s.substr(eq + 1);
@@ -932,35 +948,138 @@ struct Progress {
                 else if (k == "heart_xp") heartXpGot = std::max(0, i);
                 else if (k == "heart_day") heartDay = std::max(0, i);
                 else if (k == "seen_items") seenItems = std::max(-1, i);
+                else if (k == "linked") linked = i != 0;
+                else if (k == "sync_ver") syncVer = std::max(0, i);
                 else if (k.compare(0, 4, "own_") == 0) { const int c = std::atoi(k.c_str() + 4); if (c >= 0 && c < CAT_COUNT) owned[c] = uint32_t(std::strtoul(v.c_str(), nullptr, 10)); }
             }
         }
-        std::fclose(f);
+    }
+    static void appendf(string& s, const char* fmt, ...) {
+        char b[600]; va_list ap; va_start(ap, fmt); const int n = std::vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
+        if (n > 0) s.append(b, size_t(std::min(n, int(sizeof b) - 1)));
+    }
+    // O progresso em texto. forSync: o que vai para o servidor quando há Xbox vinculadas (sem id, chave nem o que é
+    // só desta consola, como o que já viu na liga).
+    string text(bool forSync) const {
+        string s;
+        if (!forSync) appendf(s, "uid=%s\nkey=%s\n", uid.c_str(), key.c_str());
+        appendf(s, "name=%s\nxp=%d\nweek=%d\nweek_xp=%d\nstreak=%d\nbest=%d\nlast_day=%d\nactive=%u\n",
+                name.c_str(), xp, week, weekXp, streak, best, lastDay, unsigned(activeMask));
+        appendf(s, "today=%d\ntoday_xp=%d\ntoday_watch=%d\ntoday_video=%d\ngoal_done=%d\nminutes=%d\nvideos=%d\n",
+                todayDay, todayXp, todayWatch, todayVideo, goalDone ? 1 : 0, minutes, videos);
+        appendf(s, "guide=%u\nwelcomed=%d\nguide_done=%d\naccent=%d\neffect=%d\nseasonal=%d\nframe=%d\ntitle=%d\nbar=%d\nnick=%d\n",
+                guide, welcomed ? 1 : 0, guideDone ? 1 : 0, accent, effect, seasonal ? 1 : 0, frame, title, bar, useNick ? 1 : 0);
+        appendf(s, "bonus=%d\ninvited=%d\nreferred=%d\nreferrer=%s\nsaver=%d\n", bonusGot, invited, referred ? 1 : 0, referrer.c_str(), saver);
+        appendf(s, "wk_min=%d\nwk_vid=%d\nwk_goals=%d\nwk_bonus=%d\nwk_done=%u\nach=%u\ngoals_total=%d\nmissions_total=%d\nweeks_done=%d\nupd_build=%d\n",
+                wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach), goalsTotal, missionsTotal, weeksDone, updBuild);
+        appendf(s, "chest_day=%d\nchest_run=%d\nchest_keys=%d\nshields=%d\npass_month=%d\npass_xp=%d\npass_tier=%d\n",
+                chestDay, chestRun, chestKeys, shields, passMonth, passXp, passTier);
+        if (!forSync) appendf(s, "lg_week=%d\nlg_rank=%d\nlg_seen=%d\nseen_ach=%d\nseen_items=%d\nlinked=%d\nsync_ver=%d\n",
+                              lgWeek, lgRank, lgSeen, seenAch, seenItems, linked ? 1 : 0, syncVer);
+        appendf(s, "day_video=%s\nday_video_day=%d\nday_video_done=%d\n", dayVideo.c_str(), dayVideoDay, dayVideoDone ? 1 : 0);
+        appendf(s, "hearts=%d\nheart_xp=%d\nheart_day=%d\nheart_given=%s\n", heartsGot, heartXpGot, heartDay, heartGiven.c_str());
+        for (int c = 0; c < CAT_COUNT; ++c) if (owned[c]) appendf(s, "own_%d=%u\n", c, unsigned(owned[c]));
+        for (int i = 1; i < S_COUNT; ++i) if (gift[i]) appendf(s, "gift_%s=%d\n", seasonInfo(i).key, gift[i]);
+        return s;
     }
     bool save() {
         if (!active || uid.empty()) return false;
         string tmp = dir + "progress.tmp", dest = dir + file;
         FILE* f = std::fopen(tmp.c_str(), "w"); if (!f) return false;
-        bool ok = std::fprintf(f, "uid=%s\nkey=%s\nname=%s\nxp=%d\nweek=%d\nweek_xp=%d\nstreak=%d\nbest=%d\nlast_day=%d\nactive=%u\n",
-                               uid.c_str(), key.c_str(), name.c_str(), xp, week, weekXp, streak, best, lastDay, unsigned(activeMask)) > 0;
-        ok = ok && std::fprintf(f, "today=%d\ntoday_xp=%d\ntoday_watch=%d\ntoday_video=%d\ngoal_done=%d\nminutes=%d\nvideos=%d\n",
-                                todayDay, todayXp, todayWatch, todayVideo, goalDone ? 1 : 0, minutes, videos) > 0;
-        ok = ok && std::fprintf(f, "guide=%u\nwelcomed=%d\nguide_done=%d\naccent=%d\neffect=%d\nseasonal=%d\nframe=%d\ntitle=%d\nbar=%d\nnick=%d\n",
-                                guide, welcomed ? 1 : 0, guideDone ? 1 : 0, accent, effect, seasonal ? 1 : 0, frame, title, bar, useNick ? 1 : 0) > 0;
-        ok = ok && std::fprintf(f, "bonus=%d\ninvited=%d\nreferred=%d\nreferrer=%s\nsaver=%d\n", bonusGot, invited, referred ? 1 : 0, referrer.c_str(), saver) > 0;
-        ok = ok && std::fprintf(f, "wk_min=%d\nwk_vid=%d\nwk_goals=%d\nwk_bonus=%d\nwk_done=%u\nach=%u\ngoals_total=%d\nmissions_total=%d\nweeks_done=%d\nupd_build=%d\n",
-                                wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach), goalsTotal, missionsTotal, weeksDone, updBuild) > 0;
-        ok = ok && std::fprintf(f, "chest_day=%d\nchest_run=%d\nchest_keys=%d\nshields=%d\npass_month=%d\npass_xp=%d\npass_tier=%d\nlg_week=%d\nlg_rank=%d\nlg_seen=%d\n",
-                                chestDay, chestRun, chestKeys, shields, passMonth, passXp, passTier, lgWeek, lgRank, lgSeen) > 0;
-        ok = ok && std::fprintf(f, "seen_ach=%d\nseen_items=%d\nday_video=%s\nday_video_day=%d\nday_video_done=%d\n", seenAch, seenItems, dayVideo.c_str(), dayVideoDay, dayVideoDone ? 1 : 0) > 0;
-        ok = ok && std::fprintf(f, "hearts=%d\nheart_xp=%d\nheart_day=%d\nheart_given=%s\n", heartsGot, heartXpGot, heartDay, heartGiven.c_str()) > 0;
-        for (int c = 0; c < CAT_COUNT && ok; ++c) if (owned[c]) ok = std::fprintf(f, "own_%d=%u\n", c, unsigned(owned[c])) > 0;
-        for (int i = 1; i < S_COUNT && ok; ++i) if (gift[i]) ok = std::fprintf(f, "gift_%s=%d\n", seasonInfo(i).key, gift[i]) > 0;
+        const string body = text(false);
+        bool ok = std::fwrite(body.data(), 1, body.size(), f) == body.size();
         if (std::fclose(f) != 0) ok = false;
         if (ok && std::rename(tmp.c_str(), dest.c_str()) != 0) { std::remove(dest.c_str()); ok = std::rename(tmp.c_str(), dest.c_str()) == 0; }  // onde o rename não substitui
         if (!ok) std::remove(tmp.c_str());
         dirty = !ok; existed = existed || ok;
         return ok;
+    }
+    void saveBase() {
+        if (!active || dir.empty()) return;
+        if (FILE* f = std::fopen(syncPath().c_str(), "wb")) { std::fwrite(baseText.data(), 1, baseText.size(), f); std::fclose(f); }
+    }
+    // Xbox vinculadas: junta o progresso desta Xbox (*this) com o do servidor (S), sabendo o que as duas tinham em comum
+    // (B, a última versão sincronizada). Contadores somam o que esta Xbox ganhou desde B; conquistas, objetos e dias ativos
+    // se juntam; o que é do dia, da semana ou do mês só soma se for o mesmo período; o cofre e os corações dados contam uma vez.
+    void mergeFrom(const Progress& B, const Progress& S) {
+        auto add = [](int l, int b, int sv) { return std::max(0, sv + l - b); };
+        auto scoped = [](int sc, int scS, int scB, int& l, int vS, int vB) {
+            if (sc < scS) l = vS; else if (sc == scS) l = std::max(0, vS + l - (scB == sc ? vB : 0));
+        };
+        auto pick = [](auto& l, const auto& b, const auto& sv) { if (l == b) l = sv; };  // escolha (objeto equipado): vale a que mudou
+        // Presentes do servidor (convites, corações) chegam às duas Xbox: não somar duas vezes.
+        const int overlap = std::max(0, std::min(bonusGot, S.bonusGot) - B.bonusGot) + std::max(0, std::min(heartXpGot, S.heartXpGot) - B.heartXpGot);
+        xp = std::max(S.xp, add(xp, B.xp, S.xp) - overlap);
+        minutes = add(minutes, B.minutes, S.minutes); videos = add(videos, B.videos, S.videos);
+        goalsTotal = add(goalsTotal, B.goalsTotal, S.goalsTotal); missionsTotal = add(missionsTotal, B.missionsTotal, S.missionsTotal);
+        weeksDone = add(weeksDone, B.weeksDone, S.weeksDone);
+        bonusGot = std::max(bonusGot, S.bonusGot); heartXpGot = std::max(heartXpGot, S.heartXpGot);
+        heartsGot = std::max(heartsGot, S.heartsGot); invited = std::max(invited, S.invited);
+        if (!referred && S.referred) { referred = true; referrer = S.referrer; }
+        // semana
+        scoped(week, S.week, B.week, weekXp, S.weekXp, B.weekXp);
+        scoped(week, S.week, B.week, wkMin, S.wkMin, B.wkMin);
+        scoped(week, S.week, B.week, wkVid, S.wkVid, B.wkVid);
+        scoped(week, S.week, B.week, wkGoals, S.wkGoals, B.wkGoals);
+        scoped(week, S.week, B.week, wkBonus, S.wkBonus, B.wkBonus);
+        if (week < S.week) wkDone = S.wkDone; else if (week == S.week) wkDone |= S.wkDone;
+        week = std::max(week, S.week);
+        // dia
+        scoped(todayDay, S.todayDay, B.todayDay, todayXp, S.todayXp, B.todayXp);
+        scoped(todayDay, S.todayDay, B.todayDay, todayWatch, S.todayWatch, B.todayWatch);
+        scoped(todayDay, S.todayDay, B.todayDay, todayVideo, S.todayVideo, B.todayVideo);
+        if (todayDay < S.todayDay) goalDone = S.goalDone; else if (todayDay == S.todayDay) goalDone = goalDone || S.goalDone;
+        todayDay = std::max(todayDay, S.todayDay);
+        if (dayVideoDay < S.dayVideoDay) { dayVideo = S.dayVideo; dayVideoDay = S.dayVideoDay; dayVideoDone = S.dayVideoDone; }
+        else if (dayVideoDay == S.dayVideoDay) dayVideoDone = dayVideoDone || S.dayVideoDone;
+        // passe do mês
+        if (passMonth < S.passMonth) { passXp = S.passXp; passTier = S.passTier; }
+        else if (passMonth == S.passMonth) { passXp = std::max(0, S.passXp + passXp - (B.passMonth == passMonth ? B.passXp : 0)); passTier = std::max(passTier, S.passTier); }
+        passMonth = std::max(passMonth, S.passMonth);
+        // sequência: dias ativos das duas
+        const int ld = std::max(lastDay, S.lastDay);
+        auto at = [&](uint32_t m, int d) { const int gp = ld - d; return d > 0 && gp < 32 ? m << gp : 0u; };
+        const uint32_t mask = at(activeMask, lastDay) | at(S.activeMask, S.lastDay);
+        if (S.lastDay > lastDay) streak = S.streak; else if (S.lastDay == lastDay) streak = std::max(streak, S.streak);
+        lastDay = ld; activeMask = mask;
+        best = std::max({best, S.best, streak});
+        // cofre, chaves e protetores
+        if (S.chestDay > chestDay) { chestDay = S.chestDay; chestRun = S.chestRun; } else if (S.chestDay == chestDay) chestRun = std::max(chestRun, S.chestRun);
+        chestKeys = std::clamp(S.chestKeys + chestKeys - B.chestKeys, 0, 99);
+        shields = std::clamp(S.shields + shields - B.shields, 0, MAX_SHIELDS);
+        // conquistas, objetos e presentes de temporada
+        ach |= S.ach;
+        for (int c = 0; c < CAT_COUNT; ++c) owned[c] |= S.owned[c];
+        for (int i = 1; i < S_COUNT; ++i) gift[i] = std::max(gift[i], S.gift[i]);
+        guide |= S.guide; welcomed = welcomed || S.welcomed; guideDone = guideDone || S.guideDone;
+        updBuild = std::max(updBuild, S.updBuild);
+        pick(accent, B.accent, S.accent); pick(effect, B.effect, S.effect); pick(frame, B.frame, S.frame);
+        pick(title, B.title, S.title); pick(bar, B.bar, S.bar); pick(saver, B.saver, S.saver);
+        pick(seasonal, B.seasonal, S.seasonal); pick(useNick, B.useNick, S.useNick);
+        // corações dados hoje: os das duas
+        if (S.heartDay > heartDay) { heartDay = S.heartDay; heartGiven = S.heartGiven; }
+        else if (S.heartDay == heartDay) {
+            for (size_t i = 0; i <= S.heartGiven.size();) {
+                size_t c = S.heartGiven.find(',', i); if (c == string::npos) c = S.heartGiven.size();
+                const string id = S.heartGiven.substr(i, c - i); i = c + 1;
+                if (!id.empty() && ("," + heartGiven + ",").find("," + id + ",") == string::npos && heartGiven.size() < 200)
+                    heartGiven += (heartGiven.empty() ? "" : ",") + id;
+            }
+        }
+        for (int c = 0; c < CAT_COUNT; ++c) { int& v = equipped(c); v = std::clamp(v, 0, catCount(c) - 1); if (!unlocked(c, v)) v = 0; }
+        dirty = true;
+        check();
+    }
+    // Usou o código de outra Xbox: o progresso desta passa a ser o daquela (mesmo jogador no ranking).
+    void adopt(const string& id, const string& k, int ver, const string& blob) {
+        const string d = dir, a = account, fl = file; const Date dt = date; const int se = season;
+        Progress fresh; *this = fresh;
+        dir = d; account = a; file = fl; date = dt; season = se; active = true; existed = true;
+        parse(blob);
+        uid = id; key = k; linked = true; syncVer = ver; baseText = blob; welcomed = true;
+        for (int c = 0; c < CAT_COUNT; ++c) { int& v = equipped(c); v = std::clamp(v, 0, catCount(c) - 1); if (!unlocked(c, v)) v = 0; }
+        roll(); check();
+        dirty = true; save(); saveBase();
     }
     // Grava no máximo a cada 20 s (o HD do Xbox agradece); force grava já (saída, troca de objeto).
     uint64_t rolledAt = 0;

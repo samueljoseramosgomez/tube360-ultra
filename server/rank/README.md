@@ -60,6 +60,16 @@ wrangler deploy
 ```
 Las consolas con versiones anteriores siguen funcionando: no envían el perfil e ignoran los campos nuevos.
 
+## Actualizar a Xbox vinculadas (5.6)
+
+```powershell
+wrangler d1 execute tube360-rank --remote --file=migrate-5.6.sql
+```
+```powershell
+wrangler deploy
+```
+Solo las Xbox vinculadas guardan su progreso completo en el servidor (unos 2–3 KB por jugador). El código para vincular dura 10 minutos y se borra al usarlo.
+
 ## Probar en local
 
 Hace falta Node.js 22 o superior:

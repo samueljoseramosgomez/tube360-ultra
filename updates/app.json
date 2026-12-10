@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60501,
-  "version": "5.5.1",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.5.1/tube360.xex",
-  "size": 15757312,
-  "sha256": "14b81df7a7ee0e5467faa007f80d8263197fac6f13d0a8949593b1050363a0d5",
+  "build": 60600,
+  "version": "5.6.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.6.0/tube360.xex",
+  "size": 15798272,
+  "sha256": "566b40bf5c00c7a3a4c02c6e3c267092adda2ea4044c5d085cf87013a5ae2091",
   "notes": {
-    "en": "Player profiles in the league and global lists, and hearts: every 10 hearts received give +100 XP. Progress shows a countdown to the next save.",
-    "pt": "Perfis dos jogadores na liga e no top global, e corações: cada 10 corações recebidos dão +100 EXP. O Progresso mostra quanto falta para salvar.",
-    "es": "Perfiles de jugadores en la liga y el top global, y corazones: cada 10 corazones recibidos dan +100 EXP. Progreso muestra cuánto falta para el próximo guardado."
+    "en": "Play on another Xbox with the same progress: show a code on one console and type it on the other (Progress > Friends > Other Xbox, or Settings > Account). Both keep the same level, streak, items and achievements.",
+    "pt": "Jogue em outro Xbox com o mesmo progresso: mostre um código em um console e digite no outro (Progresso > Amigos > Outro Xbox, ou Configurações > Conta). Os dois ficam com o mesmo nível, sequência, objetos e conquistas.",
+    "es": "Juega en otra Xbox con el mismo progreso: muestra un código en una consola y escríbelo en la otra (Progreso > Amigos > Otra Xbox, o Configuración > Cuenta). Las dos tienen el mismo nivel, racha, objetos y logros."
   }
 }

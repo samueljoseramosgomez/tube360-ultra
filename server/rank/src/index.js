@@ -10,6 +10,11 @@
 //   5.5.1: /v1/submit también recibe videos, minutes, best, ach, act y responde además "\t<corazones>\t<EXP de corazones>";
 //        cada fila de /v1/top suma "\t<id>\t<corazones>\t<vídeos>\t<minutos>\t<mejor racha>\t<logros>\t<días activos>".
 //   POST /v1/heart   (formulario) uid, key, to=<id>  ->  "ok\t<corazones de ese jugador>"  o  "err\t<motivo>"
+//   5.6 (Xbox vinculadas): /v1/submit también recibe pv=<versión del progreso que tiene la consola> y, si cambió,
+//        prog=<progreso>; responde además "\t<versión>" y, si el servidor tiene una más nueva, "\n<progreso>".
+//   POST /v1/link    (formulario) uid, key, prog  ->  "ok\t<código>\t<versión>\t<segundos de validez>"
+//   POST /v1/join    (formulario) code, uid, key (los de la Xbox nueva)  ->  "ok\t<uid>\t<clave>\t<versión>\t<nombre>\n<progreso>"
+//        o "err\tnot_found" (código malo o caducado), "err\tfull" (ya entraron JOIN_MAX Xbox en 30 días), "err\tbusy" (demasiados intentos)
 //
 // Texto plano en vez de JSON: la Xbox 360 lo lee sin un analizador. Privacidad: un id aleatorio y el nombre que el
 // jugador elige mostrar (el de su cuenta o un apodo generado); ningún correo ni dato de la consola.
@@ -23,6 +28,40 @@ const INVITEE_XP = 100, INVITER_XP = 150, MAX_INVITES = 20, INVITE_DAYS = 14;
 // Corazones: uno por día a cada jugador; cada 10 recibidos dan HEART_XP. Contra cuentas falsas: quien da necesita
 // nivel HEART_LEVEL y puede dar como mucho HEARTS_PER_DAY al día.
 const HEART_XP = 100, HEARTS_FOR_XP = 10, HEARTS_PER_DAY = 10, HEART_LEVEL = 3;
+// Xbox vinculadas: el código dura LINK_MS; el progreso son líneas "clave=valor" (sin uid ni clave), como mucho PROG_MAX.
+const LINK_MS = 10 * 60_000, PROG_MAX = 4096;
+// Contra trampas al vincular: como mucho JOIN_MAX Xbox nuevas por jugador cada JOIN_DAYS días (sin dejar a nadie
+// bloqueado para siempre si cambia de consola), y TRIES_MAX códigos fallidos por hora desde una misma IP.
+const JOIN_MAX = 3, JOIN_DAYS = 30, TRIES_MAX = 10;
+const validProg = (p) => p.length > 0 && p.length <= PROG_MAX
+  && p.split('\n').every((l) => l === '' || (/^[a-z][a-z0-9_]{0,23}=[^\t\r]{0,200}$/.test(l) && !/^(uid|key)=/.test(l)));
+// El progreso que se sincroniza lo escribe la consola, así que el servidor lo corrige antes de guardarlo: la EXP no pasa
+// de lo que el ranking acepta en ese tiempo, la racha tampoco, los regalos (invitaciones, corazones) no pasan de lo que
+// el servidor dio, y se quitan los logros que se pueden comprobar aquí y no se han ganado (nivel, racha, amigos, invitado).
+// Índices de achInfo() en client/src/progress.hpp.
+const ACH_CHECK = [[7, 'streak', 3], [8, 'streak', 7], [9, 'streak', 30], [10, 'level', 10], [11, 'level', 25], [12, 'level', 50],
+  [14, 'friends', 1], [15, 'friends', 5], [16, 'referred', 1]];
+function cleanProg(prog, cap) {
+  const lines = prog.split('\n'), at = {};
+  lines.forEach((l, i) => { const e = l.indexOf('='); if (e > 0) at[l.slice(0, e)] = i; });
+  const get = (k) => (k in at ? Number.parseInt(lines[at[k]].slice(k.length + 1), 10) || 0 : null);
+  const set = (k, v) => { if (k in at) lines[at[k]] = `${k}=${v}`; };
+  const clamp = (k, hi) => { const v = get(k); if (v !== null && (v > hi || v < 0)) set(k, Math.max(0, Math.min(v, hi))); };
+  clamp('xp', cap.xp);
+  const xp = Math.max(0, get('xp') ?? 0);
+  clamp('week_xp', xp); clamp('today_xp', xp);
+  clamp('streak', cap.streak); clamp('best', cap.best);
+  clamp('bonus', cap.bonus); clamp('heart_xp', cap.hbonus); clamp('hearts', cap.hearts); clamp('invited', cap.refs);
+  if (!cap.refBy && get('referred')) { set('referred', 0); set('referrer', ''); }
+  const ach = get('ach');
+  if (ach !== null) {
+    const val = { streak: Math.max(get('streak') ?? 0, get('best') ?? 0), level: levelOf(xp), friends: get('invited') ?? 0, referred: get('referred') ?? 0 };
+    let a = ach >>> 0;
+    for (const [bit, kind, need] of ACH_CHECK) if (val[kind] < need) a &= ~(1 << bit);
+    set('ach', a >>> 0);
+  }
+  return lines.join('\n');
+}
 // Código de invitación: 8 caracteres sin letras que se confunden (0/O, 1/I), sacados de los primeros 40 bits del id.
 const CODE_ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const codeOf = (uid) => { let v = BigInt('0x' + uid.slice(0, 10)), s = ''; for (let i = 0; i < 8; i++) { s = CODE_ABC[Number(v & 31n)] + s; v >>= 5n; } return s; };
@@ -69,18 +108,32 @@ export async function submit(req, env, now = Date.now()) {
   const hash = await sha256(key);
 
   const row = await env.DB.prepare(
-    'SELECT keyhash, name, frame, title, xp, streak, week, wxp, code, ref_by, refs, bonus, updated, created, league, grp, pweek, videos, minutes, best, ach, act, hearts, hbonus FROM players WHERE uid = ?').bind(uid).first();
+    'SELECT keyhash, name, frame, title, xp, streak, week, wxp, code, ref_by, refs, bonus, updated, created, league, grp, pweek, videos, minutes, best, ach, act, hearts, hbonus, prog, pver FROM players WHERE uid = ?').bind(uid).first();
   if (row && row.keyhash !== hash) return text('err\tbad_key', 403);
   const pv = has ? { videos, minutes, best, ach, act } : row ? { videos: row.videos, minutes: row.minutes, best: row.best, ach: row.ach, act: row.act } : { videos: 0, minutes: 0, best: 0, ach: 0, act: 0 };
-  // Regalos de invitaciones: la consola suma la diferencia con lo que ya recibió.
-  const reply = (x, w) => text(`ok\t${x}\t${w}\t${row ? row.bonus : 0}\t${row ? row.refs : 0}\t${row && row.ref_by ? 1 : 0}\t${row ? row.hearts : 0}\t${row ? row.hbonus : 0}`);
-  if (row && now - row.updated < MIN_GAP_MS) return reply(row.xp, row.wxp);
-
   // Cada jugador empieza el ranking en 0: la EXP que la consola ya tenía al entrar se guarda en `base` y los
   // puntos son xp - base. Así solo cuenta lo ganado desde que entró (y no hace falta un tope para el primer envío).
   const prevXp = row ? row.xp : xp;
   const days = row ? Math.max(0, now - row.updated) / 86_400_000 : 0;
   const allowed = prevXp + Math.ceil(MAX_PER_DAY * Math.max(days, 1 / 24));
+  // Xbox vinculadas (5.6): si la consola está al día, guarda su progreso (corregido); si no, le devuelve el del servidor
+  // para que lo combine con el suyo. Solo las consolas vinculadas mandan pv; las demás no gastan nada aquí.
+  let sync = '';
+  if (row && f.get('pv') !== null) {
+    const base = int(f.get('pv'), 0, 2_000_000_000), raw = f.get('prog') === null ? null : String(f.get('prog'));
+    const streakCap = row.streak + Math.ceil(days) + 1;
+    const prog = raw !== null && validProg(raw) ? cleanProg(raw, { xp: allowed, streak: streakCap, best: Math.max(row.best, streakCap),
+      bonus: row.bonus, hbonus: row.hbonus, hearts: row.hearts, refs: row.refs, refBy: !!row.ref_by }) : null;
+    if (base !== row.pver) sync = `\t${row.pver}\n${row.prog}`;
+    else if (prog !== null && prog !== row.prog) {
+      const r = await env.DB.prepare('UPDATE players SET prog = ?1, pver = pver + 1 WHERE uid = ?2 AND pver = ?3').bind(prog, uid, base).run();
+      if (r.meta && r.meta.changes === 1) sync = `\t${base + 1}`;
+      else { const fresh = await env.DB.prepare('SELECT prog, pver FROM players WHERE uid = ?').bind(uid).first(); sync = `\t${fresh.pver}\n${fresh.prog}`; }
+    } else sync = `\t${row.pver}`;
+  }
+  // Regalos de invitaciones: la consola suma la diferencia con lo que ya recibió.
+  const reply = (x, w) => text(`ok\t${x}\t${w}\t${row ? row.bonus : 0}\t${row ? row.refs : 0}\t${row && row.ref_by ? 1 : 0}\t${row ? row.hearts : 0}\t${row ? row.hbonus : 0}${sync}`);
+  if (row && now - row.updated < MIN_GAP_MS) return reply(row.xp, row.wxp);
   const newXp = row ? Math.max(prevXp, Math.min(xp, allowed)) : xp;
   const gained = newXp - prevXp;
   // Semana: solo cuenta si la consola está en la misma semana que el servidor (UTC); no puede crecer más que el total.
@@ -269,6 +322,56 @@ export async function heart(req, env, now = Date.now()) {
   return text(`ok\t${target.hearts + 1}`);
 }
 
+// Código para vincular otra Xbox: guarda el progreso de esta consola y crea un código de un solo uso.
+export async function link(req, env, now = Date.now()) {
+  const f = await req.formData();
+  const uid = String(f.get('uid') || ''), key = String(f.get('key') || ''), prog = String(f.get('prog') || '');
+  if (!/^[0-9a-f]{16}$/.test(uid) || !/^[0-9a-f]{32}$/.test(key)) return text('err\tbad_id', 400);
+  if (!validProg(prog)) return text('err\tbad_prog', 400);
+  const me = await env.DB.prepare('SELECT keyhash, pver, xp, streak, best, bonus, hbonus, hearts, refs, ref_by FROM players WHERE uid = ?').bind(uid).first();
+  if (!me) return text('err\tnot_ready');
+  if (me.keyhash !== await sha256(key)) return text('err\tbad_key', 403);
+  const clean = cleanProg(prog, { xp: me.xp, streak: me.streak, best: Math.max(me.best, me.streak), bonus: me.bonus, hbonus: me.hbonus,
+    hearts: me.hearts, refs: me.refs, refBy: !!me.ref_by });
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  const code = [...bytes].map((b) => CODE_ABC[b & 31]).join('');
+  await env.DB.prepare('DELETE FROM links WHERE uid = ?1 OR expires < ?2').bind(uid, now).run();
+  await env.DB.prepare('INSERT INTO links (code, uid, key, expires) VALUES (?1, ?2, ?3, ?4)').bind(code, uid, key, now + LINK_MS).run();
+  await env.DB.prepare('UPDATE players SET prog = ?1, pver = pver + 1 WHERE uid = ?2').bind(clean, uid).run();
+  return text(`ok\t${code}\t${me.pver + 1}\t${LINK_MS / 1000}`);
+}
+
+// Usar el código en la Xbox nueva: recibe el id, la clave y el progreso de la otra. La fila que tenía esta Xbox en el
+// ranking se borra (si su clave es correcta), para no salir dos veces.
+export async function join(req, env, now = Date.now()) {
+  const f = await req.formData();
+  const code = String(f.get('code') || '').toUpperCase(), uid = String(f.get('uid') || ''), key = String(f.get('key') || '');
+  // Intentos fallidos por IP y hora (la IP se guarda con hash, y solo la hora en curso y la anterior)
+  const ip = await sha256('tube360:' + ((req.headers && req.headers.get && req.headers.get('cf-connecting-ip')) || 'x'));
+  const hour = Math.floor(now / 3_600_000);
+  const tried = await env.DB.prepare('SELECT n FROM tries WHERE ip = ?1 AND hour = ?2').bind(ip, hour).first();
+  if (tried && tried.n >= TRIES_MAX) return text('err\tbusy');
+  const fail = async (why) => {
+    await env.DB.prepare('INSERT INTO tries (ip, hour, n) VALUES (?1, ?2, 1) ON CONFLICT(ip, hour) DO UPDATE SET n = n + 1').bind(ip, hour).run();
+    if (!tried) await env.DB.prepare('DELETE FROM tries WHERE hour < ?').bind(hour - 1).run();
+    return text('err\t' + why);
+  };
+  if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code)) return fail('not_found');
+  const l = await env.DB.prepare('SELECT uid, key, expires FROM links WHERE code = ?').bind(code).first();
+  if (!l || l.expires < now) return fail('not_found');
+  const p = await env.DB.prepare('SELECT name, prog, pver, joins FROM players WHERE uid = ?').bind(l.uid).first();
+  if (!p || !p.prog) return fail('not_found');
+  // Como mucho JOIN_MAX Xbox nuevas en JOIN_DAYS días: un código no sirve para repartir una cuenta con nivel alto.
+  const recent = String(p.joins || '').split(',').map(Number).filter((t) => t > now - JOIN_DAYS * 86_400_000);
+  if (recent.length >= JOIN_MAX) return text('err\tfull');
+  await env.DB.prepare('DELETE FROM links WHERE code = ?').bind(code).run();
+  await env.DB.prepare('UPDATE players SET joins = ?1 WHERE uid = ?2').bind([...recent, now].join(','), l.uid).run();
+  if (/^[0-9a-f]{16}$/.test(uid) && /^[0-9a-f]{32}$/.test(key) && uid !== l.uid) {
+    await env.DB.prepare('DELETE FROM players WHERE uid = ?1 AND keyhash = ?2').bind(uid, await sha256(key)).run();
+  }
+  return text(`ok\t${l.uid}\t${l.key}\t${p.pver}\t${p.name}\n${p.prog}`);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -277,6 +380,8 @@ export default {
       if (req.method === 'GET' && url.pathname === '/v1/top') return await top(url, env);
       if (req.method === 'POST' && url.pathname === '/v1/refer') return await refer(req, env);
       if (req.method === 'POST' && url.pathname === '/v1/heart') return await heart(req, env);
+      if (req.method === 'POST' && url.pathname === '/v1/link') return await link(req, env);
+      if (req.method === 'POST' && url.pathname === '/v1/join') return await join(req, env);
       if (req.method === 'GET' && url.pathname === '/') return text('Tube360 Ultra rank: ok\n');
       return text('err\tnot_found', 404);
     } catch (e) {

@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60600,
+   "version": "5.6.0",
+   "notes": {
+    "en": "Play on another Xbox with the same progress: show a code on one console and type it on the other (Progress > Friends > Other Xbox, or Settings > Account). Both keep the same level, streak, items and achievements.",
+    "pt": "Jogue em outro Xbox com o mesmo progresso: mostre um código em um console e digite no outro (Progresso > Amigos > Outro Xbox, ou Configurações > Conta). Os dois ficam com o mesmo nível, sequência, objetos e conquistas.",
+    "es": "Juega en otra Xbox con el mismo progreso: muestra un código en una consola y escríbelo en la otra (Progreso > Amigos > Otra Xbox, o Configuración > Cuenta). Las dos tienen el mismo nivel, racha, objetos y logros."
+   }
+  },
+  {
    "build": 60501,
    "version": "5.5.1",
    "notes": {

@@ -399,6 +399,7 @@ struct ProgressUI {
     void reset() {
         codeLen = 0; keySel = 0; codeErrAt = codeOkAt = 0; referLast = rank::IDLE;
         profOpen = false; shownRows.clear(); boardSel = 0;
+        linkFocus = 0; linkLast = joinLast = rank::IDLE; linkCode.clear(); linkUntil = linkErrAt = joinOkAt = syncedAt = syncCheckAt = 0; syncClean = true;
         open = welcomeOpen = welcomePending = showing = lvPending = false; group = 0; for (int& v : gsub) v = 0; itemCat = 0;
         chestOpen = chestAsked = nearDone = leagueOn = false; chestPhase = 0;
         queue.clear(); greetSeason = 0; lastStep = -1;
@@ -408,17 +409,17 @@ struct ProgressUI {
 
     void play(uisound::Kind k, float pitch = 1) { if (sound) sound->play(k, pitch); }
     // Vistas (tab): 0 Perfil, 1 Liga/Semana, 2 Top global, 3 Objetos (uma categoria), 4 Convidar, 5 Conquistas, 6 Recompensas, 7 Hoje.
-    static constexpr int TAB_INVITE = 4, TAB_ACH = 5, TAB_REWARDS = 6, TAB_TODAY = 7;
+    static constexpr int TAB_INVITE = 4, TAB_ACH = 5, TAB_REWARDS = 6, TAB_TODAY = 7, TAB_LINK = 8;
     // 4 abas (LB/RB); cada uma com suas vistas (Y, LT/RT): Hoje {Resumo, Recompensas, Perfil}, Competir {Liga, Global},
     // Coleção {6 categorias, Conquistas}, Amigos {Convidar}.
     static constexpr int GROUPS = 4;
     int group = 0, gsub[GROUPS] = {}, itemCat = 0;
-    static int subCount(int gr) { static const int n[GROUPS] = {3, 2, prog::CAT_COUNT + 1, 1}; return n[gr]; }
+    static int subCount(int gr) { static const int n[GROUPS] = {3, 2, prog::CAT_COUNT + 1, 2}; return n[gr]; }
     static int viewOf(int gr, int s) {
         if (gr == 0) { static const int v[3] = {TAB_TODAY, TAB_REWARDS, 0}; return v[s]; }
         if (gr == 1) return s ? 2 : 1;
         if (gr == 2) return s < prog::CAT_COUNT ? 3 : TAB_ACH;
-        return TAB_INVITE;
+        return s ? TAB_LINK : TAB_INVITE;
     }
     static int flatCount() { int n = 0; for (int i = 0; i < GROUPS; ++i) n += subCount(i); return n; }
     int flatPos() const { int n = 0; for (int i = 0; i < group; ++i) n += subCount(i); return n + gsub[group]; }
@@ -432,7 +433,7 @@ struct ProgressUI {
         if (sound) play(uisound::MOVE);
         if (net) { if (tab == 1 || tab == TAB_TODAY) { net->request(rank::WEEK); net->request(rank::LEAGUE); } if (tab == 2) net->request(rank::GLOBAL); }
         if (tab == 3) { itemCat = s; sel = s * 100 + std::max(0, p ? p->equippedC(s) : 0); }
-        if (tab == TAB_INVITE) sync(true);
+        if (tab == TAB_INVITE || tab == TAB_LINK) { sync(true); codeLen = 0; codeErrAt = 0; linkFocus = 0; }
     }
     void setFlat(int f) {
         const int n = flatCount(); f = (f % n + n) % n;
@@ -459,6 +460,7 @@ struct ProgressUI {
         int total = 0, friends = 0; bool referred = false;
         if (net->takeBonus(total, friends, referred)) p->applyBonus(total, friends, referred);
         { int hearts = 0, hxp = 0; if (net->takeHearts(hearts, hxp)) p->applyHearts(hearts, hxp); }
+        pollLink();
         string err, who; int bonus = 0;
         const rank::State st = net->referStatus(&err, &who, &bonus);
         if (st != referLast) {
@@ -470,8 +472,62 @@ struct ProgressUI {
             } else if (st == rank::OFFLINE || st == rank::NO_SERVER) { codeErrAt = SDL_GetTicks(); play(uisound::BUMP); }
         }
     }
+    // ----- Xbox vinculadas -----
+    int linkFocus = 0;  // 0 = botão "Mostrar código", 1 = teclado do código da outra Xbox
+    rank::State linkLast = rank::IDLE, joinLast = rank::IDLE;
+    string linkCode, linkErr, joinErr, joinName; uint64_t linkUntil = 0, linkErrAt = 0, joinOkAt = 0, syncedAt = 0, syncCheckAt = 0; bool syncClean = true;
+    void startLink() {
+        if (!p || !net || !p->active || linkLast == rank::LOADING) return;
+        sync(true);  // o servidor precisa da fila do jogador (vai no mesmo ciclo, antes)
+        net->linkNew(p->uid, p->key, p->text(true)); linkLast = rank::LOADING; linkCode.clear(); linkErrAt = 0;
+        play(uisound::SELECT);
+    }
+    void pollLink() {
+        const uint64_t now = SDL_GetTicks();
+        {   // sincronização na resposta do envio
+            int ver = 0; string blob, sent;
+            if (net->takeSync(ver, blob, sent) && p->linked) {
+                if (blob.empty()) {
+                    if (!sent.empty()) p->baseText = sent;
+                    if (ver != p->syncVer || !sent.empty()) { p->syncVer = ver; p->dirty = true; p->saveBase(); }
+                } else {
+                    prog::Progress B, Sv; Sv.parse(blob); B.parse(p->baseText.empty() ? blob : p->baseText);  // sem base (arquivo perdido): fica o maior, nunca o dobro
+                    p->mergeFrom(B, Sv); p->baseText = blob; p->syncVer = ver; p->saveBase();
+                    syncedAt = now; accentDirty = true; syncCheckAt = 0;
+                    if (p->text(true) != blob) submitSoonAt = now + 35000;  // manda o progresso já junto
+                    LOG("progresso: sincronizado com a outra Xbox (versao %d)", ver);
+                }
+            }
+        }
+        string code, err, sent; int ver = 0, secs = 0;
+        const rank::State ls = net->linkStatus(code, ver, secs, sent, err);
+        if (ls != linkLast) {
+            linkLast = ls;
+            if (ls == rank::READY) {
+                p->linked = true; p->syncVer = ver; p->baseText = sent; p->dirty = true; p->saveBase();
+                linkCode = code; linkUntil = now + uint64_t(std::max(60, secs)) * 1000; play(uisound::UPD_READY);
+            } else if (ls == rank::OFFLINE || ls == rank::NO_SERVER) { linkErrAt = now; linkErr = err; play(uisound::BUMP); }
+        }
+        rank::Joined j;
+        const rank::State js = net->joinStatus(j, err);
+        if (js != joinLast) {
+            joinLast = js;
+            if (js == rank::READY) {
+                p->adopt(j.uid, j.key, j.ver, j.prog);
+                joinName = j.name; joinOkAt = now; codeLen = 0; accentDirty = true; syncCheckAt = 0;
+                net->setUid(p->uid);
+                submitted = -1; submitAt = 0;
+                play(uisound::UPD_READY);
+                LOG("progresso: vinculado a outra Xbox (versao %d)", j.ver);
+            } else if (js == rank::OFFLINE || js == rank::NO_SERVER) { codeErrAt = now; joinErr = err; play(uisound::BUMP); }
+        }
+    }
     // Esperando um código? (aba Convidar aberta, ainda sem convite, sem pedido em andamento)
-    bool wantsCode() const { return open && p && p->active && !p->referred && tab == TAB_INVITE && net && net->referStatus() != rank::LOADING; }
+    bool wantsCode() const {
+        if (!open || !p || !p->active || !net) return false;
+        if (tab == TAB_LINK) return linkFocus == 1 && joinLast != rank::LOADING && !joinOkAt;
+        return !p->referred && tab == TAB_INVITE && net->referStatus() != rank::LOADING;
+    }
     void typeChar(int idx) {
         if (codeLen >= prog::CODE_LEN) return;
         codeIn[codeLen++] = idx; codeTypedAt = SDL_GetTicks(); codeErrAt = 0;
@@ -490,9 +546,15 @@ struct ProgressUI {
         if (codeLen == prog::CODE_LEN) sendCode(); else { codeErrAt = SDL_GetTicks(); play(uisound::BUMP); }
     }
     void sendCode() {
-        if (!p || !net || p->referred || codeLen < prog::CODE_LEN) return;
+        if (!p || !net || codeLen < prog::CODE_LEN) return;
         string code;
         for (int i = 0; i < prog::CODE_LEN; ++i) code += prog::CODE_ABC[codeIn[i]];
+        if (tab == TAB_LINK) {  // código de outra Xbox
+            if (joinLast == rank::LOADING) return;
+            net->join(code, p->uid, p->key); joinLast = rank::LOADING; play(uisound::SELECT);
+            return;
+        }
+        if (p->referred) return;
         if (net->referStatus() == rank::LOADING) return;
         sync(true);  // o servidor precisa da fila do jogador antes do convite (vai no mesmo ciclo, antes)
         net->refer(p->uid, p->key, code);
@@ -503,11 +565,13 @@ struct ProgressUI {
         if (!p || !net || !p->active || !p->welcomed) return;
         uint64_t t = SDL_GetTicks();
         const bool soon = submitSoonAt && t >= submitSoonAt;
-        if (!now && !soon && (t - submitAt < 600000 || (submitted == p->xp && net->accepted() == p->xp)) && !(submitAt == 0 && t > 30000)) return;  // falhou: tenta de novo em 10 min
+        if (!now && !soon && (t - submitAt < 600000 || (!p->linked && submitted == p->xp && net->accepted() == p->xp)) && !(submitAt == 0 && t > 30000)) return;  // falhou: tenta de novo em 10 min; vinculada: confere a outra Xbox
         submitAt = t; submitted = p->xp; submitSoonAt = 0;
         rank::Snapshot s; s.uid = p->uid; s.key = p->key; s.name = p->displayName(); s.xp = p->xp; s.level = p->level();
         s.streak = p->streak; s.week = p->week; s.weekXp = p->weekXp; s.frame = p->frame; s.title = p->title; s.version = version;
         s.videos = p->videos; s.minutes = p->minutes; s.best = p->best; s.ach = p->ach; s.act = p->activeWeek();
+        s.linked = p->linked; s.pver = p->syncVer;
+        if (p->linked) { string tx = p->text(true); if (tx != p->baseText) s.prog = std::move(tx); }
         net->submit(s);
         if (now) { net->request(rank::WEEK, true); net->request(rank::GLOBAL, true); net->request(rank::LEAGUE, true); }
     }
@@ -573,7 +637,7 @@ struct ProgressUI {
             const int n = subCount(group);
             if (in.hit(Input::LT)) { if (n > 1) setView(group, (gsub[group] + n - 1) % n); else play(uisound::BUMP); }
             if (in.hit(Input::RT)) { if (n > 1) setView(group, (gsub[group] + 1) % n); else play(uisound::BUMP); }
-            if (n > 1 && in.hit(Input::Y)) setView(group, (gsub[group] + 1) % n);
+            if (n > 1 && !(codeLen > 0 && (tab == TAB_INVITE || tab == TAB_LINK)) && in.hit(Input::Y)) setView(group, (gsub[group] + 1) % n);
         }
         if (in.hit(Input::B)) { close(); in.clear(); return 2; }
         if (tab == 3) {
@@ -607,6 +671,22 @@ struct ProgressUI {
             if (typing && in.hit(Input::A)) { if (codeLen < prog::CODE_LEN) typeChar(keySel); else sendCode(); }
             if (typing && in.hit(Input::X) && codeLen > 0) { --codeLen; codeErrAt = 0; play(uisound::BACK); }
             if (typing && in.hit(Input::Y) && codeLen > 0) { codeLen = 0; codeErrAt = 0; play(uisound::BACK); }
+        } else if (tab == TAB_LINK) {
+            if (linkFocus == 0) {
+                if (in.fired[Input::LEFT]) { in.hit(Input::LEFT); prevTab(); }
+                if (in.hit(Input::RIGHT)) { linkFocus = 1; play(uisound::MOVE); }
+                if (in.hit(Input::A)) { if (!linkCode.empty() && SDL_GetTicks() < linkUntil) play(uisound::BUMP); else startLink(); }
+            } else {
+                const bool typing = wantsCode();
+                const int col = keySel % KEY_COLS, row = keySel / KEY_COLS;
+                if (in.fired[Input::LEFT]) { in.hit(Input::LEFT); if (typing && col > 0) { --keySel; play(uisound::MOVE); } else { linkFocus = 0; play(uisound::MOVE); } }
+                if (in.hit(Input::RIGHT) && typing) { if (col < KEY_COLS - 1) { ++keySel; play(uisound::MOVE); } else play(uisound::BUMP); }
+                if (in.hit(Input::UP) && typing) { if (row > 0) { keySel -= KEY_COLS; play(uisound::MOVE); } else play(uisound::BUMP); }
+                if (in.hit(Input::DOWN) && typing) { if (row < KEY_ROWS - 1) { keySel += KEY_COLS; play(uisound::MOVE); } else play(uisound::BUMP); }
+                if (typing && in.hit(Input::A)) { if (codeLen < prog::CODE_LEN) typeChar(keySel); else sendCode(); }
+                if (typing && in.hit(Input::X) && codeLen > 0) { --codeLen; codeErrAt = 0; play(uisound::BACK); }
+                if (typing && in.hit(Input::Y) && codeLen > 0) { codeLen = 0; codeErrAt = 0; play(uisound::BACK); }
+            }
         } else if (tab == TAB_ACH) {
             const int col = achSel % ACH_COLS, rows = (prog::ACH_COUNT + ACH_COLS - 1) / ACH_COLS;
             auto go = [&](int to) { if (to >= 0 && to < prog::ACH_COUNT) { achSel = to; play(uisound::MOVE); } else play(uisound::BUMP); };
@@ -1582,6 +1662,7 @@ struct ProgressUI {
         if (tab == 0) drawProfile(g, lang, t, x0, top + slide, cw, kt);
         else if (tab == 1 || tab == 2) drawBoard(g, lang, t, x0, top + slide, cw, kt, tab == 1 ? rank::WEEK : rank::GLOBAL);
         else if (tab == TAB_INVITE) drawInvite(g, lang, t, x0, top + slide, cw, kt);
+        else if (tab == TAB_LINK) drawLink(g, lang, t, x0, top + slide, cw, kt);
         else if (tab == TAB_ACH) drawAchievements(g, lang, t, x0, top + slide, cw, kt);
         else if (tab == TAB_REWARDS) drawRewards(g, lang, t, x0, top + slide, cw, kt);
         else if (tab == TAB_TODAY) drawToday(g, lang, t, x0, top + slide, cw, kt);
@@ -1625,6 +1706,7 @@ struct ProgressUI {
             std::vector<string> vn;
             if (group == 0) vn = {tr(K::ProgSummary), tr(K::ProgRewards), tr(K::ProgProfile)};
             else if (group == 1) vn = {tr(leagueOn ? K::ProgLeague : K::ProgWeekly), tr(K::ProgGlobal)};
+            else if (group == 3) vn = {tr(K::ProgInvite), tr(K::ProgLinkTab)};
             else vn = {tr(K::ProgCatColors), tr(K::ProgCatEffects), tr(K::ProgCatFrames), tr(K::ProgCatTitles), tr(K::ProgCatBars), tr(K::ProgCatSavers), tr(K::ProgAchievements)};
             const float avail = x0 + cw - rbEnd - 28;
             int font = ui::F_SMALL; float pad = 28, gp = 6;
@@ -1704,6 +1786,68 @@ struct ProgressUI {
         if (c) gfx::text(g, ui::F_CODE, string(1, c), x + w / 2, y + (h - g.fonts[ui::F_CODE].lineH) / 2, ui::alpha(ink, a), 1);
     }
     // Aba Convidar: à esquerda o meu código e o que eu ganho; à direita, o código de quem me convidou.
+    // Casas do código e teclado de 32 caracteres (com o QR do celular ao lado). Devolve o y logo abaixo.
+    float drawCodeKeys(gfx::Gfx& g, i18n::Lang lang, double t, float x, float yy, float w, bool busy, const string& errText, bool active, float a) {
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const uint64_t now = SDL_GetTicks();
+        const float sH = g.fonts[ui::F_SMALL].lineH, rx = x + w / 2;
+        const float tileW = std::min(54.f, (w - 48 - 7 * 8 - 14) / 8), tileH = std::max(tileW * 1.2f, g.fonts[ui::F_CODE].lineH + 16);
+        // Casas do código: enchem da esquerda para a direita; o cursor pisca na próxima.
+        const float cH = std::min(tileH, 52.f), cW = std::min(tileW, cH * 0.85f);
+        auto slotX = [&](int i) { const float total = 8 * cW + 7 * 6 + 12; return rx - total / 2 + i * (cW + 6) + (i >= 4 ? 12 : 0); };
+        const bool shake = codeErrAt && now - codeErrAt < 400 && !ui::reduced();
+        const float sx = shake ? std::sin(float(now - codeErrAt) * 0.08f) * 6 * (1 - float(now - codeErrAt) / 400.f) : 0;
+        for (int i = 0; i < prog::CODE_LEN; ++i) {
+            const float tx = slotX(i) + sx;
+            const bool filled = i < codeLen, cursor = i == codeLen && !busy && active;
+            const float pop = filled && i == codeLen - 1 && !ui::reduced() ? 1 - clamp01(float(now - codeTypedAt) / 180.f) : 0;
+            if (cursor) gfx::rect(g, tx - 3, yy - 3, cW + 6, cH + 6, ui::alpha(ui::A1, 0.8f * a), 11);
+            gfx::rect(g, tx - pop * 3, yy - pop * 3, cW + pop * 6, cH + pop * 6, ui::alpha(filled ? ui::mix(ui::SURFACE2, ui::A1, 0.18f) : ui::SURFACE2, a), 9);
+            if (filled) gfx::text(g, ui::F_CODE, string(1, prog::CODE_ABC[codeIn[i]]), tx + cW / 2, yy + (cH - g.fonts[ui::F_CODE].lineH) / 2, ui::alpha(ui::TEXT, a), 1);
+            else if (cursor && (ui::reduced() || int(t * 2) % 2 == 0)) gfx::rect(g, tx + cW * 0.3f, yy + cH - 12, cW * 0.4f, 3, ui::alpha(ui::TEXT, a), 1.5f);
+        }
+        yy += cH + 10;
+        // Estado: verificando ou erro (uma linha)
+        if (busy) {
+            const string s = tr(K::ProgChecking);
+            for (int i = 0; i < 3; ++i) circle(g, rx - gfx::textWidth(g, ui::F_SMALL, s) / 2 - 34 + i * 9, yy + sH / 2, 3, ui::alpha(ui::A1, (0.3f + 0.7f * (int(t * 3) % 3 == i)) * a));
+            gfx::text(g, ui::F_SMALL, s, rx, yy, ui::alpha(ui::TEXT, a), 1);
+        } else if (!errText.empty() && codeLen == prog::CODE_LEN) {
+            gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, errText, w - 40), rx, yy, ui::alpha(rgb(0xff6b6b), a), 1);
+        }
+        yy += sH + 10;
+        // Teclado: só os 32 caracteres do código, 8 x 4. Ao lado, o QR da página do celular.
+        if (phoneUrl != phoneQrFor) { phoneQrFor = phoneUrl; phoneQr = phoneUrl.empty() ? qr::Code{} : qr::encode(phoneUrl); }
+        const int quiet = 2; const float mod = 2.5f, qrBox = phoneQr.size ? (phoneQr.size + 2 * quiet) * mod : 0;
+        const float gridW = w - 48 - (qrBox ? qrBox + 18 : 0), kGap = 6;
+        const float kw = std::min(46.f, (gridW - (KEY_COLS - 1) * kGap) / KEY_COLS), kh = std::min(40.f, std::max(34.f, g.fonts[ui::F_BODY].lineH + 12));
+        const float gx = x + 24 + (gridW - (KEY_COLS * kw + (KEY_COLS - 1) * kGap)) / 2, gy = yy;
+        const bool typing = !busy && active;
+        for (int i = 0; i < KEY_COLS * KEY_ROWS; ++i) {
+            const float kx = gx + (i % KEY_COLS) * (kw + kGap), ky = gy + (i / KEY_COLS) * (kh + kGap);
+            const bool on = i == keySel && typing;
+            if (on) {
+                gfx::rect(g, kx - 3, ky - 3, kw + 6, kh + 6, ui::alpha(ui::A1, 0.35f * a), 10, 6);
+                gfx::hgrad(g, kx, ky, kw, kh, ui::alpha(ui::A1, a), ui::alpha(ui::A2, a), 8);
+            } else gfx::rect(g, kx, ky, kw, kh, ui::alpha(ui::SURFACE2, a), 8);
+            gfx::text(g, ui::F_BODY, string(1, prog::CODE_ABC[i]), kx + kw / 2, ky + (kh - g.fonts[ui::F_BODY].lineH) / 2, ui::alpha(on ? ui::INK : ui::TEXT, typing ? a : 0.4f * a), 1);
+        }
+        const float gridH = KEY_ROWS * kh + (KEY_ROWS - 1) * kGap;
+        if (qrBox) {
+            const float qx = x + w - 24 - qrBox, qy = gy + (gridH - qrBox) / 2;
+            gfx::rect(g, qx, qy, qrBox, qrBox, ui::alpha(rgb(0xffffff), a), 6);
+            for (int qy2 = 0; qy2 < phoneQr.size; ++qy2)
+                for (int qx2 = 0; qx2 < phoneQr.size;) {
+                    if (!phoneQr.at(qx2, qy2)) { ++qx2; continue; }
+                    int run = qx2; while (run < phoneQr.size && phoneQr.at(run, qy2)) ++run;
+                    gfx::rect(g, qx + (quiet + qx2) * mod, qy + (quiet + qy2) * mod, (run - qx2) * mod, mod, ui::alpha(rgb(0x0b0b0e), a));
+                    qx2 = run;
+                }
+        }
+        yy = gy + gridH + 10;
+        if (qrBox) gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(K::ProgCodePhone), w - 48), x + w - 24, yy, ui::alpha(ui::MUTED, a), 2);
+        return yy;
+    }
     void drawInvite(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y0, float cw, float a) {
         auto tr = [&](K k) { return i18n::get(lang, k); };
         const uint64_t now = SDL_GetTicks();
@@ -1786,60 +1930,7 @@ struct ProgressUI {
         }
         gfx::text(g, ui::F_H2, tr(K::ProgEnterCode), rx, yy, ui::alpha(ui::TEXT, a), 1); yy += hH + 4;
         gfx::text(g, ui::F_SMALL, tr(K::ProgEnterHint), rx, yy, ui::alpha(ui::MUTED, a), 1); yy += sH + 16;
-        // Casas do código: enchem da esquerda para a direita; o cursor pisca na próxima.
-        const float cH = std::min(tileH, 52.f), cW = std::min(tileW, cH * 0.85f);
-        auto slotX = [&](int i) { const float total = 8 * cW + 7 * 6 + 12; return rx - total / 2 + i * (cW + 6) + (i >= 4 ? 12 : 0); };
-        const bool shake = codeErrAt && now - codeErrAt < 400 && !ui::reduced();
-        const float sx = shake ? std::sin(float(now - codeErrAt) * 0.08f) * 6 * (1 - float(now - codeErrAt) / 400.f) : 0;
-        for (int i = 0; i < prog::CODE_LEN; ++i) {
-            const float tx = slotX(i) + sx;
-            const bool filled = i < codeLen, cursor = i == codeLen && st != rank::LOADING;
-            const float pop = filled && i == codeLen - 1 && !ui::reduced() ? 1 - clamp01(float(now - codeTypedAt) / 180.f) : 0;
-            if (cursor) gfx::rect(g, tx - 3, yy - 3, cW + 6, cH + 6, ui::alpha(ui::A1, 0.8f * a), 11);
-            gfx::rect(g, tx - pop * 3, yy - pop * 3, cW + pop * 6, cH + pop * 6, ui::alpha(filled ? ui::mix(ui::SURFACE2, ui::A1, 0.18f) : ui::SURFACE2, a), 9);
-            if (filled) gfx::text(g, ui::F_CODE, string(1, prog::CODE_ABC[codeIn[i]]), tx + cW / 2, yy + (cH - g.fonts[ui::F_CODE].lineH) / 2, ui::alpha(ui::TEXT, a), 1);
-            else if (cursor && (ui::reduced() || int(t * 2) % 2 == 0)) gfx::rect(g, tx + cW * 0.3f, yy + cH - 12, cW * 0.4f, 3, ui::alpha(ui::TEXT, a), 1.5f);
-        }
-        yy += cH + 10;
-        // Estado: verificando ou erro (uma linha)
-        if (st == rank::LOADING) {
-            const string s = tr(K::ProgChecking);
-            for (int i = 0; i < 3; ++i) circle(g, rx - gfx::textWidth(g, ui::F_SMALL, s) / 2 - 34 + i * 9, yy + sH / 2, 3, ui::alpha(ui::A1, (0.3f + 0.7f * (int(t * 3) % 3 == i)) * a));
-            gfx::text(g, ui::F_SMALL, s, rx, yy, ui::alpha(ui::TEXT, a), 1);
-        } else if ((st == rank::OFFLINE || st == rank::NO_SERVER) && codeLen == prog::CODE_LEN) {
-            gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, tr(referErrKey(err)), w - 40), rx, yy, ui::alpha(rgb(0xff6b6b), a), 1);
-        }
-        yy += sH + 10;
-        // Teclado: só os 32 caracteres do código, 8 x 4. Ao lado, o QR da página do celular.
-        if (phoneUrl != phoneQrFor) { phoneQrFor = phoneUrl; phoneQr = phoneUrl.empty() ? qr::Code{} : qr::encode(phoneUrl); }
-        const int quiet = 2; const float mod = 2.5f, qrBox = phoneQr.size ? (phoneQr.size + 2 * quiet) * mod : 0;
-        const float gridW = w - 48 - (qrBox ? qrBox + 18 : 0), kGap = 6;
-        const float kw = std::min(46.f, (gridW - (KEY_COLS - 1) * kGap) / KEY_COLS), kh = std::min(40.f, std::max(34.f, g.fonts[ui::F_BODY].lineH + 12));
-        const float gx = x + 24 + (gridW - (KEY_COLS * kw + (KEY_COLS - 1) * kGap)) / 2, gy = yy;
-        const bool typing = st != rank::LOADING;
-        for (int i = 0; i < KEY_COLS * KEY_ROWS; ++i) {
-            const float kx = gx + (i % KEY_COLS) * (kw + kGap), ky = gy + (i / KEY_COLS) * (kh + kGap);
-            const bool on = i == keySel && typing;
-            if (on) {
-                gfx::rect(g, kx - 3, ky - 3, kw + 6, kh + 6, ui::alpha(ui::A1, 0.35f * a), 10, 6);
-                gfx::hgrad(g, kx, ky, kw, kh, ui::alpha(ui::A1, a), ui::alpha(ui::A2, a), 8);
-            } else gfx::rect(g, kx, ky, kw, kh, ui::alpha(ui::SURFACE2, a), 8);
-            gfx::text(g, ui::F_BODY, string(1, prog::CODE_ABC[i]), kx + kw / 2, ky + (kh - g.fonts[ui::F_BODY].lineH) / 2, ui::alpha(on ? ui::INK : ui::TEXT, typing ? a : 0.4f * a), 1);
-        }
-        const float gridH = KEY_ROWS * kh + (KEY_ROWS - 1) * kGap;
-        if (qrBox) {
-            const float qx = x + w - 24 - qrBox, qy = gy + (gridH - qrBox) / 2;
-            gfx::rect(g, qx, qy, qrBox, qrBox, ui::alpha(rgb(0xffffff), a), 6);
-            for (int qy2 = 0; qy2 < phoneQr.size; ++qy2)
-                for (int qx2 = 0; qx2 < phoneQr.size;) {
-                    if (!phoneQr.at(qx2, qy2)) { ++qx2; continue; }
-                    int run = qx2; while (run < phoneQr.size && phoneQr.at(run, qy2)) ++run;
-                    gfx::rect(g, qx + (quiet + qx2) * mod, qy + (quiet + qy2) * mod, (run - qx2) * mod, mod, ui::alpha(rgb(0x0b0b0e), a));
-                    qx2 = run;
-                }
-        }
-        yy = gy + gridH + 10;
-        if (qrBox) gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(K::ProgCodePhone), w - 48), x + w - 24, yy, ui::alpha(ui::MUTED, a), 2);
+        yy = drawCodeKeys(g, lang, t, x, yy, w, st == rank::LOADING, (st == rank::OFFLINE || st == rank::NO_SERVER) ? string(tr(referErrKey(err))) : string(), true, a);
         // Botões
         const float hy = bottom - 30 - tH - 24 - 8;
         float hx = x + 24;
@@ -1848,6 +1939,107 @@ struct ProgressUI {
         };
         hint("A", XA, K::ProgCodeType); hint("X", XX, K::ProgCodeBack); hint("Y", XY, K::ProgCodeClear);
         gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(K::ProgInviteWindow), w - 48), x + 24, bottom - 22 - tH, ui::alpha(ui::FAINT, a));
+    }
+
+    // Outra Xbox: à esquerda, mostrar um código para a outra consola; à direita, escrever o código que a outra mostra.
+    void drawLink(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y0, float cw, float a) {
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const uint64_t now = SDL_GetTicks();
+        const float bottom = ui::H - 36, H = bottom - y0, gap = 20, w = (cw - gap) / 2;
+        const float sH = g.fonts[ui::F_SMALL].lineH, hH = g.fonts[ui::F_H2].lineH, tH = g.fonts[ui::F_TINY].lineH;
+        const Color green = rgb(0x4ade80), blue = rgb(0x38bdf8), amber = rgb(0xfbbf24);
+        // ---- Esta Xbox ----
+        float x = x0, y = y0;
+        gfx::shadow(g, x, y + 8, w, H, 20, 26, 0.35f * a);
+        card(g, x, y, w, H, a);
+        gfx::hgrad(g, x + 20, y, w - 40, 3, ui::alpha(blue, a), ui::alpha(ui::A1, a), 1.5f);
+        const float cx = x + w / 2;
+        float yy = y + 26;
+        {   // duas consolas com pontinhos entre elas
+            const float bob = ui::reduced() ? 0 : std::sin(float(t) * 2.2f) * 2;
+            for (int i = 0; i < 2; ++i) {
+                const float bx = cx + (i ? 46 : -46), by = yy + 26 + (i ? -bob : bob);
+                gfx::rect(g, bx - 26, by - 16, 52, 32, ui::alpha(ui::SURFACE2, a), 9);
+                gfx::rect(g, bx - 26, by - 16, 52, 32, ui::alpha(i ? ui::A1 : blue, 0.5f * a), 9, 2);
+                circle(g, bx + 14, by, 5, ui::alpha(green, a));
+                gfx::rect(g, bx - 18, by - 2, 20, 4, ui::alpha(ui::FAINT, a), 2);
+            }
+            const float sp = ui::reduced() ? 0.5f : float(std::fmod(t * 0.8, 1.0));
+            for (int k = 0; k < 3; ++k) circle(g, cx - 12 + k * 12, yy + 26, 3, ui::alpha(ui::TEXT, (0.25f + 0.75f * (std::fabs(sp * 3 - k - 0.5f) < 0.6f)) * a));
+        }
+        yy += 66;
+        gfx::text(g, ui::F_H2, tr(K::ProgLinkTitle), cx, yy, ui::alpha(ui::TEXT, a), 1); yy += hH + 8;
+        for (auto& l : gfx::wrap(g, ui::F_SMALL, tr(K::ProgLinkBody), w - 60, 3)) { gfx::text(g, ui::F_SMALL, l, cx, yy, ui::alpha(ui::MUTED, a), 1); yy += sH + 3; }
+        yy += 18;
+        const bool showing = !linkCode.empty() && now < linkUntil;
+        if (showing) {
+            const float tileW = std::min(50.f, (w - 48 - 7 * 8 - 14) / 8), tileH = std::max(tileW * 1.2f, g.fonts[ui::F_CODE].lineH + 16);
+            const float total = 8 * tileW + 7 * 8 + 14;
+            for (int i = 0; i < 8 && i < int(linkCode.size()); ++i) {
+                const float shine = ui::reduced() ? 0 : std::max(0.f, std::sin(float(t) * 2.2f - i * 0.45f)) * 0.25f;
+                codeTile(g, cx - total / 2 + i * (tileW + 8) + (i >= 4 ? 14 : 0), yy, tileW, tileH, linkCode[size_t(i)], ui::mix(ui::SURFACE2, blue, 0.18f + shine), ui::SURFACE2, ui::TEXT, a);
+            }
+            yy += tileH + 14;
+            const int sec = int((linkUntil - now + 999) / 1000);
+            char b[16]; std::snprintf(b, sizeof b, "%d:%02d", sec / 60, sec % 60);
+            char m[96]; std::snprintf(m, sizeof m, tr(K::ProgLinkExpires), b);
+            ring(g, cx - gfx::textWidth(g, ui::F_SMALL, m) / 2 - 18, yy + sH / 2, 8, clamp01(float(linkUntil - now) / 600000.f), ui::alpha(blue, a), ui::alpha(ui::SURFACE2, a), 3);
+            gfx::text(g, ui::F_SMALL, m, cx, yy, ui::alpha(ui::TEXT, a), 1); yy += sH + 8;
+            gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(K::ProgLinkWhere), w - 40), cx, yy, ui::alpha(ui::MUTED, a), 1);
+        } else if (linkLast == rank::LOADING) {
+            spinner(g, cx, yy + 24, 16, t);
+            gfx::text(g, ui::F_SMALL, tr(K::ProgLinkMaking), cx, yy + 52, ui::alpha(ui::MUTED, a), 1);
+        } else {
+            const char* bl = tr(K::ProgLinkShow);
+            const float bw = gfx::textWidth(g, ui::F_SMALL, bl) + 92;
+            notices::bigButton(g, cx - bw / 2, yy, "A", XA, bl, linkFocus == 0, a);
+            yy += 64;
+            if (linkErrAt && now - linkErrAt < 6000) gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, tr(K::ProgLinkFail), w - 40), cx, yy, ui::alpha(rgb(0xff6b6b), a), 1);
+        }
+        if (p->linked) {  // ya vinculada
+            const string lb = tr(K::ProgLinked);
+            const float pw = gfx::textWidth(g, ui::F_SMALL, lb) + 52, ph = sH + 14, py = bottom - 24 - ph;
+            gfx::rect(g, cx - pw / 2, py, pw, ph, ui::alpha(ui::mix(ui::SURFACE2, green, 0.2f), a), ph / 2);
+            check(g, cx - pw / 2 + 20, py + ph / 2, 6, ui::alpha(green, a));
+            gfx::text(g, ui::F_SMALL, lb, cx + 12, py + 7, ui::alpha(green, a), 1);
+        }
+        // ---- Código da outra Xbox ----
+        x = x0 + w + gap;
+        gfx::shadow(g, x, y + 8, w, H, 20, 26, 0.35f * a);
+        if (linkFocus == 1) gfx::rect(g, x - 3, y - 3, w + 6, H + 6, ui::alpha(ui::A1, 0.8f * a), 23);  // foco: borda
+        card(g, x, y, w, H, a);
+        const float rx = x + w / 2;
+        yy = y + 30;
+        if (joinOkAt) {
+            const float pop = ui::fxOff() ? 1 : easeOut(std::min(1.f, float(now - joinOkAt) / 500.f));
+            yy += 30;
+            if (!ui::reduced() && now - joinOkAt < 1600) { const float k = float(now - joinOkAt) / 1600.f; circle(g, rx, yy + 40, 40 + 70 * k, ui::alpha(green, 0.3f * (1 - k) * a), 6); }
+            circle(g, rx, yy + 40, 40 * pop, ui::alpha(green, a));
+            check(g, rx, yy + 40, 22 * pop, ui::alpha(rgb(0xffffff), a));
+            yy += 104;
+            gfx::text(g, ui::F_H2, tr(K::ProgJoinDone), rx, yy, ui::alpha(ui::TEXT, a), 1); yy += hH + 8;
+            gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, joinName, w - 60), rx, yy, ui::alpha(ui::MUTED, a), 1); yy += sH + 6;
+            gfx::text(g, ui::F_SMALL, string(tr(K::ProgLevel)) + " " + std::to_string(p->level()) + "  ·  " + std::to_string(p->xp) + " " + tr(K::ProgXp), rx, yy, ui::alpha(rgb(0xffd23f), a), 1);
+            return;
+        }
+        gfx::text(g, ui::F_H2, tr(K::ProgJoinTitle), rx, yy, ui::alpha(ui::TEXT, a), 1); yy += hH + 4;
+        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, tr(K::ProgJoinHint), w - 40), rx, yy, ui::alpha(ui::MUTED, a), 1); yy += sH + 10;
+        {   // aviso: o progresso desta Xbox é trocado
+            const string wl = gfx::ellipsize(g, ui::F_TINY, tr(K::ProgJoinWarn), w - 80);
+            const float ww = gfx::textWidth(g, ui::F_TINY, wl) + 40, wh = tH + 12;
+            gfx::rect(g, rx - ww / 2, yy, ww, wh, ui::alpha(ui::mix(ui::SURFACE2, amber, 0.18f), a), wh / 2);
+            gfx::text(g, ui::F_TINY, "!", rx - ww / 2 + 14, yy + 6, ui::alpha(amber, a), 1);
+            gfx::text(g, ui::F_TINY, wl, rx + 8, yy + 6, ui::alpha(amber, a), 1);
+            yy += wh + 14;
+        }
+        const string jerr = tr(joinErr == "not_found" ? K::ProgJoinBad : joinErr == "full" ? K::ProgJoinFull : joinErr == "busy" ? K::ProgJoinBusy : K::ProgOffline);
+        yy = drawCodeKeys(g, lang, t, x, yy, w, joinLast == rank::LOADING, joinLast == rank::OFFLINE || joinLast == rank::NO_SERVER ? jerr : string(), linkFocus == 1, a);
+        const float hy = bottom - 30 - 24;
+        float hx = x + 24;
+        auto hint = [&](const char* bt, Color c, K k) {
+            hx += buttonGlyph(g, hx, hy, bt, c) + 8; gfx::text(g, ui::F_SMALL, tr(k), hx, hy + (24 - sH) / 2, ui::alpha(ui::TEXT, a)); hx += gfx::textWidth(g, ui::F_SMALL, tr(k)) + 20;
+        };
+        if (linkFocus == 1) { hint("A", XA, K::ProgCodeType); hint("X", XX, K::ProgCodeBack); hint("Y", XY, K::ProgCodeClear); }
     }
 
     // ----- Conquistas e missões semanais -----
@@ -2555,8 +2747,10 @@ struct ProgressUI {
         auto tr = [&](K k) { return i18n::get(lang, k); };
         const uint64_t now = SDL_GetTicks();
         string label; Color c = ui::MUTED; float frac = 1;
-        const bool saved = net->accepted() == p->xp;
-        if (saved) { label = tr(K::ProgSaved); c = rgb(0x4ade80); }
+        if (p->linked && now - syncCheckAt > 1000) { syncCheckAt = now; syncClean = p->text(true) == p->baseText; }
+        const bool saved = net->accepted() == p->xp && (!p->linked || syncClean);
+        if (syncedAt && now - syncedAt < 6000) { label = tr(K::ProgSynced); c = rgb(0x38bdf8); }
+        else if (saved) { label = tr(K::ProgSaved); c = rgb(0x4ade80); }
         else if (submitted == p->xp && submitAt && now - submitAt < 15000) label = tr(K::ProgSaving);
         else {
             uint64_t due = submitAt ? submitAt + 600000 : 30000;
@@ -2573,7 +2767,7 @@ struct ProgressUI {
         gfx::text(g, ui::F_SMALL, label, right, cy - sH / 2, ui::alpha(c, a), 2);
         const float rx = right - w - 16;
         ring(g, rx, cy, 9, frac, ui::alpha(c, a), ui::alpha(ui::SURFACE2, a), 3);
-        if (saved) check(g, rx, cy, 7, ui::alpha(c, a));
+        if (saved || (syncedAt && now - syncedAt < 6000)) check(g, rx, cy, 7, ui::alpha(c, a));
         (void)t;
     }
 

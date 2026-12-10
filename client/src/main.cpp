@@ -3063,7 +3063,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 7 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,5,14,8},{2,12,10,15,6},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) if (i != 27 || settings.playerBar == barstyle::ANDROID) rows.push_back(i);
     return rows;
@@ -4089,7 +4089,7 @@ int run(int argc, char** argv) {
     if ((in.fired[Input::A] || in.fired[Input::DOWN]) && !railFocus && screen == HOME && zone == 1 && !inResults) ui::cardPressAt = now;
     // ---------------------------------------------------------------- busca enviada pelo celular
     phoneSearch.lang = int(settings.lang);
-    if (progressUI.open && progressUI.tab == progui::ProgressUI::TAB_INVITE) progressUI.phoneUrl = phoneSearch.url();
+    if (progressUI.open && (progressUI.tab == progui::ProgressUI::TAB_INVITE || progressUI.tab == progui::ProgressUI::TAB_LINK)) progressUI.phoneUrl = phoneSearch.url();
     if (progressUI.wantsCode()) {  // Convidar esperando um código: o texto do celular vira o código
       std::string phoneCode;
       if (phoneSearch.take(phoneCode)) { LOG("convite: codigo pelo celular (%u bytes)", unsigned(phoneCode.size())); progressUI.typeCode(phoneCode); }
@@ -4550,6 +4550,10 @@ int run(int argc, char** argv) {
       }
       if (settingsRow == 0 && !accountBusy && in.hit(Input::A)) {
         if (account.signedIn()) logoutPanel = true;
+        else beginLogin();
+      }
+      if (settingsRow == 33 && in.hit(Input::A)) {  // Vincular otra Xbox: abre Progreso > Amigos > Otra Xbox
+        if (progress.active) { goHome(); progressUI.show(); progressUI.setView(3, 1, false); }
         else beginLogin();
       }
       if (settingsRow == 13 && in.hit(Input::A)) speakerPicker.begin(pl.directSpeaker.finder());
@@ -5654,7 +5658,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -5680,6 +5684,7 @@ int run(int argc, char** argv) {
         if (i==28) { const K names[]={K::LayoutTabs,K::LayoutCategories,K::LayoutTiles}; return tr(names[std::clamp(settings.settingsLayout,0,2)]); }
         if (i==30) return std::to_string(settings.volume) + " %";
         if (i==32) return std::string(tr(settings.clock12 ? K::Clock12 : K::Clock24));
+        if (i==33) return std::string(tr(!progress.active ? K::LinkXboxSignIn : progress.linked ? K::LinkXboxOn : K::LinkXboxOff));
         if (i==31) return settings.saver ? std::to_string(settings.saver) + " " + tr(K::SaverMinutes) : std::string(tr(K::SettingOff));
         if (i==29) return std::to_string(settings.fps) + (settings.fps == 75 ? " fps · beta" : " fps");
         if (i==0) value=accountFailed ? tr(K::AccountUnavailable) : !accountKnown && accountBusy ? tr(K::Loading) : account.signedIn() ? tr(K::SignedInAs)+account.name : account.state==Account::PENDING ? tr(K::Pending) : tr(K::SignInAction);
@@ -5936,7 +5941,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -5956,8 +5961,8 @@ int run(int argc, char** argv) {
 
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
-      static const bool hasPreview[33] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0};
-      if (listActive && settingsRow >= 0 && settingsRow < 33 && !hasPreview[settingsRow]) {
+      static const bool hasPreview[34] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0};
+      if (listActive && settingsRow >= 0 && settingsRow < 34 && !hasPreview[settingsRow]) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);

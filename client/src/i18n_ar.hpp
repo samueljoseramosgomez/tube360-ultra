@@ -132,6 +132,15 @@ inline const char* arabic(Key key) {
     case Key::ProgCatSavers: return "شاشات التوقف";
     case Key::ProgDayVideo: return "فيديو اليوم";
     case Key::ProgSeeProfile: return "عرض الملف";
+    case Key::ProgLinkTab: return "Xbox آخر";
+    case Key::SettingLinkXbox: return "ربط Xbox آخر";
+    case Key::LinkXboxOn: return "مرتبط";
+    case Key::LinkXboxOff: return "غير مرتبط";
+    case Key::ProgLinkTitle: return "العب على Xbox آخر";
+    case Key::ProgLinkShow: return "إظهار الرمز";
+    case Key::ProgJoinTitle: return "هل لديك رمز؟";
+    case Key::ProgJoinBad: return "رمز خاطئ أو منتهي";
+    case Key::ProgSynced: return "تمت المزامنة مع Xbox الآخر";
     case Key::ProgGiveHeart: return "أرسل قلبًا";
     case Key::ProgHeartSent: return "تم إرسال القلب!";
     case Key::ProgHearts: return "القلوب";

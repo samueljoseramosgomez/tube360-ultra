@@ -604,6 +604,28 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ProgCatSavers, "Screensavers", "Telas de descanso", "Salvapantallas") \
   X(ProgDayVideo, "Video of the day", "Vídeo do dia", "Vídeo del día") \
   X(ProgSeeProfile, "See profile", "Ver perfil", "Ver perfil") \
+  X(ProgLinkTab, "Other Xbox", "Outro Xbox", "Otra Xbox") \
+  X(SettingLinkXbox, "Link another Xbox", "Vincular outro Xbox", "Vincular otra Xbox") \
+  X(LinkXboxHelp, "Keep the same level, streak, items and achievements on several consoles. A opens Progress > Friends > Other Xbox.", "Tenha o mesmo nível, sequência, objetos e conquistas em vários consoles. A abre Progresso > Amigos > Outro Xbox.", "Ten el mismo nivel, racha, objetos y logros en varias consolas. A abre Progreso > Amigos > Otra Xbox.") \
+  X(LinkXboxOn, "Linked", "Vinculado", "Vinculada") \
+  X(LinkXboxOff, "Not linked", "Não vinculado", "Sin vincular") \
+  X(LinkXboxSignIn, "Sign in first", "Entre primeiro", "Inicia sesión primero") \
+  X(ProgLinkTitle, "Play on another Xbox", "Jogue em outro Xbox", "Juega en otra Xbox") \
+  X(ProgLinkBody, "Show a code here and type it on your other Xbox. Both keep the same level, streak, items and achievements.", "Mostre um código aqui e digite no seu outro Xbox. Os dois ficam com o mesmo nível, sequência, objetos e conquistas.", "Muestra un código aquí y escríbelo en tu otra Xbox. Las dos tendrán el mismo nivel, racha, objetos y logros.") \
+  X(ProgLinkShow, "Show code", "Mostrar código", "Mostrar código") \
+  X(ProgLinkMaking, "Creating code…", "Criando código…", "Creando código…") \
+  X(ProgLinkExpires, "Expires in %s", "Expira em %s", "Caduca en %s") \
+  X(ProgLinkWhere, "On the other Xbox: Progress > Friends > Other Xbox", "No outro Xbox: Progresso > Amigos > Outro Xbox", "En la otra Xbox: Progreso > Amigos > Otra Xbox") \
+  X(ProgLinked, "Linked · syncs every 10 min", "Vinculado · sincroniza a cada 10 min", "Vinculada · se sincroniza cada 10 min") \
+  X(ProgLinkFail, "Could not create the code. Try again.", "Não deu para criar o código. Tente de novo.", "No se pudo crear el código. Inténtalo de nuevo.") \
+  X(ProgJoinTitle, "Have a code?", "Tem um código?", "¿Tienes un código?") \
+  X(ProgJoinHint, "Type the code your other Xbox shows.", "Digite o código que o seu outro Xbox mostra.", "Escribe el código que muestra tu otra Xbox.") \
+  X(ProgJoinWarn, "This Xbox's progress is replaced by the other one's.", "O progresso deste Xbox é trocado pelo do outro.", "El progreso de esta Xbox se cambia por el de la otra.") \
+  X(ProgJoinBad, "Wrong or expired code", "Código errado ou expirado", "Código incorrecto o caducado") \
+  X(ProgJoinFull, "3 Xbox already joined this month", "3 Xbox já entraram este mês", "Ya se vincularon 3 Xbox este mes") \
+  X(ProgJoinBusy, "Too many tries. Wait an hour.", "Muitas tentativas. Espere uma hora.", "Demasiados intentos. Espera una hora.") \
+  X(ProgJoinDone, "Done! Your progress is here", "Pronto! Seu progresso chegou", "¡Listo! Ya tienes tu progreso") \
+  X(ProgSynced, "Synced with your other Xbox", "Sincronizado com seu outro Xbox", "Sincronizado con tu otra Xbox") \
   X(ProgGiveHeart, "Give a heart", "Dar coração", "Dar corazón") \
   X(ProgHeartSent, "Heart sent!", "Coração enviado!", "¡Corazón enviado!") \
   X(ProgHeartAlready, "You already gave one today", "Você já deu um hoje", "Ya le diste uno hoy") \

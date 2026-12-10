@@ -25,7 +25,9 @@ struct Row { int rank = 0; string name; int level = 0, score = 0, streak = 0; bo
 struct Board { State state = IDLE; std::vector<Row> rows; int players = 0, myRank = 0, myScore = 0; uint64_t at = 0;
                int league = -1, promote = 0, demote = 0, result = 0; };  // liga: -1 = servidor sem ligas
 struct Snapshot { string uid, key, name; int xp = 0, level = 1, streak = 0, week = 0, weekXp = 0, frame = 0, title = 0; string version;
-                  int videos = 0, minutes = 0, best = 0, act = 0; uint32_t ach = 0; };
+                  int videos = 0, minutes = 0, best = 0, act = 0; uint32_t ach = 0;
+                  bool linked = false; int pver = 0; string prog; };  // Xbox vinculadas (5.6): versão que tem e progresso se mudou
+struct Joined { string uid, key, name, prog; int ver = 0; };   // resposta de /v1/join
 
 inline string urlEncode(const string& s) {
     static const char* hex = "0123456789ABCDEF";
@@ -93,6 +95,10 @@ struct Client {
     int gotHearts = -1, gotHeartXp = 0;
     bool wantHeart = false; string heartUid, heartKey; int heartTo = 0;
     State heartState = IDLE; string heartError; int heartCount = 0, heartFor = 0;
+    // Xbox vinculadas: resposta da sincronização; pedidos de código (esta Xbox) e de uso de código (a outra).
+    bool gotSync = false; int gotSyncVer = 0; string gotSyncBlob, gotSyncSent;
+    bool wantLink = false; string linkUid, linkKey, linkProg; State linkState = IDLE; string linkCode, linkError, linkSent; int linkVer = 0, linkSecs = 0;
+    bool wantJoin = false; string joinCode, joinUid, joinKey; State joinState = IDLE; string joinError; Joined joined;
 
     void start(const string& directory, const string& id) {
         dir = directory; uid = id;
@@ -143,11 +149,26 @@ struct Client {
         lock(); State st = heartState; forId = heartFor; count = heartCount; err = heartError; unlock();
         return st;
     }
+    bool takeSync(int& ver, string& blob, string& sent) {
+        lock(); bool got = gotSync; if (got) { ver = gotSyncVer; blob = gotSyncBlob; sent = gotSyncSent; gotSync = false; } unlock();
+        return got;
+    }
+    void linkNew(const string& id, const string& k, const string& prog) {
+        lock(); linkUid = id; linkKey = k; linkProg = prog; wantLink = true; linkState = LOADING; linkError.clear(); linkCode.clear(); unlock();
+    }
+    State linkStatus(string& code, int& ver, int& secs, string& sent, string& err) {
+        lock(); State st = linkState; code = linkCode; ver = linkVer; secs = linkSecs; sent = linkSent; err = linkError; unlock();
+        return st;
+    }
+    void join(const string& code, const string& id, const string& k) {
+        lock(); joinCode = code; joinUid = id; joinKey = k; wantJoin = true; joinState = LOADING; joinError.clear(); unlock();
+    }
+    State joinStatus(Joined& j, string& err) { lock(); State st = joinState; j = joined; err = joinError; unlock(); return st; }
     void heartSeen() { lock(); if (heartState != LOADING) heartState = IDLE; unlock(); }
     // Outra conta: outro jogador. Esquece as tabelas (o "você" mudou) e o envio pendente.
     void setUid(const string& id) {
         lock();
-        if (uid != id) { uid = id; wantSubmit = false; wantRefer = false; wantHeart = false; sentXp = -1; gotBonus = -1; gotHearts = -1; referState = heartState = IDLE; for (auto& bd : boards) bd = Board{}; }
+        if (uid != id) { uid = id; wantSubmit = false; wantRefer = false; wantHeart = false; wantLink = wantJoin = false; gotSync = false; sentXp = -1; gotBonus = -1; gotHearts = -1; referState = heartState = linkState = joinState = IDLE; for (auto& bd : boards) bd = Board{}; }
         unlock();
     }
     Board board(BoardId b) { lock(); Board copy = boards[b]; unlock(); return copy; }
@@ -189,10 +210,12 @@ struct Client {
             bool doSubmit = wantSubmit; Snapshot s = pending; wantSubmit = false;
             bool doRefer = wantRefer; string rUid = referUid, rKey = referKey, rCode = referCode; wantRefer = false;
             bool doHeart = wantHeart; string hUid = heartUid, hKey = heartKey; int hTo = heartTo; wantHeart = false;
+            bool doLink = wantLink; string lUid = linkUid, lKey = linkKey, lProg = linkProg; wantLink = false;
+            bool doJoin = wantJoin; string jCode = joinCode, jUid = joinUid, jKey = joinKey; wantJoin = false;
             int which = want[WEEK] ? WEEK : want[GLOBAL] ? GLOBAL : want[LEAGUE] ? LEAGUE : -1;
             if (which >= 0) want[which] = false;
             unlock();
-            if (!doSubmit && !doRefer && !doHeart && which < 0) continue;
+            if (!doSubmit && !doRefer && !doHeart && !doLink && !doJoin && which < 0) continue;
             string b = resolve(*net);
 #ifndef __XSDK__
             // Testes no PC: tabela lida de um arquivo; respostas de envio e de convite pelo ambiente.
@@ -203,6 +226,8 @@ struct Client {
                 lock(); for (auto& bd : boards) if (bd.state == LOADING) { bd.state = NO_SERVER; bd.at = SDL_GetTicks(); }
                 if (doRefer) { referState = NO_SERVER; referError = "offline"; }
                 if (doHeart) { heartState = NO_SERVER; heartError = "offline"; }
+                if (doLink) { linkState = NO_SERVER; linkError = "offline"; }
+                if (doJoin) { joinState = NO_SERVER; joinError = "offline"; }
                 unlock();
                 continue;
             }
@@ -214,6 +239,8 @@ struct Client {
                          "&title=" + std::to_string(s.title) + "&v=" + urlEncode(s.version) +
                          "&videos=" + std::to_string(s.videos) + "&minutes=" + std::to_string(s.minutes) + "&best=" + std::to_string(s.best) +
                          "&ach=" + std::to_string(s.ach) + "&act=" + std::to_string(s.act);
+                if (s.linked) { r.body += "&pv=" + std::to_string(s.pver); if (!s.prog.empty()) r.body += "&prog=" + urlEncode(s.prog); }
+                r.maxBytes = 16384;
 #ifndef __XSDK__
                 decltype(net->send(r)) res;
                 if (fakeBoard) { if (const char* fs = std::getenv("XT_RANK_SUBMIT")) { res.status = 200; res.body = fs; for (char& c : res.body) if (c == '|') c = '\t'; } }
@@ -222,13 +249,61 @@ struct Client {
                 auto res = net->send(r);
 #endif
                 if (res.status == 200 && res.body.compare(0, 2, "ok") == 0) {
-                    auto f = split(res.body, '\t');
+                    // Primeira linha: campos; depois dela, só para Xbox vinculadas, o progresso mais novo do servidor.
+                    const size_t nl = res.body.find('\n');
+                    auto f = split(res.body.substr(0, nl), '\t');
                     lock(); sentXp = s.xp;
                     if (f.size() >= 6 && s.uid == uid) { gotBonus = std::max(0, std::atoi(f[3].c_str())); gotFriends = std::atoi(f[4].c_str()); gotReferred = f[5].compare(0, 1, "1") == 0; }
                     if (f.size() >= 8 && s.uid == uid) { gotHearts = std::max(0, std::atoi(f[6].c_str())); gotHeartXp = std::max(0, std::atoi(f[7].c_str())); }
+                    if (s.linked && f.size() >= 9 && s.uid == uid) {
+                        gotSync = true; gotSyncVer = std::max(0, std::atoi(f[8].c_str())); gotSyncSent = s.prog;
+                        gotSyncBlob = nl == string::npos ? string() : res.body.substr(nl + 1);
+                    }
                     unlock();
                 }
                 LOG("ranking: envio http %ld %s", res.status, res.body.substr(0, 40).c_str());
+            }
+            if (doLink) {
+                yt::Request r; r.url = b + "v1/link"; r.form = true; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 1024;
+                r.body = "uid=" + urlEncode(lUid) + "&key=" + urlEncode(lKey) + "&prog=" + urlEncode(lProg);
+#ifndef __XSDK__
+                decltype(net->send(r)) res;
+                if (fakeBoard) { if (const char* fl = std::getenv("XT_RANK_LINK")) { res.status = 200; res.body = fl; for (char& c : res.body) if (c == '|') c = '\t'; } }
+                else res = net->send(r);
+#else
+                auto res = net->send(r);
+#endif
+                string body = res.body; while (!body.empty() && (body.back() == '\n' || body.back() == '\r')) body.pop_back();
+                auto f = split(body, '\t');
+                lock();
+                if (lUid != uid) {}
+                else if (res.status == 200 && f.size() >= 4 && f[0] == "ok") {
+                    linkState = READY; linkCode = f[1].substr(0, 8); linkVer = std::max(0, std::atoi(f[2].c_str())); linkSecs = std::max(0, std::atoi(f[3].c_str())); linkSent = lProg;
+                } else { linkState = OFFLINE; linkError = f.size() >= 2 && f[0] == "err" ? f[1] : string("offline"); }
+                unlock();
+                LOG("ranking: vincular http %ld %s", res.status, f.empty() ? "" : f[0].c_str());
+            }
+            if (doJoin) {
+                yt::Request r; r.url = b + "v1/join"; r.form = true; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 16384;
+                r.body = "code=" + urlEncode(jCode) + "&uid=" + urlEncode(jUid) + "&key=" + urlEncode(jKey);
+#ifndef __XSDK__
+                decltype(net->send(r)) res;
+                if (fakeBoard) {
+                    if (const char* fj = std::getenv("XT_RANK_JOIN")) if (FILE* ff = std::fopen(fj, "rb")) { char buf[4096]; size_t n; while ((n = std::fread(buf, 1, sizeof buf, ff)) > 0) res.body.append(buf, n); std::fclose(ff); res.status = 200; }
+                } else res = net->send(r);
+#else
+                auto res = net->send(r);
+#endif
+                const size_t nl = res.body.find('\n');
+                auto f = split(res.body.substr(0, nl), '\t');
+                lock();
+                if (jUid != uid) {}
+                else if (res.status == 200 && f.size() >= 5 && f[0] == "ok" && f[1].size() == 16 && f[2].size() == 32 && nl != string::npos) {
+                    joinState = READY; joined.uid = f[1]; joined.key = f[2]; joined.ver = std::max(0, std::atoi(f[3].c_str()));
+                    joined.name = f[4].substr(0, 40); joined.prog = res.body.substr(nl + 1);
+                } else { joinState = OFFLINE; joinError = f.size() >= 2 && f[0] == "err" ? f[1] : string("offline"); }
+                unlock();
+                LOG("ranking: usar codigo http %ld %s", res.status, f.empty() ? "" : f[0].c_str());
             }
             if (doRefer) {
                 yt::Request r; r.url = b + "v1/refer"; r.form = true; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 1024;

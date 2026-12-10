@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS players (
   act     INTEGER NOT NULL DEFAULT 0,
   hearts  INTEGER NOT NULL DEFAULT 0,  -- corazones recibidos (total)
   hbonus  INTEGER NOT NULL DEFAULT 0,  -- EXP de corazones recibida (ya sumada en xp): +100 cada 10
+  prog    TEXT NOT NULL DEFAULT '',    -- 5.6: progreso completo de las Xbox vinculadas (texto clave=valor); vacío si no hay
+  pver    INTEGER NOT NULL DEFAULT 0,  -- 5.6: versión de prog (sube en cada cambio)
+  joins   TEXT NOT NULL DEFAULT '',    -- 5.6: cuándo entró cada Xbox vinculada (ms, separados por comas; solo los últimos 30 días)
   updated INTEGER NOT NULL,
   created INTEGER NOT NULL
 );
@@ -45,3 +48,18 @@ CREATE TABLE IF NOT EXISTS hearts (
   PRIMARY KEY (giver, day, target)
 );
 CREATE INDEX IF NOT EXISTS hearts_day ON hearts (day);
+-- Vincular Xbox (5.6): código de 8 caracteres que muestra una Xbox y se escribe en la otra. Caduca en 10 minutos.
+-- Guarda la clave de esa Xbox solo hasta que se usa el código (la otra Xbox la recibe para ser el mismo jugador).
+CREATE TABLE IF NOT EXISTS links (
+  code    TEXT PRIMARY KEY,
+  uid     TEXT NOT NULL,
+  key     TEXT NOT NULL,
+  expires INTEGER NOT NULL
+);
+-- Intentos fallidos de código de vínculo (5.6), por hash de la IP y hora. Solo se guardan la hora en curso y la anterior.
+CREATE TABLE IF NOT EXISTS tries (
+  ip   TEXT NOT NULL,
+  hour INTEGER NOT NULL,
+  n    INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (ip, hour)
+);

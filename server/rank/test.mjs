@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { submit, top, refer, heart } from './src/index.js';
+import { submit, top, refer, heart, link, join } from './src/index.js';
 
 const db = new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
@@ -188,4 +188,66 @@ console.log('PASS');
   // Los corazones de días viejos se borran
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM hearts WHERE day < ?').get(giveDay - 1).n, 0);
   console.log('corazones: ok');
+}
+
+// ---- 5.6: Xbox vinculadas ----
+{
+  now += DAY;
+  const x1 = { uid: '3333333333333333', key: '3'.repeat(32), name: 'Vinculo Uno', xp: 500, level: 5, streak: 2, week, wxp: 0 };
+  const x2 = { uid: '4444444444444444', key: '4'.repeat(32), name: 'Consola Nueva', xp: 300, level: 4, streak: 1, week, wxp: 0 };
+  await sendFull(x1); await sendFull(x2);
+  const count = () => db.prepare('SELECT COUNT(*) AS n FROM players').get().n;
+  const before = count();
+  // Sin pv, la respuesta no cambia (consolas no vinculadas: nada de progreso)
+  assert.equal((await sendFull({ ...x1, xp: 500 })).split('\t').length, 8);
+  const P1 = 'xp=500\nstreak=2\nach=5';
+  assert.equal(await (await link(form({ uid: x1.uid, key: x1.key, prog: 'uid=x\nxp=1' }), env, now)).text(), 'err\tbad_prog');
+  const lk = (await (await link(form({ uid: x1.uid, key: x1.key, prog: P1 }), env, now)).text()).split('\t');
+  assert.equal(lk[0], 'ok'); assert.match(lk[1], /^[2-9A-HJ-NP-Z]{8}$/); assert.equal(lk[2], '1'); assert.equal(lk[3], '600');
+  // Código equivocado o caducado
+  assert.equal(await (await join(form({ code: 'ZZZZZZZZ', uid: x2.uid, key: x2.key }), env, now)).text(), 'err\tnot_found');
+  assert.equal(await (await join(form({ code: lk[1], uid: x2.uid, key: x2.key }), env, now + 11 * 60_000)).text(), 'err\tnot_found');
+  // La Xbox nueva recibe id, clave y progreso; su fila vieja se borra y el código no sirve dos veces
+  const j = await (await join(form({ code: lk[1], uid: x2.uid, key: x2.key }), env, now)).text();
+  assert.equal(j, `ok\t${x1.uid}\t${x1.key}\t1\tVinculo Uno\n${P1}`);
+  assert.equal(count(), before - 1);
+  assert.equal(await (await join(form({ code: lk[1], uid: x2.uid, key: x2.key }), env, now)).text(), 'err\tnot_found');
+  // Sincronizar: al día -> guarda y sube la versión; atrasada -> recibe el progreso del servidor
+  now += HOUR;
+  const P2 = 'xp=520\nstreak=2\nach=7';
+  assert.equal((await sendFull({ ...x1, xp: 520, pv: 1, prog: P2 })).split('\t')[8], '2');
+  now += HOUR;
+  const late = await sendFull({ ...x1, xp: 510, pv: 1, prog: 'xp=510' });
+  assert.equal(late.split('\n')[0].split('\t')[8], '2'); assert.equal(late.split('\n').slice(1).join('\n'), P2);
+  now += HOUR;
+  assert.equal(await sendFull({ ...x1, xp: 520, pv: 2 }).then((r) => r.split('\t')[8]), '2');  // sin cambios: nada que escribir
+  const stored = () => db.prepare('SELECT prog FROM players WHERE uid = ?').get(x1.uid).prog;
+  // Trampa: progreso editado. El servidor lo corrige: EXP hasta lo que acepta el ranking, sin regalos que no dio, sin
+  // logros de nivel 50 ni de amigos, racha limitada.
+  now += HOUR;
+  await sendFull({ ...x1, xp: 99999, pv: 2, prog: 'xp=99999\nweek_xp=99999\nstreak=400\nbest=400\nbonus=5000\ninvited=9\nhearts=50\nreferred=1\nreferrer=Nadie\nach=' + ((1 << 12) | (1 << 15) | (1 << 16) | 1) + '\nvideos=7' });
+  const cheat = Object.fromEntries(stored().split('\n').map((l) => l.split('=')));
+  const accepted = db.prepare('SELECT xp FROM players WHERE uid = ?').get(x1.uid).xp;
+  assert.ok(Number(cheat.xp) <= accepted + 40 && Number(cheat.xp) < 1000, cheat.xp);
+  assert.ok(Number(cheat.week_xp) <= Number(cheat.xp));
+  assert.ok(Number(cheat.streak) <= 10 && Number(cheat.best) <= 10);
+  assert.equal(cheat.bonus, '0'); assert.equal(cheat.invited, '0'); assert.equal(cheat.hearts, '0');
+  assert.equal(cheat.referred, '0'); assert.equal(cheat.referrer, '');
+  assert.equal(cheat.ach, '1'); assert.equal(cheat.videos, '7');  // lo que no se puede comprobar se queda
+  // Máximo 3 Xbox nuevas en 30 días (la de antes ya cuenta 1)
+  const newLink = async (t = now) => (await (await link(form({ uid: x1.uid, key: x1.key, prog: 'xp=500' }), env, t)).text()).split('\t')[1];
+  const ipReq = (o, ip) => { const r = form(o); r.headers = new Headers({ 'cf-connecting-ip': ip }); return r; };
+  for (let i = 0; i < 2; i++) assert.match(await (await join(ipReq({ code: await newLink() }, '10.0.0.' + i), env, now)).text(), /^ok\t/);
+  const c4 = await newLink();
+  assert.equal(await (await join(ipReq({ code: c4 }, '10.0.0.9'), env, now)).text(), 'err\tfull');
+  assert.match(await (await join(ipReq({ code: c4 }, '10.0.0.9'), env, now + 31 * DAY)).text(), /^err\tnot_found/);  // caducó el código...
+  assert.match(await (await join(ipReq({ code: await newLink(now + 31 * DAY) }, '10.0.0.9'), env, now + 31 * DAY)).text(), /^ok\t/);  // ...pero ya hay sitio
+  // Probar códigos a lo bruto: tras 10 fallos en una hora desde la misma IP, no deja ni con el bueno
+  for (let i = 0; i < 10; i++) assert.equal(await (await join(ipReq({ code: 'ZZZZZZZ' + 'ABCDEFGHJK'[i] }, '7.7.7.7'), env, now)).text(), 'err\tnot_found');
+  const good = await newLink();
+  assert.equal(await (await join(ipReq({ code: good }, '7.7.7.7'), env, now)).text(), 'err\tbusy');
+  assert.match(await (await join(ipReq({ code: good }, '8.8.8.8'), env, now)).text(), /^(ok|err\tfull)/);  // otra IP sí puede
+  assert.equal(await (await join(ipReq({ code: good }, '7.7.7.7'), env, now + 2 * HOUR)).text(), 'err\tnot_found');  // la hora siguiente vuelve a probar
+  assert.ok(db.prepare('SELECT COUNT(*) AS n FROM tries WHERE hour < ?').get(Math.floor(now / HOUR)).n === 0);
+  console.log('vincular: ok');
 }
