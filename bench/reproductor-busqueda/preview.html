@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tube360 Ultra · Vista previa al adelantar y lo más visto</title>
+<style>
+  :root { --bg: #0b0b0d; --surface: #18181b; --surface2: #232328; --text: #f4f4f5; --muted: #a1a1aa; --a1: #ff1744; --a2: #ff6a3d; --gold: #ffd23f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 Inter, "Segoe UI", system-ui, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 24px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tabs button { background: var(--surface); color: var(--muted); border: 0; border-radius: 99px; padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  .tabs button.on { background: var(--a1); color: #fff; }
+  .keys { color: var(--muted); font-size: 13px; margin-left: auto; align-self: center; }
+  kbd { background: var(--surface2); border-radius: 6px; padding: 1px 7px; font: 600 12px Inter, system-ui; color: var(--text); }
+
+  /* Tela da TV: 1280x720 escalada */
+  .tvbox { width: 100%; aspect-ratio: 16 / 9; position: relative; border-radius: 18px; overflow: hidden; background: #000; box-shadow: 0 20px 60px #0008; }
+  .tv { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; }
+  #video { position: absolute; inset: 0; width: 1280px; height: 720px; }
+  .shade { position: absolute; inset: 0; background: linear-gradient(180deg, #000a 0, #0000 22%, #0000 55%, #000d 100%); pointer-events: none; transition: opacity .25s; }
+  .top { position: absolute; left: 56px; top: 36px; right: 56px; display: flex; gap: 16px; align-items: center; transition: opacity .25s; }
+  .top .ch { width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(135deg, #22c55e, #0ea5e9); flex: none; display: grid; place-items: center; font-weight: 800; }
+  .top b { font-size: 24px; display: block; }
+  .top span { color: #d4d4d8; font-size: 16px; }
+
+  .bar { position: absolute; left: 56px; right: 56px; bottom: 84px; height: 140px; transition: opacity .25s; }
+  .heat { position: absolute; left: 0; right: 0; bottom: 18px; height: 46px; }
+  .heat path.fill { fill: #ffffff26; }
+  .heat path.line { fill: none; stroke: #ffffff70; stroke-width: 1.5; }
+  .heat path.past { fill: #ff174440; }
+  .track { position: absolute; left: 0; right: 0; bottom: 10px; height: 8px; border-radius: 4px; background: #ffffff38; }
+  .track .buf { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: #ffffff55; }
+  .track .play { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--a1), var(--a2)); }
+  .track .gap { position: absolute; top: -1px; bottom: -1px; width: 4px; background: #000; transform: translateX(-2px); }
+  .knob { position: absolute; bottom: 4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px #ff174455, 0 2px 8px #0008; }
+  .ghost { position: absolute; bottom: 2px; width: 3px; height: 24px; margin-left: -1.5px; border-radius: 2px; background: #fff; box-shadow: 0 0 10px #fff; }
+  .peak { position: absolute; bottom: 66px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; background: #000b; border: 1px solid #ffffff2a; padding: 4px 10px 4px 6px; border-radius: 99px; font-size: 13px; font-weight: 700; white-space: nowrap; transition: opacity .2s; }
+  .peak i { width: 18px; height: 18px; border-radius: 50%; background: var(--gold); display: grid; place-items: center; color: #000; font-style: normal; font-size: 11px; }
+  .times { position: absolute; left: 0; right: 0; bottom: -24px; display: flex; justify-content: space-between; font-size: 16px; color: #e4e4e7; font-variant-numeric: tabular-nums; }
+  .times .chap { color: #a1a1aa; }
+
+  .thumb { position: absolute; bottom: 120px; width: 288px; transform: translateX(-50%); transition: opacity .15s; }
+  .thumb .img { width: 288px; height: 162px; border-radius: 12px; overflow: hidden; border: 3px solid #fff; box-shadow: 0 10px 30px #000c; background: #111; position: relative; }
+  .thumb canvas { width: 100%; height: 100%; display: block; image-rendering: auto; filter: saturate(1.05); }
+  .thumb .t { position: absolute; right: 8px; bottom: 8px; background: #000c; padding: 2px 8px; border-radius: 6px; font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .thumb .hot { position: absolute; left: 8px; top: 8px; background: var(--gold); color: #000; padding: 2px 8px; border-radius: 6px; font-weight: 800; font-size: 12px; display: none; }
+  .thumb .cap { text-align: center; margin-top: 8px; font-size: 15px; font-weight: 600; text-shadow: 0 1px 4px #000; }
+  .thumb .cap small { display: block; color: #d4d4d8; font-weight: 500; font-size: 13px; }
+  .thumb .delta { color: var(--gold); }
+
+  .hints { position: absolute; left: 56px; right: 56px; bottom: 26px; display: flex; gap: 22px; font-size: 14px; color: #d4d4d8; transition: opacity .25s; }
+  .hints span { display: inline-flex; align-items: center; gap: 8px; }
+  .btn { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 800; font-size: 12px; color: #fff; }
+  .bA { background: #22c55e; } .bB { background: #ef4444; } .bY { background: #eab308; color: #000; } .bX { background: #3b82f6; }
+  .pill { background: #ffffff1f; border-radius: 8px; padding: 2px 8px; font-weight: 700; font-size: 12px; }
+  .toast { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); background: #18181bf0; border-radius: 99px; padding: 10px 18px 10px 12px; display: flex; gap: 10px; align-items: center; font-weight: 600; opacity: 0; transition: opacity .3s; }
+  .toast i { width: 26px; height: 26px; border-radius: 50%; background: var(--gold); color: #000; display: grid; place-items: center; font-style: normal; font-weight: 800; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 20px; }
+  .card { background: var(--surface); border-radius: 16px; padding: 16px 18px; color: var(--muted); font-size: 14px; }
+  .card b { color: var(--text); display: block; margin-bottom: 4px; font-size: 15px; }
+  .card .opt { display: flex; justify-content: space-between; align-items: center; background: var(--surface2); border-radius: 12px; padding: 10px 14px; margin-top: 8px; color: var(--text); }
+  .card .opt em { color: var(--a1); font-style: normal; font-weight: 700; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>▶️ Reproductor: vista previa al adelantar y "lo más visto"</h1>
+  <p class="sub">Maqueta en la pantalla de la Xbox (1280×720). Mueve el ratón sobre la barra o usa <kbd>←</kbd> <kbd>→</kbd>; <kbd>Y</kbd> salta a lo más visto, <kbd>A</kbd> reproduce desde ahí y <kbd>B</kbd> cancela.</p>
+  <div class="tabs">
+    <button data-mode="seek" class="on">Adelantando (vista previa)</button>
+    <button data-mode="bar">Barra normal (lo más visto)</button>
+    <button data-mode="jump">Saltar a lo más visto</button>
+    <span class="keys">Simula el mando: <kbd>←</kbd> <kbd>→</kbd> <kbd>A</kbd> <kbd>B</kbd> <kbd>Y</kbd></span>
+  </div>
+  <div class="tvbox" id="tvbox">
+    <div class="tv" id="tv">
+      <canvas id="video" width="1280" height="720"></canvas>
+      <div class="shade" id="shade"></div>
+      <div class="top" id="top"><div class="ch">FC</div><div><b>Resumen: Atlético Costa 3 - 2 Deportivo Sierra</b><span>Fútbol Clips · 1,2 M de visualizaciones</span></div></div>
+      <div class="toast" id="toast"><i>★</i><span>Saltaste a lo más visto · 7:42</span></div>
+      <div class="bar" id="bar">
+        <svg class="heat" id="heat" preserveAspectRatio="none"></svg>
+        <div class="track" id="track"><div class="buf" id="buf"></div><div class="play" id="play"></div></div>
+        <div class="knob" id="knob"></div>
+        <div class="ghost" id="ghost"></div>
+        <div class="peak" id="peak"><i>★</i>Lo más visto</div>
+        <div class="thumb" id="thumb">
+          <div class="img"><canvas id="thumbCv" width="160" height="90"></canvas><div class="hot" id="hot">★ Lo más visto</div><div class="t" id="thumbT">0:00</div></div>
+          <div class="cap"><span id="thumbChap"></span><small id="thumbDelta"></small></div>
+        </div>
+        <div class="times"><span id="tNow">0:00 / 12:34</span><span class="chap" id="tChap"></span></div>
+      </div>
+      <div class="hints" id="hints"></div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card"><b>1 · Vista previa al adelantar</b>Al mover la barra aparece una miniatura del momento al que vas, con el tiempo, el capítulo y cuánto saltas (+2:15). Las imágenes vienen de YouTube en hojas de 5×5 miniaturas (unos 100 KB cada una) y se piden solo al empezar a adelantar.</div>
+    <div class="card"><b>2 · Lo más visto</b>Una curva suave sobre la barra muestra qué partes repite más la gente. El pico lleva una estrella y con <span class="btn bY" style="width:20px;height:20px">Y</span> saltas directo a él, también sin abrir la barra. Si el vídeo no tiene datos, la barra queda como hoy.</div>
+    <div class="card"><b>Configuración → Reproducción</b>
+      <div class="opt">Vista previa al adelantar <em>Activada</em></div>
+      <div class="opt">Mostrar "lo más visto" <em>Activado</em></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DUR = 754;  // 12:34
+const CHAPTERS = [[0, 'Previa'], [95, 'Primer gol'], [228, 'Empate'], [365, 'Segunda parte'], [462, 'Golazo de chilena'], [560, 'Penalti'], [668, 'Celebración']];
+// curva de "lo más visto" (0..1) em 100 pontos, com pico no golazo (7:42)
+const HEAT = Array.from({ length: 100 }, (_, i) => {
+  const x = i / 99 * DUR, g = (c, w, h) => h * Math.exp(-((x - c) ** 2) / (2 * w * w));
+  return Math.min(1, 0.12 + g(10, 20, 0.35) + g(118, 22, 0.55) + g(240, 25, 0.4) + g(462, 18, 1.0) + g(590, 20, 0.6) + g(700, 30, 0.3) + 0.04 * Math.sin(i * 1.7));
+});
+const PEAK = 462;
+const fmt = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const chapterAt = (s) => CHAPTERS.filter((c) => c[0] <= s).pop();
+
+// ---- cena do vídeo (desenhada): campo de futebol que muda com o tempo ----
+function scene(cv, s) {
+  const c = cv.getContext('2d'), W = cv.width, H = cv.height, k = W / 1280;
+  const dusk = Math.min(1, s / DUR);
+  const sky = c.createLinearGradient(0, 0, 0, H * 0.42);
+  sky.addColorStop(0, `hsl(${215 - dusk * 30}, 60%, ${30 - dusk * 14}%)`); sky.addColorStop(1, `hsl(${25 + dusk * 5}, ${70 - dusk * 20}%, ${55 - dusk * 25}%)`);
+  c.fillStyle = sky; c.fillRect(0, 0, W, H * 0.42);
+  // grada
+  for (let i = 0; i < 70; i++) { c.fillStyle = `hsl(${(i * 47) % 360}, 45%, ${26 + (i % 5) * 4}%)`; c.fillRect(i * W / 70, H * 0.3 + Math.sin(i + s) * 2 * k, W / 70 + 1, H * 0.13); }
+  // focos
+  for (const fx of [0.12, 0.88]) { const g = c.createRadialGradient(fx * W, H * 0.08, 0, fx * W, H * 0.08, 160 * k); g.addColorStop(0, `rgba(255,250,220,${0.4 + dusk * 0.5})`); g.addColorStop(1, 'rgba(255,250,220,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H * 0.45); }
+  // campo
+  for (let i = 0; i < 10; i++) { c.fillStyle = i % 2 ? '#2f8f3a' : '#2a8234'; c.beginPath(); const y0 = H * 0.42 + i * H * 0.058, y1 = y0 + H * 0.058; c.moveTo(0 - i * 30 * k, y1); c.lineTo(W + i * 30 * k, y1); c.lineTo(W + (i - 1) * 30 * k, y0); c.lineTo(-(i - 1) * 30 * k, y0); c.fill(); }
+  c.strokeStyle = '#ffffffb0'; c.lineWidth = 3 * k;
+  c.beginPath(); c.moveTo(W * 0.5, H * 0.42); c.lineTo(W * 0.5, H); c.stroke();
+  c.beginPath(); c.ellipse(W * 0.5, H * 0.66, 120 * k, 52 * k, 0, 0, Math.PI * 2); c.stroke();
+  // jogadores e bola (posição depende do tempo)
+  const ph = s / 9;
+  for (let i = 0; i < 12; i++) {
+    const px = W * (0.15 + ((i * 0.083 + Math.sin(ph + i) * 0.04) % 0.7)), py = H * (0.5 + ((i * 37) % 40) / 100 + Math.cos(ph * 1.3 + i) * 0.03);
+    const sc = (py / H) * 1.4;
+    c.fillStyle = '#0006'; c.beginPath(); c.ellipse(px, py + 26 * k * sc, 12 * k * sc, 4 * k * sc, 0, 0, 7); c.fill();
+    c.fillStyle = i % 2 ? '#e11d48' : '#f8fafc'; c.fillRect(px - 8 * k * sc, py - 4 * k * sc, 16 * k * sc, 22 * k * sc);
+    c.fillStyle = '#f2c9a0'; c.beginPath(); c.arc(px, py - 10 * k * sc, 6 * k * sc, 0, 7); c.fill();
+  }
+  const bx = W * (0.5 + Math.sin(ph * 0.8) * 0.3), by = H * (0.68 + Math.cos(ph * 1.1) * 0.12);
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(bx, by, 7 * k, 0, 7); c.fill();
+  // marcador
+  const goals = [[95, 0], [228, 1], [462, 0], [560, 1], [640, 0]].filter((g) => g[0] <= s);
+  const a = goals.filter((g) => g[1] === 0).length, b = goals.length - a;
+  c.fillStyle = '#000b'; c.fillRect(W - 250 * k, 26 * k, 210 * k, 40 * k);
+  c.fillStyle = '#fff'; c.font = `700 ${20 * k}px Inter, system-ui, sans-serif`; c.textBaseline = 'middle';
+  c.fillText(`ACO ${a} - ${b} DSI`, W - 236 * k, 46 * k);
+  c.fillStyle = '#ffd23f'; c.fillText(Math.min(90, Math.floor(s / DUR * 90)) + "'", W - 82 * k, 46 * k);
+  if (Math.abs(s - PEAK) < 12) { c.fillStyle = '#ffd23f'; c.font = `800 ${56 * k}px Inter, system-ui, sans-serif`; c.textAlign = 'center'; c.fillText('¡GOLAZO!', W / 2, H * 0.24); c.textAlign = 'left'; }
+}
+
+// ---- estado ----
+let mode = 'seek', now = 318, target = 453;
+const $ = (id) => document.getElementById(id);
+const BAR_W = 1280 - 112;
+function heatPath(upTo) {
+  const h = 46, pts = HEAT.map((v, i) => [i / 99 * BAR_W, h - v * (h - 4)]);
+  const lim = upTo === undefined ? pts : pts.filter((p) => p[0] <= upTo);
+  if (lim.length < 2) return '';
+  let d = `M0 ${h} L${lim[0][0]} ${lim[0][1]}`;
+  for (let i = 1; i < lim.length; i++) { const p = lim[i - 1], q = lim[i], mx = (p[0] + q[0]) / 2; d += ` Q${p[0]} ${p[1]} ${mx} ${(p[1] + q[1]) / 2}`; }
+  const last = lim[lim.length - 1]; d += ` L${last[0]} ${last[1]} L${last[0]} ${h} Z`;
+  return d;
+}
+function render() {
+  const showBar = mode !== 'hidden', seeking = mode === 'seek';
+  const showS = seeking ? target : now;
+  scene($('video'), mode === 'seek' ? now : now);
+  const xNow = now / DUR * BAR_W, xT = target / DUR * BAR_W;
+  $('heat').setAttribute('viewBox', `0 0 ${BAR_W} 46`);
+  $('heat').innerHTML = `<path class="fill" d="${heatPath()}"/><path class="past" d="${heatPath(xNow)}"/>`;
+  $('play').style.width = xNow + 'px'; $('buf').style.width = Math.min(BAR_W, xNow + 120) + 'px';
+  $('track').querySelectorAll('.gap').forEach((e) => e.remove());
+  CHAPTERS.slice(1).forEach(([s]) => { const g = document.createElement('div'); g.className = 'gap'; g.style.left = (s / DUR * BAR_W) + 'px'; $('track').append(g); });
+  $('knob').style.left = (seeking ? xT : xNow) + 'px';
+  $('ghost').style.left = xNow + 'px'; $('ghost').style.opacity = seeking ? 0.9 : 0;
+  $('peak').style.left = (PEAK / DUR * BAR_W) + 'px';
+  $('peak').style.opacity = seeking && Math.abs(target - PEAK) < 40 ? 0 : 1;
+  // miniatura
+  $('thumb').style.opacity = seeking ? 1 : 0;
+  $('thumb').style.left = Math.max(144, Math.min(BAR_W - 144, xT)) + 'px';
+  scene($('thumbCv'), target);
+  $('thumbT').textContent = fmt(target);
+  $('thumbChap').textContent = chapterAt(target)[1];
+  const dlt = target - now;
+  $('thumbDelta').innerHTML = `<span class="delta">${dlt >= 0 ? '+' : '−'}${fmt(Math.abs(dlt))}</span> desde ${fmt(now)}`;
+  $('hot').style.display = Math.abs(target - PEAK) < 15 ? 'block' : 'none';
+  $('tNow').textContent = `${fmt(showS)} / ${fmt(DUR)}`;
+  $('tChap').textContent = '· ' + chapterAt(showS)[1];
+  $('hints').innerHTML = seeking
+    ? '<span><span class="pill">← →</span>Adelantar / retroceder</span><span><span class="btn bA">A</span>Ver desde aquí</span><span><span class="btn bB">B</span>Cancelar</span><span><span class="btn bY">Y</span>Ir a lo más visto</span>'
+    : '<span><span class="pill">← →</span>Buscar</span><span><span class="btn bA">A</span>Pausa</span><span><span class="btn bY">Y</span>Ir a lo más visto</span><span><span class="btn bX">X</span>Opciones</span>';
+}
+function toast() { const t = $('toast'); t.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.opacity = 0), 1800); }
+function setMode(m) {
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+  if (m === 'jump') { now = PEAK; target = PEAK; mode = 'bar'; toast(); document.querySelector('[data-mode=jump]').classList.add('on'); }
+  else { mode = m; if (m === 'seek' && target === now) target = Math.min(DUR, now + 135); }
+  render();
+}
+document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+// rato sobre a barra
+$('bar').addEventListener('mousemove', (e) => {
+  const r = $('track').getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
+  if (f < 0 || f > 1) return;
+  if (mode !== 'seek') setMode('seek');
+  target = f * DUR; render();
+});
+$('bar').addEventListener('click', () => { if (mode === 'seek') { now = target; setMode('bar'); } });
+addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === 'arrowright' || k === 'arrowleft') { if (mode !== 'seek') { mode = 'seek'; target = now; } target = Math.max(0, Math.min(DUR, target + (k === 'arrowright' ? 10 : -10))); setMode('seek'); e.preventDefault(); }
+  else if (k === 'a' || k === 'enter') { if (mode === 'seek') { now = target; setMode('bar'); } }
+  else if (k === 'b' || k === 'escape') { if (mode === 'seek') { target = now; setMode('bar'); } }
+  else if (k === 'y') setMode('jump');
+});
+// escala da TV
+function fit() { const w = $('tvbox').clientWidth; $('tv').style.transform = `scale(${w / 1280})`; }
+addEventListener('resize', fit); fit();
+// o vídeo "toca" devagar fora do modo de busca
+setInterval(() => { if (mode !== 'seek' && now < DUR) { now += 0.25; render(); } }, 250);
+render();
+</script>
+</body>
+</html>

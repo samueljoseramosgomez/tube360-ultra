@@ -45,6 +45,7 @@
 #include "sponsorblock_worker.hpp"
 #include "player_text.hpp"
 #include "captions.hpp"
+#include "seek_preview.hpp"
 #include "settings.hpp"
 #include "audio_track_label.hpp"
 #include "account.hpp"
@@ -3063,7 +3064,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 7 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) if (i != 27 || settings.playerBar == barstyle::ANDROID) rows.push_back(i);
     return rows;
@@ -3074,6 +3075,7 @@ int run(int argc, char** argv) {
   std::string query; std::vector<std::string> recent;
   SearchUI searchUI; searchUI.worker.init();
   playback::SeekHold seekHold;
+  seekprev::Worker previewWorker; seekprev::State preview;  // 5.7.2: miniatura ao adiantar e "lo más visto"
   PlayerUI playerUI; uint64_t& overlayUntil = playerUI.until;
   playback::QualityChoices offeredQualities(1),defaultQualities;
   bool qualityKnown=false;
@@ -3618,6 +3620,7 @@ int run(int argc, char** argv) {
     if (shotPath) {
       in.clear();
       static const char* script = std::getenv("XT_KEYS");
+      static int holdKey = -1;
       int step = (int)frame - 40;
 #ifndef __XSDK__
       static int interval = std::getenv("XT_KEYS_MS") ? std::atoi(std::getenv("XT_KEYS_MS")) : 0;
@@ -3630,7 +3633,9 @@ int run(int argc, char** argv) {
               : k == 'B' ? Input::B : k == 'X' ? Input::X : k == 'Y' ? Input::Y : k == 'S' ? Input::START : k == '[' ? Input::LB : k == ']' ? Input::RB : k == 'p' ? Input::RS : k == 'o' ? Input::LS : k == 'l' ? Input::LT : k == 'r' ? Input::RT : k == 'v' ? Input::BACK : -1;
         in.set(Input::LT,k=='l',now);in.set(Input::RT,k=='r',now);
         if (b >= 0) in.fired[b] = true;
+        holdKey = k == 'T' ? Input::RT : -1;  // 'T': RT segurado até a próxima tecla (testes da busca)
       }
+      if (holdKey >= 0) in.set(holdKey, true, now);
     }
 
     {
@@ -3955,6 +3960,7 @@ int run(int argc, char** argv) {
       }
     }
     thumbs.upload(g, frame, 2);
+    preview.poll(g, previewWorker, SDL_GetTicks());
 
     // ---------------------------------------------------------------- comandos do celular
     SDL_LockMutex(remote.mu);
@@ -4581,6 +4587,8 @@ int run(int argc, char** argv) {
         settings.fps = FPS_RATES[(at + (direction < 0 ? N - 1 : 1)) % N]; playerBarAt = now; saveSettings(); LOG("fps: %d", settings.fps);
         if (settings.fps == 75) { toast = tr(K::Fps75Toast); toastUntil = now + 5000; uiSound.play(uisound::UPD_ERROR); }
       }
+      if (settingsRow==34 && (direction || in.hit(Input::A))) { settings.seekPreview=!settings.seekPreview; preview.clear(previewWorker); playerBarAt=now; saveSettings(); }
+      if (settingsRow==35 && (direction || in.hit(Input::A))) { settings.mostWatched=!settings.mostWatched; preview.clear(previewWorker); playerBarAt=now; saveSettings(); }
       if (settingsRow==32 && (direction || in.hit(Input::A))) {  // formato da hora: 24 h / 12 h
         settings.clock12 = !settings.clock12; saveSettings(); LOG("relogio: %s", settings.clock12 ? "12h" : "24h");
       }
@@ -5011,6 +5019,16 @@ int run(int argc, char** argv) {
       in.hit(Input::DOWN);
       if (in.hit(Input::START) && (!pl.waiting() || pl.paused)) { if (pl.live && pl.paused) resumeLive(); else pl.setPaused(!pl.paused); }
     } else if (screen == PLAYER) {
+      const bool heatReady = settings.mostWatched && !pl.live && preview.id == playing.id && preview.hasHeat();
+      if (seekHold.active && heatReady && in.fired[Input::Y]) {  // segurando LT/RT: Y leva o destino ao pico
+        in.hit(Input::Y); seekHold.target = preview.peak(); seekSecond = -1; uiSound.play(uisound::SELECT);
+      }
+      if (!seekHold.active && heatReady && in.fired[Input::LS] && pl.state != player::CONNECTING && pl.state != player::FAILED) {
+        in.hit(Input::LS); const double to = preview.peak(); const bool paused = pl.paused;
+        LOG("lo mas visto: salto para %.1f", to);
+        startVideo(playing, to, playerFromRemote); pl.setPaused(paused); uiSound.play(uisound::SELECT);
+        toast = std::string(tr(K::MostWatchedJump)) + " \xC2\xB7 " + fmtTime(to); toastUntil = now + 2500; playerUI.touch(now);
+      }
       if(seekHold.active)for(int b=0;b<Input::N;++b)if(b!=Input::B && b!=Input::BACK)in.fired[b]=false;
       bool any = false;
       int horizontal = in.hit(Input::LEFT) ? -1 : in.hit(Input::RIGHT) ? 1 : 0;
@@ -5170,6 +5188,8 @@ int run(int argc, char** argv) {
       if (pl.direct && pl.mediaReady.exchange(false)) {
         if (pl.title.empty()) pl.title = pl.media.title;
         pl.duration = pl.media.duration;
+        if (settings.seekPreview || settings.mostWatched)
+          preview.start(previewWorker, playing.id, settings.seekPreview ? pl.media.storyboard : std::string(), pl.media.duration, i18n::code(settings.lang), settings.mostWatched, pl.media.live || pl.live);
         if (!pl.playingAudio && (captionVideo != playing.id || captionInterface != i18n::code(settings.lang) || !captionLoader.native)) {
           captionVideo = playing.id; captionInterface = i18n::code(settings.lang);
           captions = {}; captionIndex = -1; captionLines.clear();
@@ -5662,7 +5682,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -5689,6 +5709,8 @@ int run(int argc, char** argv) {
         if (i==30) return std::to_string(settings.volume) + " %";
         if (i==32) return std::string(tr(settings.clock12 ? K::Clock12 : K::Clock24));
         if (i==33) return std::string(tr(!progress.active ? K::LinkXboxSignIn : progress.linked ? K::LinkXboxOn : K::LinkXboxOff));
+        if (i==34) return std::string(tr(settings.seekPreview ? K::SettingOn : K::SettingOff));
+        if (i==35) return std::string(tr(settings.mostWatched ? K::SettingOn : K::SettingOff));
         if (i==31) return settings.saver ? std::to_string(settings.saver) + " " + tr(K::SaverMinutes) : std::string(tr(K::SettingOff));
         if (i==29) return std::to_string(settings.fps) + (settings.fps == 75 ? " fps · beta" : " fps");
         if (i==0) value=accountFailed ? tr(K::AccountUnavailable) : !accountKnown && accountBusy ? tr(K::Loading) : account.signedIn() ? tr(K::SignedInAs)+account.name : account.state==Account::PENDING ? tr(K::Pending) : tr(K::SignInAction);
@@ -5945,7 +5967,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -5965,8 +5987,8 @@ int run(int argc, char** argv) {
 
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
-      static const bool hasPreview[34] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0};
-      if (listActive && settingsRow >= 0 && settingsRow < 34 && !hasPreview[settingsRow]) {
+      static const bool hasPreview[36] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0};
+      if (listActive && settingsRow >= 0 && settingsRow < 36 && !hasPreview[settingsRow]) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -6372,7 +6394,8 @@ int run(int argc, char** argv) {
           overlayMeta.update(g, ui::F_META, meta.c_str(), ui::W-80);
         }
         overlayTitle.update(g, ui::F_VIDEO_TITLE, title.c_str(), options && !transportFocus ? ui::W-520 : ui::W-80);
-        if(!panelOpen && pl.state!=player::FAILED){float hx=hint(g,40,ui::large?508:523,"Y",XY,tr(K::PlayerQuality));hint(g,hx,ui::large?508:523,"R3",XG,tr(K::PipHint));}
+        if(!panelOpen && pl.state!=player::FAILED){float hx=hint(g,40,ui::large?508:523,"Y",XY,tr(K::PlayerQuality));hx=hint(g,hx,ui::large?508:523,"R3",XG,tr(K::PipHint));
+          if(settings.mostWatched && !pl.live && preview.id==playing.id && preview.hasHeat())hint(g,hx,ui::large?508:523,"L3",XG,tr(K::MostWatched));}
         gfx::textBox(g, ui::F_VIDEO_TITLE, overlayTitle.text, 40, ui::large ? 548 : 563, ui::W-80, ui::TEXT);
         gfx::textBox(g, ui::F_META, overlayMeta.text, 40, 591, ui::W-80, rgb(0xd4d4d8));
 
@@ -6383,6 +6406,18 @@ int run(int argc, char** argv) {
         const int bs = ui::playerBar; const auto barTheme = barstyle::theme(bs);
         barWave += ((pl.paused || pl.waiting() ? 0.4f : 4.f) - barWave) * ui::ease(0.1f);
         barstyle::thumbH += ((pl.paused ? 14.f : 22.f) - barstyle::thumbH) * ui::ease(0.25f);
+        if (!live && dur > 0 && settings.mostWatched && preview.id == playing.id && preview.hasHeat()) {
+          // "Lo más visto": área suave sobre a barra (parte já vista na cor do app) e uma estrela no pico.
+          const float hh = 16, base = by - 4, step = 3;
+          float px = bx, py = base - preview.heatAt(0) * hh;
+          for (float x = bx; x < bx + bw; x += step) {
+            const float f = (x + step * 0.5f - bx) / bw, v = preview.heatAt(f), top = base - std::max(1.5f, v * hh);
+            const bool seen = f <= frac;
+            gfx::rect(g, x, top, step + 0.6f, base - top, seen ? ui::alpha(ui::A1, .32f) : ui::alpha(rgb(0xffffff), .16f), 0);
+            gfx::strokeSegment(g, px, py, x + step * 0.5f, top, 1.6f, ui::alpha(rgb(0xffffff), seen ? .55f : .42f));
+            px = x + step * 0.5f; py = top;
+          }
+        }
         barTrack(g, bs, bx, by, bw, frac, barWave, t);
         if (!live) sponsorUI.timeline(g,sponsors,settings.sponsorBlock,dur,bx,by,bw);
         const cc::Chapter* currentChapter = nullptr;
@@ -6392,6 +6427,11 @@ int run(int argc, char** argv) {
             if (x > bx && x < bx + bw) gfx::rect(g, x - 1, by, 2, 4, island);
             if (chapter.start <= pos) currentChapter = &chapter;
           }
+        }
+        if (!live && dur > 0 && settings.mostWatched && preview.id == playing.id && preview.hasHeat() && !seekHold.active) {
+          const double pk = preview.peak();  // estrela amarela no pico, em cima da barra
+          const float kx = bx + bw * float(pk / dur);
+          if (std::abs(kx - (bx + bw * frac)) > 14) { gfx::rect(g, kx - 8, by - 6, 16, 16, rgb(0xffd23f), 8); progui::star(g, kx, by + 2, 5.5f, rgb(0x18181b)); }
         }
         barThumb(g, bs, bx + bw * frac, by, t);
 
@@ -6552,9 +6592,39 @@ int run(int argc, char** argv) {
               if (!has) gfx::strokeSegment(g, dcx - 9, dcy + 9, dcx + 9, dcy + 9, 2.4f, ink);
             }
           }
-          if (seekHold.active) {  // destino ao segurar LT/RT
+          const bool thumbOn = seekHold.active && !live && dur > 0 && settings.seekPreview && preview.id == playing.id && preview.hasLevel;
+          if (seekHold.active && !thumbOn) {  // destino ao segurar LT/RT
             if (seekSecond != int(seekHold.target)) { seekSecond = int(seekHold.target); seekLabel = std::string(tr(K::SeekTarget)) + fmtTime(seekHold.target); }
             gfx::text(g, ui::F_H2, seekLabel, ui::W / 2, 490, ui::TEXT, 1);
+          } else if (thumbOn) {  // 5.7.2: miniatura do destino em cima da barra, com tempo, capítulo e quanto salta
+            const double to = seekHold.target, from = pl.position();
+            const float tw = 288, th = 162, cx = std::clamp(bx + bw * float(to / dur), bx + tw / 2, bx + bw - tw / 2), ty = by - 50 - th;
+            gfx::shadow(g, cx - tw / 2, ty + 10, tw, th, 14, 30, .7f);
+            gfx::rect(g, cx - tw / 2 - 3, ty - 3, tw + 6, th + 6, rgb(0xffffff), 14);
+            gfx::rect(g, cx - tw / 2, ty, tw, th, rgb(0x111114), 11);
+            int cell = 0;
+            if (const auto* sh = preview.frame(previewWorker, to, cell, now)) preview.draw(g, *sh, cell, cx - tw / 2, ty, tw, th, 11, {1, 1, 1, 1});
+            else gfx::text(g, ui::F_META, "\xE2\x80\xA6", cx, ty + th / 2 - 12, ui::MUTED, 1);
+            const std::string tl = fmtTime(to); const float tlw = gfx::textWidth(g, ui::F_CARD, tl) + 16;
+            gfx::rect(g, cx + tw / 2 - tlw - 8, ty + th - 34, tlw, 26, ui::alpha(rgb(0x000000), .78f), 7);
+            gfx::text(g, ui::F_CARD, tl, cx + tw / 2 - 8 - tlw / 2, ty + th - 33, rgb(0xffffff), 1);
+            const double pk = settings.mostWatched && preview.hasHeat() ? preview.peak() : -1;
+            if (pk >= 0 && std::abs(to - pk) < std::max(8.0, dur / 100)) {
+              const std::string hot = std::string("\xE2\x98\x85 ") + tr(K::MostWatched); const float hw = gfx::textWidth(g, ui::F_BADGE, hot) + 14;
+              gfx::rect(g, cx - tw / 2 + 8, ty + 8, hw, 20, rgb(0xffd23f), 6);
+              gfx::text(g, ui::F_BADGE, hot, cx - tw / 2 + 8 + hw / 2, ty + 11, rgb(0x111111), 1);
+            }
+            std::string chap;
+            for (const auto& c : captions.chapters) if (c.start <= to) chap = c.title;
+            const double d = to - from;
+            std::string line = (d >= 0 ? "+" : "\xE2\x88\x92") + fmtTime(std::abs(d));
+            if (!chap.empty()) line = gfx::ellipsize(g, ui::F_META, chap, 320) + "  \xC2\xB7  " + line;
+            gfx::text(g, ui::F_META, line, cx, ty - 30, ui::TEXT, 1);
+            if (pk >= 0) {
+              const std::string yh = std::string("Y  ") + tr(K::MostWatched); const float yw = gfx::textWidth(g, ui::F_BADGE, yh) + 16;
+              gfx::rect(g, cx - yw / 2, ty - 56, yw, 20, ui::alpha(rgb(0x000000), .6f), 10);
+              gfx::text(g, ui::F_BADGE, yh, cx, ty - 53, rgb(0xfde047), 1);
+            }
           }
           // Ilha dos ícones: largura = soma dos itens (o focado abre com o nome) + margens da maqueta.
           float islandW = 12;

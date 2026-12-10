@@ -118,6 +118,7 @@ struct Video {
     bool muxed = false;
     bool nsigSolved = false;  // havia `n` nos links de conta e o serviço o resolveu
     std::vector<Track> captions;
+    string storyboard;  // spec das miniaturas da barra (storyboards.playerStoryboardSpecRenderer.spec), vazio se não veio
 };
 struct Page { std::vector<Card> cards; string error; Failure failure = Failure::NONE; };
 class Client {
@@ -142,6 +143,8 @@ public:
     Page next(const string& id);
     Video player(const string& id, int height = 720, MediaOffers* offers = nullptr, int mode = 0, const string& audio = "original", const string& accountPlayer = {});
     bool captions(const Track&, std::vector<Cue>&, string& error);
+    // "Lo más visto" (5.7.2): intensidades 0..1 em partes iguais do vídeo, do /next do WEB. false se não tem.
+    bool heatmap(const string& id, std::vector<float>& out);
     // signatureTimestamp do player TV (para o /player da conta), 0 se o serviço `n` não carregou.
     int nsigTimestamp();
 };

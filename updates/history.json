@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60702,
+   "version": "5.7.2",
+   "notes": {
+    "en": "Thumbnail preview while seeking and a 'most watched' curve on the bar (L3 jumps to the peak).",
+    "pt": "Miniatura ao avançar e uma curva de 'mais vistos' na barra (L3 pula para o pico).",
+    "es": "Miniatura al adelantar y una curva de 'lo más visto' en la barra (L3 salta al pico)."
+   }
+  },
+  {
    "build": 60701,
    "version": "5.7.1",
    "notes": {

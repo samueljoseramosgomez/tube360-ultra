@@ -153,6 +153,12 @@ inline const char* arabic(Key key) {
     case Key::ProgAchLinked: return "اربط جهاز Xbox آخر بتقدمك";
     case Key::ProgAchUpdated: return "حدّث Tube360 من التطبيق";
     case Key::ProgWhySettings: return "الإعدادات";
+    case Key::SettingSeekPreview: return "معاينة عند التقديم";
+    case Key::SettingMostWatched: return "إظهار \"الأكثر مشاهدة\"";
+    case Key::SeekPreviewHelp: return "اضغط مع الاستمرار على LT أو RT لرؤية صورة المكان الذي ستنتقل إليه.";
+    case Key::MostWatchedHelp: return "منحنى فوق الشريط يُظهر الأجزاء الأكثر إعادة. L3 ينقلك إلى القمة، وY يفعل ذلك أثناء التقديم.";
+    case Key::MostWatched: return "الأكثر مشاهدة";
+    case Key::MostWatchedJump: return "انتقلت إلى الجزء الأكثر مشاهدة";
     case Key::ProgGiveHeart: return "أرسل قلبًا";
     case Key::ProgHeartSent: return "تم إرسال القلب!";
     case Key::ProgHearts: return "القلوب";

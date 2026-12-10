@@ -190,6 +190,41 @@ Page Client::page(const string& route, const string& fields, const string& exclu
 Page Client::home() { return page("browse",member("browseId",updates::rules()->s("homeBrowseId"))); }
 Page Client::search(const string& query) { return page("search",member("query",query)); }
 Page Client::next(const string& id) { return page("next",member("videoId",id),id); }
+// O /next tem ~500 KB: em vez de montar o JSON inteiro, acha a lista do mapa de calor e só ela é lida.
+bool Client::heatmap(const string& id, std::vector<float>& out) {
+    bindRules(); out.clear();
+    if (id.size()!=11) return false;
+    const string body="{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20251201.01.00\","+member("hl",language)+"}},"+member("videoId",id)+"}";
+    auto r=net.request(policy->api("next"),body);
+    if (!r.error.empty() || r.status!=200) return false;
+    auto at=r.body.find("\"MARKER_TYPE_HEATMAP\"");
+    if (at==string::npos) return false;
+    auto list=r.body.find("\"markers\":[",at);
+    if (list==string::npos || list-at>400) { list=r.body.rfind("\"markers\":[",at); if (list==string::npos || at-list>20000) return false; }
+    const size_t open=r.body.find('[',list);
+    size_t end=string::npos;
+    if (open!=string::npos) {  // fim da lista (objectEnd só aceita objetos)
+        bool quoted=false, escaped=false; int depth=0;
+        for (size_t i=open; i<r.body.size() && i-open<200000; ++i) {
+            const char c=r.body[i];
+            if (quoted) { if (escaped) escaped=false; else if (c=='\\') escaped=true; else if (c=='"') quoted=false; }
+            else if (c=='"') quoted=true;
+            else if (c=='[' || c=='{') { if (++depth>16) break; }
+            else if ((c==']' || c=='}') && --depth==0) { end=i+1; break; }
+        }
+    }
+    if (open==string::npos || end==string::npos || end-open>200000) return false;
+    J j; string err;
+    try { picojson::parse(j,r.body.begin()+open,r.body.begin()+end,&err); } catch (const std::exception&) { return false; }
+    if (!err.empty() || !j.is<Array>()) return false;
+    for (const auto& m : array(j)) {
+        const auto& v=field(m,"intensityScoreNormalized");
+        out.push_back(v.is<double>() ? float(std::clamp(v.get<double>(),0.0,1.0)) : 0.f);
+        if (out.size()>=400) break;
+    }
+    if (out.size()<10) { out.clear(); return false; }
+    return true;
+}
 
 namespace {
 // Valor de "chave":"valor" no HTML do YouTube, com as barras escapadas desfeitas.
@@ -415,6 +450,8 @@ Video Client::player(const string& id, int height, MediaOffers* offers, int mode
     out.date = str(micro,"publishDate");
     if (out.date.empty()) out.date = str(micro,"uploadDate");
     if (out.id != id) { out.status="INVALID_VIDEO_ID"; return out; }
+    out.storyboard = str(field(field(j,"storyboards"),"playerStoryboardSpecRenderer"),"spec");
+    if (out.storyboard.rfind("https://i.ytimg.com/",0)!=0 || out.storyboard.size()>4096) out.storyboard.clear();
     const auto& sd=field(j,"streamingData");
     out.ttl=integer(sd,"expiresInSeconds");
     auto hls=str(sd,"hlsManifestUrl");

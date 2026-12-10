@@ -640,6 +640,12 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ProgAchLinked, "Link another Xbox to your progress", "Vincule outro Xbox ao seu progresso", "Vincula otra Xbox a tu progreso") \
   X(ProgAchUpdated, "Update Tube360 from the app", "Atualize o Tube360 pelo app", "Actualiza Tube360 desde la app") \
   X(ProgWhySettings, "Settings", "Configurações", "Configuración") \
+  X(SettingSeekPreview, "Preview when seeking", "Prévia ao avançar", "Vista previa al adelantar") \
+  X(SettingMostWatched, "Show \"most watched\"", "Mostrar \"mais vistos\"", "Mostrar \"lo más visto\"") \
+  X(SeekPreviewHelp, "Hold LT or RT on a video to see a thumbnail of where you will jump.", "Segure LT ou RT num vídeo para ver uma miniatura de onde vai parar.", "Mantén LT o RT en un vídeo para ver una miniatura de adónde vas a saltar.") \
+  X(MostWatchedHelp, "A curve over the bar shows the parts people replay most. L3 jumps to the peak; Y does it while seeking.", "Uma curva sobre a barra mostra as partes que as pessoas mais repetem. L3 pula para o pico; Y faz isso enquanto avança.", "Una curva sobre la barra muestra las partes que más repite la gente. L3 salta al pico; Y lo hace mientras adelantas.") \
+  X(MostWatched, "Most watched", "Mais visto", "Lo más visto") \
+  X(MostWatchedJump, "Jumped to the most watched part", "Pulou para a parte mais vista", "Saltaste a lo más visto") \
   X(ProgGiveHeart, "Give a heart", "Dar coração", "Dar corazón") \
   X(ProgHeartSent, "Heart sent!", "Coração enviado!", "¡Corazón enviado!") \
   X(ProgHeartAlready, "You already gave one today", "Você já deu um hoje", "Ya le diste uno hoy") \

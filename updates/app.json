@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60701,
-  "version": "5.7.1",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.7.1/tube360.xex",
-  "size": 15855616,
-  "sha256": "84d821b44210dd8d882ee7323c423af1d7df857f5dcaad94c244b5df64cd2651",
+  "build": 60702,
+  "version": "5.7.2",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.7.2/tube360.xex",
+  "size": 15892480,
+  "sha256": "b473ea01fae22ac2ca9f89e28c6bcad37f2dcb0f7e92813e28d41a144174db78",
   "notes": {
-    "en": "18 new achievements (45 in all), each medal with its own drawing and Bronze-to-Ultra series. +10 XP for opening Settings once a day and for each option you change for the first time.",
-    "pt": "18 conquistas novas (45 no total), cada medalha com seu desenho e séries de Bronze a Ultra. +10 EXP ao abrir as Configurações uma vez por dia e por cada opção que mudar pela primeira vez.",
-    "es": "18 logros nuevos (45 en total), cada medalla con su dibujo y series de Bronce a Ultra. +10 EXP al entrar en Configuración una vez al día y por cada opción que cambies por primera vez."
+    "en": "Thumbnail preview while seeking and a 'most watched' curve on the bar (L3 jumps to the peak).",
+    "pt": "Miniatura ao avançar e uma curva de 'mais vistos' na barra (L3 pula para o pico).",
+    "es": "Miniatura al adelantar y una curva de 'lo más visto' en la barra (L3 salta al pico)."
   }
 }
