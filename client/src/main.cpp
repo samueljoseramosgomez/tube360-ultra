@@ -3135,14 +3135,18 @@ int run(int argc, char** argv) {
   // Progreso: EXP, racha, rangos, objetos e ranking compartilhado (progress.hpp, progress_ui.hpp, rank.hpp).
   // Só com sessão iniciada: cada conta tem o seu arquivo (progress-<hash>.txt) e aparece no ranking com o nome da conta.
   prog::Progress progress; progress.dir = assets;
+  prog::Guest guest; guest.load(assets);  // EXP de quem ainda não entrou
   auto dayWide = [&](const Feed& f) {
     if (inResults || cat != 0 || !progress.active || !progress.welcomed) return -1;
     for (int i = 0; i < (int)f.items.size(); ++i) if (progress.isDayVideo(f.items[(size_t)i].id)) return i;
     return -1;
   };
-  auto homeStripOn = [&]() { return !inResults && progress.active && progress.welcomed; };
+  auto homeStripOn = [&]() { return !inResults && ((progress.active && progress.welcomed) || (!progress.active && !account.signedIn() && accountKnown)); };
   rank::Client rankNet; rankNet.start(assets, "");
-  progui::ProgressUI progressUI; progressUI.p = &progress; progressUI.net = &rankNet; progressUI.sound = &uiSound; progressUI.version = updates::appVersion;
+  progui::ProgressUI progressUI; progressUI.p = &progress; progressUI.net = &rankNet; progressUI.sound = &uiSound; progressUI.version = updates::appVersion; progressUI.guest = &guest;
+#ifndef __XSDK__
+  if (const char* gt = std::getenv("XT_GUEST_TOAST")) progressUI.guestGain(std::atoi(gt));  // testes no PC: aviso de EXP sem salvar
+#endif
   auto applyAccent = [&]() { const auto& ac = prog::accentInfo(progress.accent); ui::A1 = rgb(ac.c1); ui::A2 = rgb(ac.c2); };
   std::string progressOwner; bool progressInit = false;
   // Abriu uma versão mais nova que a última vista: cada conta ganha +100 EXP uma vez por versão (progress.updated).
@@ -3150,6 +3154,7 @@ int run(int argc, char** argv) {
   auto switchProgress = [&](const std::string& acct) {
     progress.open(assets, acct, settings.lang, SDL_GetPerformanceCounter());
     progress.updated(int(updates::buildId), justUpdated);
+    if (progress.active) { const int gx = guest.claim(); if (gx > 0) { progress.addGuest(gx); progressUI.welcomeGuest = gx; LOG("progresso: %d EXP de convidado para a conta", gx); } }
     rankNet.setUid(progress.uid);
     progressUI.reset();
     progressUI.welcomePending = progress.active && !progress.welcomed;  // novos e quem atualizou: boas-vindas e guia
@@ -3692,6 +3697,7 @@ int run(int argc, char** argv) {
       // Progreso: minutos de vídeo, guia, avisos de EXP, cor escolhida e envio ao ranking.
       const bool watching = screen == PLAYER && pl.state == player::PLAYING && !pl.paused && !playing.id.empty();
       if (watching && watchTick) progress.watch(int(now - watchTick), playing.id);
+      if (watching && watchTick && !progress.active && !account.signedIn()) progressUI.guestGain(guest.watch(int(now - watchTick), playing.id));
       watchTick = watching ? now : 0;
       {  // a conta manda: entrou, saiu ou trocou -> abre o progresso dela
         bool known = accountKnown; std::string want = account.signedIn() ? (account.name.empty() ? std::string("account") : account.name) : std::string();
@@ -4713,7 +4719,8 @@ int run(int argc, char** argv) {
         else if ((in.hit(Input::DOWN) || in.hit(Input::A)) && hasItems) zone = 0;
       } else if (zone == 2) {  // fileira "Para ti hoy"
         if (in.hit(Input::LEFT)) { if (stripSel > 0) stripSel--; else { railFocus = true; railSel = 0; } }
-        if (in.hit(Input::RIGHT) && stripSel + 1 < progui::ProgressUI::STRIP_N) stripSel++;
+        if (in.hit(Input::RIGHT) && stripSel + 1 < progressUI.stripCount()) stripSel++;
+        stripSel = std::min(stripSel, progressUI.stripCount() - 1);
         if (in.hit(Input::UP)) zone = 1;
         if (in.hit(Input::DOWN) && hasItems) zone = 0;
         if (in.hit(Input::A)) progressUI.stripAction(stripSel);
@@ -5442,6 +5449,14 @@ int run(int argc, char** argv) {
           gfx::text(g,ui::F_TINY,d,ix+w-dw/2-7,badgeY+(badgeH-g.fonts[ui::F_TINY].size)/2,rgb(0xffffff),1);
         }
         if (iy+7+(ui::large ? std::max(36.f,g.fonts[ui::F_TINY].size+8) : 20)<=646) memberBadge(g,v.members,settings.lang,ix+7,iy+7);
+        if (!row.shorts && iy+h<=646 && !progress.active && !account.signedIn() && guest.canEarn()) {  // sem sessão: EXP com cadeado
+          const float bh=std::max(20.f,g.fonts[ui::F_TINY].lineH+4), by=iy+h-bh-7;
+          const std::string xp="+5 "+std::string(tr(K::ProgXp));
+          const float txw=gfx::textWidth(g,ui::F_TINY,xp), ls=std::max(5.f,g.fonts[ui::F_TINY].lineH*.3f), xw=txw+22+2*ls+4;
+          gfx::rect(g,ix+8,by,xw,bh,Color{0,0,0,.72f},5);
+          gfx::text(g,ui::F_TINY,xp,ix+16,by+(bh-g.fonts[ui::F_TINY].lineH)/2,ui::alpha(rgb(0xffd23f),.85f));
+          progui::lock(g,ix+16+txw+6+ls,by+bh/2+ls*.4f,ls,ui::alpha(rgb(0xffd23f),.85f),Color{0,0,0,1});
+        }
         if (!row.shorts && iy+h<=646 && progress.active && progress.welcomed) {
           const float bh=std::max(20.f,g.fonts[ui::F_TINY].lineH+4), by=iy+h-bh-7;
           if (progress.isDayVideo(v.id)) {  // vídeo do dia: selo dourado e EXP extra
@@ -6912,7 +6927,7 @@ int run(int argc, char** argv) {
     }
     if (loginPanel || logoutPanel) {
       gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.78f});
-      float pw = 880, ph = logoutPanel ? 330 : 488, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
+      float pw = 880, ph = logoutPanel ? 330 : 488 + 96, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
       gfx::shadow(g, px, py + 12, pw, ph, 28, 40, 0.7f);
       gfx::rect(g, px, py, pw, ph, ui::SURFACE, 28);
       gfx::hgrad(g, px + 48, py + 24, 56, 4, ui::A1, ui::A2, 2);
@@ -6950,6 +6965,25 @@ int run(int argc, char** argv) {
           gfx::textGrad(g, ui::F_CODE, account.code, cx - w / 2, py + 252, ui::A1, ui::A2);
         } else if (accountBusy) spinner(g, cx, py + 286, 22, t);
         gfx::text(g, ui::F_BODY, tr(loginError != K::None ? loginError : K::LoginWaiting), cx, py + 352, ui::MUTED, 1);
+        {  // o que a conta desbloqueia (e a EXP de convidado que vai junto)
+          const float ly = py + 404, tH = g.fonts[ui::F_TINY].lineH, sH = g.fonts[ui::F_SMALL].lineH;
+          gfx::rect(g, px + 48, ly - 14, pw - 96, 1, ui::alpha(rgb(0xffffff), 0.08f));
+          gfx::text(g, ui::F_SMALL, tr(K::ProgUnlockTitle), px + 48, ly, ui::MUTED);
+          if (progressUI.guestXp() > 0) gfx::text(g, ui::F_SMALL, progui::ProgressUI::fmtN(tr(K::ProgGuestSaves), progressUI.guestXp()), px + pw - 48, ly, rgb(0xffd23f), 2);
+          const K perks[4] = {K::ProgPerkGift, K::ProgPerkStreak, K::ProgPerkLeague, K::ProgPerkChest};
+          const float gap = 10, cwp = (pw - 96 - 3 * gap) / 4, ch = std::max(48.f, tH + 28), cy = ly + sH + 10;
+          for (int i = 0; i < 4; ++i) {
+            const float x = px + 48 + i * (cwp + gap);
+            gfx::rect(g, x, cy, cwp, ch, ui::SURFACE2, 14);
+            const float icx = x + 26, icy = cy + ch / 2;
+            const Color gold = rgb(0xffd23f);
+            if (i == 0) progui::chestIcon(g, icx, icy + 2, 12, rgb(0x9a3412), rgb(0xfbbf24), 0, 1);
+            else if (i == 1) progui::flame(g, icx, icy, 13, rgb(0xff7a00), gold, t);
+            else if (i == 2) progui::shieldIcon(g, icx, icy, 12, rgb(0xfbbf24), rgb(0x3b2a0a));
+            else progui::chestIcon(g, icx, icy + 2, 11, rgb(0x57534e), rgb(0xa8a29e), 0, 1);
+            gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(perks[i]), cwp - 56), x + 48, cy + (ch - tH) / 2, i == 0 ? gold : ui::TEXT);
+          }
+        }
         float hx = px + 48;
         if (loginError != K::None) hx = hint(g, hx, py + ph - 58, "A", XA, tr(K::Refresh));
         hint(g, hx, py + ph - 58, "B", XB, tr(K::Back));
@@ -7018,6 +7052,7 @@ int run(int argc, char** argv) {
     }
     usbNotice.draw(g,settings.lang); cacheNotice.draw(g,settings.lang);
     progressUI.drawWelcome(g, settings.lang, t);
+    progressUI.drawGuestToast(g, settings.lang, t);
     progressUI.drawChest(g, settings.lang, t);
     if (saverFade > 0) {
       saver::Info si;

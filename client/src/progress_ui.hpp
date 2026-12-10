@@ -334,7 +334,7 @@ struct ProgressUI {
     struct Toast { int xp = 0; prog::Reason why = prog::R_DAILY; int level = 0, oldLevel = 0; int season = 0; int item = -1; uint64_t at = 0;
                    int extra = 0; string who;  // avisos (R_NOTE): número e nome
                    bool notice() const { return why == prog::R_SHIELD || why == prog::R_LOST || why == prog::R_NOTE || (why == prog::R_PASS && xp == 0); }
-                   bool special() const { return why == prog::R_MISSION || why == prog::R_ACHIEVE || why == prog::R_UPDATE || why == prog::R_PASS || why == prog::R_DAYVIDEO || notice(); } };
+                   bool special() const { return why == prog::R_MISSION || why == prog::R_ACHIEVE || why == prog::R_UPDATE || why == prog::R_PASS || why == prog::R_DAYVIDEO || why == prog::R_GUEST || why == prog::R_WELCOME || notice(); } };
     enum NoteKind { N_LEAGUE_UP = 1, N_LEAGUE_DOWN, N_PASSED, N_NEAR, N_CHEST };
     void noteUI(int kind, int extra = 0, const string& who = string()) { Toast t; t.why = prog::R_NOTE; t.item = kind; t.extra = extra; t.who = who; queue.push_back(t); }
     // Cofre diário (janela por cima de tudo): 0 fechado esperando A, 1 abrindo, 2 mostrando o prêmio.
@@ -347,7 +347,41 @@ struct ProgressUI {
     // Guia
     int lastStep = -1; uint64_t stepAt = 0;
     uint64_t submitAt = 0, submitSoonAt = 0; int submitted = -1;
-    bool loginRequested = false;  // "Iniciar sesión" na tela bloqueada: main abre o painel de login
+    bool loginRequested = false;
+    const prog::Guest* guest = nullptr;  // EXP de convidado (sem sessão)
+    int welcomeGuest = 0;                // EXP de convidado que esta conta recebeu ao entrar (mostra nas boas-vindas)
+    int guestToastXp = 0; uint64_t guestToastAt = 0;
+    int guestXp() const { return guest && !guest->claimed ? guest->xp : 0; }
+    // Ganhou EXP sem sessão: aviso "+N EXP sin guardar" no máximo a cada 10 minutos.
+    void guestGain(int n) {
+        const uint64_t now = SDL_GetTicks();
+        if (n <= 0 || (guestToastAt && now - guestToastAt < 600000)) return;
+        guestToastXp = n; guestToastAt = std::max<uint64_t>(1, now);
+    }
+    void drawGuestToast(gfx::Gfx& g, i18n::Lang lang, double t) {
+        if (!guestToastAt) return;
+        const uint64_t now = SDL_GetTicks(), age = now - guestToastAt;
+        if (age > 7000) return;
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const float k = ui::fxOff() ? 1 : std::min(easeOut(age / 450.f), easeOut((7000.f - age) / 450.f));
+        const float sH = g.fonts[ui::F_SMALL].lineH, tH = g.fonts[ui::F_TINY].lineH;
+        const float w = std::min(460.f, ui::W - 80), h = 30 + sH + tH + 18, x = ui::W - 48 - w, y = 22 - (1 - k) * (h + 30);
+        const Color gold = rgb(0xffd23f);
+        gfx::shadow(g, x, y + 8, w, h, 18, 24, 0.6f * k);
+        gfx::rect(g, x, y, w, h, ui::alpha(rgb(0x18181c), 0.96f * k), 18);
+        gfx::rect(g, x, y, w, 3, ui::alpha(gold, 0.7f * k), 2);
+        const float cx = x + 38, cy = y + h / 2, pulse = ui::reduced() ? 0 : 2 * float(std::sin(t * 4));
+        if (!ui::reduced()) circle(g, cx, cy, 27 + pulse, ui::alpha(gold, 0.15f * k), 8);
+        circle(g, cx, cy, 22, ui::alpha(rgb(0xf59e0b), k));
+        circle(g, cx, cy, 17, ui::alpha(gold, k));
+        gfx::text(g, ui::F_SMALL, "+" + std::to_string(guestToastXp), cx, cy - sH / 2, ui::alpha(rgb(0x422006), k), 1);
+        const float tx = x + 74, tw = w - 90;
+        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, fmtN(tr(K::ProgGuestToast), guestToastXp), tw), tx, y + 15, ui::alpha(gold, k));
+        gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, fmtN(tr(K::ProgGuestToastBody), guestXp()), tw), tx, y + 19 + sH, ui::alpha(ui::MUTED, k));
+        const float fr = float(guestXp()) / prog::Guest::MAX;
+        gfx::rect(g, tx, y + h - 14, tw, 5, ui::alpha(rgb(0x2a2a30), k), 3);
+        gfx::rect(g, tx, y + h - 14, std::max(5.f, tw * fr), 5, ui::alpha(gold, k), 3);
+    }  // "Iniciar sesión" na tela bloqueada: main abre o painel de login
     // Chip do cabeçalho
     float chipXp = -1, chipFrom = 0; int chipTarget = -1; uint64_t chipTweenAt = 0, chipDrawnAt = 0;
     int floatAmount = 0; uint64_t floatAt = 0;
@@ -591,14 +625,65 @@ struct ProgressUI {
     // ----- Início: fileira "Para ti hoy" (baú, meta ou missão mais perto, liga) -----
     static constexpr int STRIP_N = 3;
     bool stripAsked = false;
-    float stripH(gfx::Gfx& g) const { return std::max(64.f, g.fonts[ui::F_SMALL].lineH + g.fonts[ui::F_TINY].lineH + 30); }
+    float stripH(gfx::Gfx& g) const {
+        if (p && !p->active) return std::max(78.f, g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_TINY].lineH + 34);
+        return std::max(64.f, g.fonts[ui::F_SMALL].lineH + g.fonts[ui::F_TINY].lineH + 30);
+    }
+    int stripCount() const { return p && !p->active ? 1 : STRIP_N; }
     void stripAction(int i) {
+        if (p && !p->active) { loginRequested = true; return; }
         if (!p || !p->active) return;
         if (i == 0) { if (p->chestAvailable()) showChest(); else { show(); setView(0, 1, false); } }
         else if (i == 1) show();
         else { show(); setView(1, 0, false); }
     }
+    // Sem sessão: faixa com o presente de boas-vindas (A abre o login).
+    void drawGuestBand(gfx::Gfx& g, i18n::Lang lang, double t, float x, float y, float w, bool focus) {
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const float h = stripH(g), kH = g.fonts[ui::F_KEY].lineH, tH = g.fonts[ui::F_TINY].lineH;
+        const Color gold = rgb(0xffd23f);
+        if (focus) {
+            if (!ui::reduced()) gfx::rect(g, x - 6, y - 6, w + 12, h + 12, ui::alpha(ui::A1, 0.22f), 24, 12);
+            gfx::rect(g, x - 3, y - 3, w + 6, h + 6, rgb(0xffffff), 21);
+        }
+        gfx::hgrad(g, x, y, w, h, rgb(0x3b0a17), rgb(0x0d1b2e), 18);
+        if (!ui::reduced()) {  // brilho que atravessa
+            const float k = float(std::fmod(t, 3.2) / 1.9);
+            if (k < 1) gfx::hgrad(g, x + (w - 120) * k, y, 120, h, ui::alpha(rgb(0xffffff), 0), ui::alpha(rgb(0xffffff), 0.07f * (1 - std::abs(k - 0.5f) * 2)), 0);
+        }
+        const float ph = float(std::fmod(t, 3.0)), wig = !ui::reduced() && ph < 0.45f ? float(std::sin(t * 40)) * 4 * (1 - ph / 0.45f) : 0;
+        const float ix = x + 50, iy = y + h / 2;
+        if (!ui::reduced()) circle(g, ix, iy, 34, ui::alpha(rgb(0xf59e0b), 0.16f + 0.06f * float(std::sin(t * 2))), 16);
+        chestIcon(g, ix + wig, iy + 3, 21, rgb(0x9a3412), rgb(0xfbbf24), 0, 1);
+        // botão à direita, vantagens no meio (só se couber)
+        const char* btn = tr(K::ProgSignInBtn);
+        const float bw = gfx::textWidth(g, ui::F_SMALL, btn) + 92, bx = x + w - 20 - bw;
+        notices::bigButton(g, bx, y + (h - 52) / 2, "A", XA, btn, true, 1);
+        const K perks[3] = {K::ProgPerkLeague, K::ProgPerkStreak, K::ProgPerkChest};
+        float pw[3], pwSum = 0; for (int i = 0; i < 3; ++i) { pw[i] = gfx::textWidth(g, ui::F_TINY, tr(perks[i])) + 46; pwSum += pw[i] + 8; }
+        const float tx = x + 96;
+        const string body = guestXp() > 0 ? fmtN(tr(K::ProgBandBody), guestXp()) : string(tr(K::ProgBandBody0));
+        const float textW = std::max(gfx::textWidth(g, ui::F_KEY, tr(K::ProgBandTitle)), gfx::textWidth(g, ui::F_TINY, body));
+        const bool showPerks = bx - 16 - pwSum > tx + std::min(textW, 420.f) + 16;
+        const float tEnd = showPerks ? bx - 16 - pwSum : bx - 16;
+        const float ty = y + (h - kH - 6 - tH) / 2;
+        gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, tr(K::ProgBandTitle), tEnd - tx), tx, ty, ui::TEXT);
+        gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, body, tEnd - tx), tx, ty + kH + 6, gold);
+        if (showPerks) {
+            float px = bx - 16 - pwSum + 8; const float pH = tH + 22, py = y + (h - pH) / 2;
+            for (int i = 0; i < 3; ++i) {
+                gfx::rect(g, px, py, pw[i], pH, Color{0, 0, 0, 0.45f}, 12);
+                const float icx = px + 18, icy = py + pH / 2;
+                if (i == 0) shieldIcon(g, icx, icy, 9, rgb(0xfbbf24), rgb(0x3b2a0a));
+                else if (i == 1) flame(g, icx, icy, 10, rgb(0xff7a00), gold, t);
+                else chestIcon(g, icx, icy + 1, 8, rgb(0x9a3412), rgb(0xfbbf24), 0, 1);
+                gfx::text(g, ui::F_TINY, tr(perks[i]), px + 34, py + (pH - tH) / 2, ui::TEXT);
+                px += pw[i] + 8;
+            }
+        }
+    }
     void drawHomeStrip(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y, float w, int focus) {
+        if (p && !p->active) { drawGuestBand(g, lang, t, x0, y, w, focus >= 0); return; }
         if (!p || !p->active) return;
         if (net && !stripAsked) { stripAsked = true; net->request(rank::LEAGUE); net->request(rank::WEEK); }  // liga para a 3ª tarjeta
         auto tr = [&](K k) { return i18n::get(lang, k); };
@@ -773,6 +858,7 @@ struct ProgressUI {
         case prog::R_CHEST: return K::ProgWhyChest;
         case prog::R_PASS: return K::ProgPass;
         case prog::R_DAYVIDEO: return K::ProgDayVideo;
+        case prog::R_GUEST: return K::ProgGuestSaved;
         default: return K::ProgWhyGift;
         }
     }
@@ -820,6 +906,27 @@ struct ProgressUI {
         const float sH = g.fonts[ui::F_SMALL].lineH, tH = g.fonts[ui::F_TINY].lineH;
         const float h = std::max(48.f, sH + tH + 22);
         if (!p) return 0;
+        if (!p->active && guestXp() > 0) {  // convidado: anel dourado, barra listrada andando e a EXP esperando
+            const string top = tr(K::ProgGuestChip), bottom = fmtN(tr(K::ProgGuestWaiting), guestXp());
+            const float tw = std::max(gfx::textWidth(g, ui::F_TINY, top), gfx::textWidth(g, ui::F_TINY, bottom));
+            const float w = std::min(maxW, h + 12 + std::max(tw, 150.f) + 18);
+            if (w < h + 110) return 0;
+            const Color gold = rgb(0xffd23f);
+            gfx::rect(g, x, y, w, h, ui::alpha(ui::SURFACE, 0.85f), h / 2);
+            const float fr = float(guestXp()) / prog::Guest::MAX;
+            ring(g, x + h / 2, y + h / 2, h / 2 - 6, fr, gold, ui::SURFACE2, 4);
+            gfx::text(g, ui::F_SMALL, "?", x + h / 2, y + (h - sH) / 2, ui::TEXT, 1);
+            const float tx = x + h + 8, bw = w - h - 26, by = y + (h - (2 * tH + 13)) / 2 + tH + 4;
+            gfx::text(g, ui::F_TINY, top, tx, by - tH - 3, gold);
+            gfx::rect(g, tx, by, bw, 5, ui::SURFACE2, 3);
+            const float fw = std::max(5.f, bw * fr);
+            gfx::rect(g, tx, by, fw, 5, rgb(0xb8860b), 3);
+            const float off = ui::reduced() ? 0 : float(std::fmod(t * 24, 12.0));
+            for (float sx = tx - 12 + off; sx < tx + fw - 3; sx += 12) gfx::rect(g, std::max(tx, sx), by, std::min(6.f, tx + fw - std::max(tx, sx)), 5, gold, 1);
+            gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, bottom, bw), tx, by + 9, ui::MUTED);
+            chipXp = -1; chipTarget = -1; chipDrawnAt = 0;
+            return w;
+        }
         if (!p->active) {
             const string msg = tr(K::ProgChipSignIn);
             const float w = std::min(maxW, gfx::textWidth(g, ui::F_SMALL, msg) + h + 26);
@@ -1394,7 +1501,8 @@ struct ProgressUI {
         const K bullets[4] = {K::ProgWelcome1, K::ProgWelcome2, K::ProgWelcome3, K::ProgWelcome4};
         const float bodyH = g.fonts[ui::F_BODY].lineH, rowH = std::max(46.f, bodyH + 14);
         const float titleH = title.size() * (g.fonts[ui::F_H2].lineH + 2);
-        const float artH = 150, PH = std::min(720.f - 32, 30 + artH + titleH + 16 + 4 * rowH + 24 + 52 + 30);
+        const float pillH = g.fonts[ui::F_SMALL].lineH + 18;
+        const float artH = 150, PH = std::min(720.f - 32, 30 + artH + titleH + 12 + pillH + 14 + 4 * rowH + 24 + 52 + 30);
         const float T = std::max(16.f, (720 - PH) / 2) + (1 - k) * 40;
         gfx::shadow(g, L, T + 12, P, PH, 28, 40, 0.7f * k);
         gfx::rect(g, L, T, P, PH, ui::alpha(ui::SURFACE, k), 24);
@@ -1413,7 +1521,23 @@ struct ProgressUI {
         }
         float y = T + 30 + artH;
         for (auto& l : title) { gfx::text(g, ui::F_H2, l, cx, y, ui::alpha(ui::TEXT, k), 1); y += g.fonts[ui::F_H2].lineH + 2; }
-        y += 16;
+        y += 12;
+        {  // prêmios de boas-vindas: +300 EXP, protetor e a EXP de convidado
+            string pills[3]; int n = 0;
+            pills[n++] = "+" + std::to_string(prog::Progress::WELCOME_XP) + " " + tr(K::ProgXp) + "  \xC2\xB7  " + tr(K::ProgWelcomeGift);
+            pills[n++] = tr(K::ProgShieldGift);
+            if (welcomeGuest > 0) pills[n++] = "+" + std::to_string(welcomeGuest) + " " + tr(K::ProgXp) + "  \xC2\xB7  " + tr(K::ProgGuestSaved);
+            float tot = 0, pw[3]; for (int i = 0; i < n; ++i) { pw[i] = gfx::textWidth(g, ui::F_SMALL, pills[i]) + 32; tot += pw[i] + (i ? 10 : 0); }
+            float px = cx - std::min(tot, P - 60) / 2;
+            for (int i = 0; i < n; ++i) {
+                const float appear = ui::fxOff() ? 1 : easeOut((st - 0.5f - i * 0.15f) / 0.4f), a = k * appear;
+                const float w2 = std::min(pw[i], P - 60);
+                gfx::rect(g, px, y + (1 - appear) * 10, w2, pillH, ui::alpha(rgb(0x3b2a0a), a), pillH / 2);
+                gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, pills[i], w2 - 24), px + w2 / 2, y + (1 - appear) * 10 + 9, ui::alpha(rgb(0xffd23f), a), 1);
+                px += w2 + 10;
+            }
+            y += pillH + 14;
+        }
         const float bx = L + 60, bw = P - 120;
         for (int i = 0; i < 4; ++i) {
             const float ry = y + i * rowH, ic = ry + rowH / 2 - 2;

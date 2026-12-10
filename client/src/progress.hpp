@@ -356,7 +356,7 @@ inline string accountFile(const string& account) {
 // ---------- Guia de boas-vindas ----------
 enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
 enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE, R_UPDATE,
-              R_CHEST, R_PASS, R_DAYVIDEO, R_SHIELD, R_LOST, R_NOTE };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
+              R_CHEST, R_PASS, R_DAYVIDEO, R_GUEST, R_SHIELD, R_LOST, R_NOTE };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
 
 // ---------- Cofre diário, protetor de racha e passe do mês ----------
 // Cofre: um por dia; o calendário vai do dia 1 ao 7 (o 7 é o cofre grande) e volta ao 1 se pular um dia.
@@ -454,6 +454,49 @@ inline string randomName(i18n::Lang lang, uint64_t seed) {
 }
 
 struct Event { int xp = 0; Reason why = R_DAILY; int level = 0, oldLevel = 0; int item = -1; };  // item: missão (0-2, 3 = bônus) ou conquista
+
+// Convidado (sem sessão): a EXP de ver vídeos fica no console (guest.txt) e vai, uma vez só, para a primeira conta que entrar.
+// Limites para não virar fazenda: DAY_CAP por dia e MAX no total.
+struct Guest {
+    static constexpr int DAY_CAP = 100, MAX = 300;
+    string dir; int day = 0, dayXp = 0, xp = 0; bool claimed = false;
+    int watchMs = 0, videoMs = 0; string videoId; bool counted = false;
+    void load(const string& d) {
+        dir = d;
+        FILE* f = std::fopen((dir + "guest.txt").c_str(), "r"); if (!f) return;
+        char k[32]; int v;
+        while (std::fscanf(f, " %31[^=]=%d", k, &v) == 2) {
+            const string key = k;
+            if (key == "day") day = v; else if (key == "day_xp") dayXp = std::clamp(v, 0, DAY_CAP);
+            else if (key == "xp") xp = std::clamp(v, 0, MAX); else if (key == "claimed") claimed = v != 0;
+        }
+        std::fclose(f);
+    }
+    void save() const {
+        if (dir.empty()) return;
+        if (FILE* f = std::fopen((dir + "guest.txt").c_str(), "w")) { std::fprintf(f, "day=%d\nday_xp=%d\nxp=%d\nclaimed=%d\n", day, dayXp, xp, claimed ? 1 : 0); std::fclose(f); }
+    }
+    bool canEarn() const { return !claimed && xp < MAX; }
+    int gain(int n) {
+        const Date d = today();
+        if (!d.valid || claimed) return 0;
+        if (d.day != day) { day = d.day; dayXp = 0; }
+        n = std::min(n, std::min(DAY_CAP - dayXp, MAX - xp));
+        if (n <= 0) return 0;
+        dayXp += n; xp += n; save();
+        return n;
+    }
+    // Mesmo ritmo da conta: +2 por minuto de vídeo e +5 por vídeo assistido 3 minutos. Devolve a EXP ganha agora.
+    int watch(int ms, const string& id) {
+        if (ms <= 0 || ms > 1000 || !canEarn()) return 0;
+        if (id != videoId) { videoId = id; videoMs = 0; counted = false; }
+        watchMs += ms; videoMs += ms; int got = 0;
+        if (watchMs >= 60000) { watchMs -= 60000; got += gain(2); }
+        if (!counted && videoMs >= 180000) { counted = true; got += gain(5); }
+        return got;
+    }
+    int claim() { if (claimed || dir.empty()) return 0; const int n = xp; xp = 0; claimed = true; save(); return n; }
+};
 
 struct Progress {
     // Guardado
@@ -645,7 +688,8 @@ struct Progress {
     }
     int achTarget(int i) const { const auto& a = achInfo(i); return a.kind == A_COLLECT ? catCount(a.target) : a.target; }
     bool achieved(int i) const { return (ach >> i) & 1u; }
-    static constexpr int DAY_VIDEO_XP = 20;
+    static constexpr int DAY_VIDEO_XP = 20, WELCOME_XP = 300;
+    void addGuest(int n) { if (!active || n <= 0) return; add(n, R_GUEST); check(); }
     // Vídeo do dia: o primeiro vídeo do Início de cada dia; assistido (3 min) dá EXP extra uma vez.
     void pickDayVideo(const string& id) {
         // Só troca se ainda não ganhou o bônus hoje (o vídeo escolhido sumiu do Início, por exemplo depois de atualizar).
@@ -727,7 +771,7 @@ struct Progress {
         guide |= 1u << s; add(20, R_GUIDE);
         if (guideCount() == STEP_COUNT) { guideDone = true; add(50, R_GUIDE_DONE); }
     }
-    void welcome() { if (welcomed) return; welcomed = true; dirty = true; add(25, R_WELCOME); checkIn(); }
+    void welcome() { if (welcomed) return; welcomed = true; dirty = true; shields = std::min(MAX_SHIELDS, shields + 1); add(WELCOME_XP, R_WELCOME); checkIn(); }
     // Tempo de vídeo tocando (não pausado). Chamado a cada quadro com o tempo decorrido.
     void watch(int ms, const string& id) {
         if (ms <= 0 || ms > 1000) return;

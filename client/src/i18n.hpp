@@ -603,6 +603,23 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ProgCatBars, "Bars", "Barras", "Barras") \
   X(ProgCatSavers, "Screensavers", "Telas de descanso", "Salvapantallas") \
   X(ProgDayVideo, "Video of the day", "Vídeo do dia", "Vídeo del día") \
+  X(ProgGuestChip, "Guest · not saved", "Convidado · sem salvar", "Invitado · sin guardar") \
+  X(ProgGuestWaiting, "%d XP waiting for your account", "%d EXP esperando sua conta", "%d EXP esperando a tu cuenta") \
+  X(ProgBandTitle, "Your welcome gift is waiting", "Seu presente de boas-vindas te espera", "Tu regalo de bienvenida te espera") \
+  X(ProgBandBody, "Sign in: +300 XP, a streak shield and your %d XP", "Entre: +300 EXP, um protetor de sequência e seus %d EXP", "Inicia sesión: +300 EXP, un protector de racha y tus %d EXP") \
+  X(ProgBandBody0, "Sign in: +300 XP and a streak shield", "Entre: +300 EXP e um protetor de sequência", "Inicia sesión: +300 EXP y un protector de racha") \
+  X(ProgSignInBtn, "Sign in", "Entrar", "Iniciar sesión") \
+  X(ProgGuestToast, "+%d XP not saved", "+%d EXP sem salvar", "+%d EXP sin guardar") \
+  X(ProgGuestToastBody, "You have %d XP. Sign in so you don't lose them.", "Você tem %d EXP. Entre para não perder.", "Llevas %d EXP. Inicia sesión para no perderlos.") \
+  X(ProgUnlockTitle, "What you unlock", "O que você desbloqueia", "Lo que desbloqueas") \
+  X(ProgPerkGift, "+300 XP gift", "Presente +300 EXP", "Regalo +300 EXP") \
+  X(ProgPerkStreak, "Daily streak", "Sequência diária", "Racha diaria") \
+  X(ProgPerkLeague, "Weekly league", "Liga semanal", "Liga semanal") \
+  X(ProgPerkChest, "Daily chest", "Baú diário", "Cofre diario") \
+  X(ProgGuestSaves, "Your %d XP will be saved", "Seus %d EXP serão salvos", "Tus %d EXP se guardan al entrar") \
+  X(ProgGuestSaved, "XP from before signing in", "EXP de antes de entrar", "EXP de antes de iniciar sesión") \
+  X(ProgShieldGift, "+1 streak shield", "+1 protetor de sequência", "+1 protector de racha") \
+  X(ProgWelcomeGift, "welcome gift", "presente de boas-vindas", "regalo de bienvenida") \
   X(ProgOnlyToday, "today only", "só hoje", "solo hoy") \
   X(ProgChestHome, "Your daily chest is ready", "Seu baú diário está pronto", "Tu cofre diario está listo") \
   X(ProgChestDone, "Chest opened", "Baú aberto", "Cofre abierto") \

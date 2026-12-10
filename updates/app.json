@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60402,
-  "version": "5.4.2",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.4.2/tube360.xex",
-  "size": 15708160,
-  "sha256": "b6b1d7d09ee7f84350666cb4d6d6e9a77263b522eb23493edafcff761de8e3af",
+  "build": 60403,
+  "version": "5.4.3",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.4.3/tube360.xex",
+  "size": 15732736,
+  "sha256": "a0bedad760c5b54c16e21f77667a52142efafc64b0806042cc571a6650e96a9a",
   "notes": {
-    "en": "Home has a For you today row (chest, goal or mission, league), a video of the day with extra XP, and XP and NEW tags on thumbnails.",
-    "pt": "O Início tem a fileira Para você hoje (baú, meta ou missão, liga), um vídeo do dia com EXP extra e etiquetas de EXP e NOVO nas miniaturas.",
-    "es": "El Inicio tiene la fila Para ti hoy (cofre, meta o misión, liga), un vídeo del día con EXP extra y etiquetas de EXP y NUEVO en las miniaturas."
+    "en": "Earn XP before signing in (saved on the console, up to 300). New accounts get a +300 XP welcome gift and a streak shield.",
+    "pt": "Ganhe EXP antes de entrar (salva no console, até 300). Contas novas ganham um presente de +300 EXP e um protetor de sequência.",
+    "es": "Gana EXP antes de iniciar sesión (se guarda en la consola, hasta 300). Las cuentas nuevas reciben un regalo de +300 EXP y un protector de racha."
   }
 }
