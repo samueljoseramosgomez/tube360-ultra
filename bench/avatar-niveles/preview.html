@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tube360 Ultra · Foto de perfil por nivel</title>
+<style>
+  :root {
+    --bg: #0b0b0d; --surface: #18181b; --surface2: #232328; --text: #f4f4f5; --muted: #a1a1aa; --faint: #52525b;
+    --a1: #ff1744; --a2: #ff6a3d; --gold: #ffd23f; --green: #4ade80;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 Inter, "Segoe UI", system-ui, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 36px 28px 60px; }
+  h1 { font-size: 28px; margin: 0 0 4px; display: flex; align-items: center; gap: 12px; }
+  h1 .cup { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--a1), var(--a2)); display: grid; place-items: center; font-size: 19px; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  h2 { font-size: 19px; margin: 40px 0 6px; }
+  h2 + p { color: var(--muted); margin: 0 0 18px; }
+  .card { background: var(--surface); border-radius: 20px; padding: 26px; box-shadow: 0 10px 40px #0007; }
+
+  /* ---------- Avatar ---------- */
+  .av { --s: 120px; --c1: #71717a; --c2: #3f3f46; position: relative; width: var(--s); height: var(--s); flex: none; }
+  .av > * { position: absolute; border-radius: 50%; }
+  .av .photo { inset: 9%; overflow: hidden; background: linear-gradient(160deg, #3b82f6, #8b5cf6 60%, #ec4899); z-index: 3; }
+  .av .photo svg { width: 100%; height: 100%; display: block; }
+  .av .ring { inset: 2%; background: conic-gradient(var(--c1), var(--c2), var(--c1)); z-index: 2; }
+  .av .ring::after { content: ""; position: absolute; inset: 5%; border-radius: 50%; background: var(--bg); }
+  .av .lvl { z-index: 6; right: -2%; bottom: -2%; min-width: 34%; height: 30%; border-radius: 99px; padding: 0 6%;
+    background: var(--surface2); border: max(2px, calc(var(--s) * .025)) solid var(--bg); display: grid; place-items: center;
+    font-weight: 800; font-size: calc(var(--s) * .14); color: var(--c1); }
+  .av.locked .photo, .av.locked .ring, .av.locked .fx { filter: grayscale(1) brightness(.45); animation-play-state: paused !important; }
+  .av.locked .fx * { animation-play-state: paused !important; }
+  .av .lock { z-index: 7; inset: 30%; display: grid; place-items: center; font-size: calc(var(--s) * .2); }
+
+  /* capas de efecto */
+  .fx { inset: 0; pointer-events: none; }
+  .fx-glow { inset: -6%; z-index: 1; background: radial-gradient(circle, var(--c1) 0%, transparent 68%); opacity: .55; animation: glow 2.4s ease-in-out infinite; }
+  .fx-spin { z-index: 2; animation: spin 3.2s linear infinite; }
+  .fx-spinr { animation-direction: reverse; animation-duration: 5s; }
+  .fx-pulse { inset: 2%; z-index: 1; border: 3px solid var(--c1); animation: pulse 1.8s ease-out infinite; }
+  .fx-ripple { inset: 2%; z-index: 1; border: 2px solid var(--c1); animation: ripple 2.4s ease-out infinite; }
+  .fx-aura { inset: -10%; z-index: 0; background: conic-gradient(from 0deg, var(--c1), var(--c2), var(--c3, var(--c1)), var(--c1)); filter: blur(calc(var(--s) * .09)); opacity: .75; animation: spin 6s linear infinite; }
+  .fx-dash { inset: -4%; z-index: 4; border: max(2px, calc(var(--s) * .022)) dashed var(--c1); animation: spin 9s linear infinite; }
+  .fx-dash2 { inset: -9%; border-color: var(--c2); animation-direction: reverse; animation-duration: 7s; }
+  .fx-hue { animation: spin 3s linear infinite, hue 4s linear infinite; }
+  .fx-orbit { inset: -8%; z-index: 5; animation: spin var(--d, 4s) linear infinite; }
+  .fx-orbit i { position: absolute; left: 50%; top: 0; width: var(--p, 9%); height: var(--p, 9%); margin-left: calc(var(--p, 9%) / -2); border-radius: 50%; background: var(--pc, #fff); box-shadow: 0 0 calc(var(--s) * .06) var(--pc, #fff); }
+  .fx-rise { inset: -6%; z-index: 1; overflow: visible; }
+  .fx-rise i { position: absolute; bottom: 20%; width: 26%; height: 34%; border-radius: 50% 50% 45% 45%; background: radial-gradient(circle at 50% 70%, #fff6, var(--c1) 40%, transparent 72%); filter: blur(calc(var(--s) * .012)); animation: rise 1.3s ease-in infinite; }
+  .fx-stars i { position: absolute; width: 4%; height: 4%; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #fff; animation: twinkle 1.6s ease-in-out infinite; }
+  .fx-shards { inset: -10%; z-index: 4; animation: spin 7s linear infinite; }
+  .fx-shards i { position: absolute; left: 50%; top: 0; width: 9%; height: 14%; margin-left: -4.5%; background: linear-gradient(#fff, var(--c1)); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transform-origin: 50% calc(var(--s) * .6); opacity: .9; }
+  .fx-bolt { inset: -12%; z-index: 4; }
+  .fx-bolt svg { width: 100%; height: 100%; animation: flash 2.2s steps(1) infinite; }
+  .fx-scan { inset: 9%; z-index: 4; overflow: hidden; }
+  .fx-scan::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, transparent 0 3px, #22d3ee33 3px 5px); }
+  .fx-scan::after { content: ""; position: absolute; left: 0; right: 0; height: 22%; background: linear-gradient(transparent, #67e8f9aa, transparent); animation: scan 2s linear infinite; }
+  .fx-glitch { z-index: 3; inset: 9%; background: inherit; mix-blend-mode: screen; animation: glitch 2.6s steps(1) infinite; }
+  .fx-crown { z-index: 6; left: 50%; top: -24%; width: 46%; height: 34%; margin-left: -23%; border-radius: 0; animation: bob 2s ease-in-out infinite; }
+  .fx-crown svg { width: 100%; height: 100%; filter: drop-shadow(0 0 calc(var(--s) * .04) var(--gold)); }
+  .fx-shine { inset: 2%; z-index: 4; overflow: hidden; }
+  .fx-shine::after { content: ""; position: absolute; top: -20%; bottom: -20%; width: 30%; left: -40%; background: linear-gradient(90deg, transparent, #fff9, transparent); transform: skewX(-20deg); animation: shine 2.8s ease-in-out infinite; }
+  .fx-corona { inset: -14%; z-index: 1; background: conic-gradient(#fff0, #fde68a, #fff0 20%, #fb923c 40%, #fff0 55%, #fde68a 75%, #fff0); filter: blur(calc(var(--s) * .05)); animation: spin 8s linear infinite; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes glow { 50% { opacity: .95; transform: scale(1.06); } }
+  @keyframes pulse { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.28); opacity: 0; } }
+  @keyframes ripple { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(1.45); opacity: 0; } }
+  @keyframes hue { to { filter: hue-rotate(360deg); } }
+  @keyframes rise { 0% { transform: translateY(0) scale(1); opacity: .95; } 100% { transform: translateY(calc(var(--s) * -.55)) scale(.3); opacity: 0; } }
+  @keyframes twinkle { 50% { opacity: .15; transform: scale(.4); } }
+  @keyframes flash { 0%, 100% { opacity: 0; } 8% { opacity: 1; } 12% { opacity: .2; } 16% { opacity: 1; } 24% { opacity: 0; } }
+  @keyframes scan { from { top: -25%; } to { top: 105%; } }
+  @keyframes glitch { 0%, 100% { transform: none; opacity: 0; } 30% { transform: translate(3%, -2%); opacity: .5; filter: hue-rotate(90deg); } 32% { transform: translate(-3%, 1%); opacity: .5; } 34% { opacity: 0; } 70% { transform: translate(-2%, 2%); opacity: .4; filter: hue-rotate(200deg); } 72% { opacity: 0; } }
+  @keyframes bob { 50% { transform: translateY(-8%) rotate(-4deg); } }
+  @keyframes shine { 0% { left: -40%; } 60%, 100% { left: 120%; } }
+  @media (prefers-reduced-motion: reduce) { .av *, .av *::before, .av *::after { animation: none !important; } }
+
+  /* ---------- Vista previa con barra de nivel ---------- */
+  .hero { display: grid; grid-template-columns: 300px 1fr; gap: 34px; align-items: center; }
+  .stage { height: 300px; border-radius: 18px; display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, #1f1f25, #111114 70%); }
+  .tier-name { font-size: 26px; font-weight: 800; margin: 0; }
+  .tier-tag { display: inline-flex; gap: 8px; align-items: center; margin: 6px 0 14px; padding: 4px 12px; border-radius: 99px; font-size: 13px; font-weight: 700; }
+  .tag-static { background: #27272a; color: var(--muted); }
+  .tag-anim { background: #ff174422; color: #ff8a9b; }
+  .desc { color: var(--muted); margin: 0 0 18px; max-width: 520px; }
+  input[type=range] { width: 100%; accent-color: var(--a1); height: 28px; }
+  .scale { display: flex; justify-content: space-between; color: var(--faint); font-size: 12px; margin-top: -2px; }
+  .next { margin-top: 16px; display: flex; gap: 14px; align-items: center; background: var(--surface2); border-radius: 14px; padding: 12px 16px; }
+  .next b { color: var(--text); }
+  .bar { flex: 1; height: 8px; border-radius: 8px; background: #0b0b0d; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--a1), var(--a2)); border-radius: 8px; transition: width .3s; }
+  .next small { color: var(--muted); }
+  .btns { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .btns button { background: var(--surface2); color: var(--text); border: 0; border-radius: 99px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+  .btns button:hover { background: #2f2f36; }
+
+  /* ---------- Colección ---------- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 14px; }
+  .tile { background: var(--surface); border-radius: 18px; padding: 22px 12px 16px; text-align: center; cursor: pointer; transition: transform .15s, box-shadow .15s; outline: 2px solid transparent; }
+  .tile:hover { transform: translateY(-3px); }
+  .tile.sel { outline-color: var(--a1); box-shadow: 0 0 0 4px #ff174422; }
+  .tile .av { margin: 0 auto 14px; }
+  .tile b { display: block; font-size: 14px; }
+  .tile small { color: var(--muted); font-size: 12px; }
+  .tile.locked b { color: var(--muted); }
+
+  /* ---------- En la app ---------- */
+  .mock { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; }
+  .shot { background: #0d0d10; border-radius: 18px; padding: 20px; border: 1px solid #222228; }
+  .shot h3 { margin: 0 0 14px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  .profile { display: flex; gap: 20px; align-items: center; }
+  .profile .name { font-size: 21px; font-weight: 800; }
+  .profile .meta { color: var(--muted); font-size: 13px; }
+  .profile .xp { color: var(--gold); font-size: 13px; font-weight: 700; margin-top: 4px; }
+  .stats { display: flex; gap: 10px; margin-top: 16px; }
+  .stats div { flex: 1; background: var(--surface2); border-radius: 12px; padding: 10px; text-align: center; font-size: 12px; color: var(--muted); }
+  .stats b { display: block; font-size: 18px; color: var(--text); }
+  .row { display: flex; align-items: center; gap: 14px; padding: 9px 12px; border-radius: 12px; }
+  .row + .row { margin-top: 4px; }
+  .row.me { background: #ff17441a; outline: 1px solid #ff174455; }
+  .row .pos { width: 22px; color: var(--muted); font-weight: 700; text-align: right; }
+  .row .nm { flex: 1; font-weight: 600; }
+  .row .nm small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
+  .row .pts { font-weight: 800; color: var(--gold); }
+  .unlock { margin-top: 18px; display: flex; gap: 16px; align-items: center; background: linear-gradient(90deg, #ff174430, #ff6a3d18); border-radius: 16px; padding: 14px 18px; }
+  .unlock .t { font-weight: 800; }
+  .unlock small { color: var(--muted); }
+  .rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .rules div { background: var(--surface); border-radius: 16px; padding: 16px 18px; color: var(--muted); font-size: 14px; }
+  .rules b { color: var(--text); display: block; margin-bottom: 4px; }
+  @media (max-width: 820px) { .hero, .mock, .rules { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><span class="cup">🏆</span> Foto de perfil por nivel</h1>
+  <p class="sub">Tu foto de YouTube con un marco que evoluciona: niveles 1–4 estáticos, y cada 5 niveles se desbloquea una animación nueva, hasta el nivel 99.</p>
+
+  <div class="card hero">
+    <div class="stage" id="stage"></div>
+    <div>
+      <p class="tier-name" id="tName"></p>
+      <span class="tier-tag" id="tTag"></span>
+      <p class="desc" id="tDesc"></p>
+      <label for="lv" style="color:var(--muted);font-size:13px">Mueve tu nivel: <b id="lvNum" style="color:var(--text)"></b></label>
+      <input type="range" id="lv" min="1" max="99" value="12">
+      <div class="scale"><span>1</span><span>25</span><span>50</span><span>75</span><span>99</span></div>
+      <div class="next" id="next"></div>
+      <div class="btns">
+        <button data-l="3">Nivel 3</button><button data-l="5">Nivel 5</button><button data-l="20">Nivel 20</button>
+        <button data-l="50">Nivel 50</button><button data-l="75">Nivel 75</button><button data-l="99">Nivel 99</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>Así se vería en la app</h2>
+  <p>Perfil de Progreso y tu fila en la liga, con el marco del nivel que elijas arriba.</p>
+  <div class="mock">
+    <div class="shot">
+      <h3>Progreso › Perfil</h3>
+      <div class="profile">
+        <div id="profAv"></div>
+        <div>
+          <div class="name">Tu nombre</div>
+          <div class="meta" id="profMeta"></div>
+          <div class="xp" id="profXp"></div>
+        </div>
+      </div>
+      <div class="stats"><div><b>21</b>Racha</div><div><b>143</b>Vídeos</div><div><b>18</b>Logros</div></div>
+      <div class="unlock" id="unlock"></div>
+    </div>
+    <div class="shot">
+      <h3>Competir › Liga Oro</h3>
+      <div id="board"></div>
+    </div>
+  </div>
+
+  <h2>Colección completa</h2>
+  <p>20 marcos animados. Los que aún no tienes se ven en gris con candado. Pulsa uno para verlo en grande.</p>
+  <div class="grid" id="grid"></div>
+
+  <h2>Cómo funciona</h2>
+  <div class="rules">
+    <div><b>Tu foto, no una nueva</b>Se usa la foto de tu cuenta de YouTube. Sin sesión iniciada, una silueta con tu color.</div>
+    <div><b>Se elige en Colección</b>El marco más alto se pone solo al desbloquearlo; puedes volver a uno anterior que te guste más.</div>
+    <div><b>Ligero para la Xbox</b>Solo círculos, degradados y partículas que la app ya dibuja; con «Animaciones reducidas» queda quieto.</div>
+  </div>
+</div>
+
+<script>
+// Silueta en lugar de la foto real de YouTube
+const PHOTO = `<svg viewBox="0 0 100 100"><circle cx="50" cy="40" r="19" fill="#ffffffd9"/><path d="M14 100c3-24 18-36 36-36s33 12 36 36z" fill="#ffffffd9"/></svg>`;
+const CROWN = `<svg viewBox="0 0 60 40"><path d="M5 36 L9 10 L22 24 L30 4 L38 24 L51 10 L55 36 Z" fill="#ffd23f" stroke="#b45309" stroke-width="2" stroke-linejoin="round"/><circle cx="30" cy="4" r="3.5" fill="#ff1744"/><circle cx="9" cy="10" r="3" fill="#38bdf8"/><circle cx="51" cy="10" r="3" fill="#38bdf8"/></svg>`;
+const BOLT = (c) => `<svg viewBox="0 0 100 100"><polyline points="12,20 24,34 18,38 30,52" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round"/><polyline points="86,58 74,66 80,72 68,86" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round"/><polyline points="78,8 70,22 76,24 66,36" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+
+// Los 4 primeros niveles (estáticos) y los 20 marcos animados: nivel, nombre, colores y capas de efecto.
+const STATIC = [
+  { lv: 1, name: 'Novato', c1: '#a1a1aa', c2: '#52525b', desc: 'Un aro sencillo alrededor de tu foto.' },
+  { lv: 2, name: 'Novato II', c1: '#cbd5e1', c2: '#64748b', desc: 'El aro gana un poco de brillo.' },
+  { lv: 3, name: 'Novato III', c1: '#93c5fd', c2: '#475569', desc: 'Toque azul en el aro.' },
+  { lv: 4, name: 'Novato IV', c1: '#c4b5fd', c2: '#4c1d95', desc: 'A un nivel de tu primera animación.' },
+];
+const TIERS = [
+  { lv: 5,  name: 'Latido',     c1: '#ff1744', c2: '#ff6a3d', fx: ['pulse'], desc: 'El aro late suavemente, como un corazón.' },
+  { lv: 10, name: 'Giro',       c1: '#ff1744', c2: '#ffb74d', fx: ['spin'], desc: 'Un degradado que da vueltas alrededor de tu foto.' },
+  { lv: 15, name: 'Chispas',    c1: '#facc15', c2: '#f97316', fx: ['spin', 'orbit:3'], desc: 'Tres chispas que orbitan a tu alrededor.' },
+  { lv: 20, name: 'Ondas',      c1: '#38bdf8', c2: '#2563eb', fx: ['ripple', 'ripple2', 'spin'], desc: 'Ondas que salen del aro sin parar.' },
+  { lv: 25, name: 'Aurora',     c1: '#34d399', c2: '#22d3ee', c3: '#a78bfa', fx: ['aura', 'spin'], desc: 'Luces de aurora boreal girando detrás.' },
+  { lv: 30, name: 'Llamas',     c1: '#f97316', c2: '#dc2626', fx: ['glow', 'rise', 'spin'], desc: 'Llamas que suben desde tu foto.' },
+  { lv: 35, name: 'Cristal',    c1: '#a5f3fc', c2: '#0ea5e9', fx: ['shards', 'spin', 'shine'], desc: 'Fragmentos de hielo girando y un destello.' },
+  { lv: 40, name: 'Neón',       c1: '#f472b6', c2: '#22d3ee', fx: ['glow', 'dash', 'dash2'], desc: 'Dos aros de neón en sentidos opuestos.' },
+  { lv: 45, name: 'Arcoíris',   c1: '#ff1744', c2: '#22c55e', fx: ['hue', 'orbit:4', 'glow'], desc: 'Todos los colores, cambiando sin parar.' },
+  { lv: 50, name: 'Tormenta',   c1: '#fde047', c2: '#6366f1', fx: ['glow', 'spin', 'bolt'], desc: 'Rayos que estallan alrededor. ¡Medio camino!' },
+  { lv: 55, name: 'Órbitas',    c1: '#818cf8', c2: '#0f172a', fx: ['spin', 'orbit:1:slow', 'orbit:2'], desc: 'Planetas que giran a distinta velocidad.' },
+  { lv: 60, name: 'Galaxia',    c1: '#a855f7', c2: '#1e1b4b', c3: '#ec4899', fx: ['aura', 'stars', 'spin'], desc: 'Una galaxia girando, con estrellas que titilan.' },
+  { lv: 65, name: 'Realeza',    c1: '#ffd23f', c2: '#b45309', fx: ['glow', 'spin', 'crown', 'shine'], desc: 'Aro de oro y una corona que flota.' },
+  { lv: 70, name: 'Holograma',  c1: '#22d3ee', c2: '#0e7490', fx: ['spin', 'scan', 'glitch', 'dash'], desc: 'Líneas de escaneo y pequeños fallos de holograma.' },
+  { lv: 75, name: 'Fénix',      c1: '#fb923c', c2: '#e11d48', fx: ['aura', 'rise', 'orbit:3', 'spin'], desc: 'Fuego que renace con brasas girando.' },
+  { lv: 80, name: 'Eclipse',    c1: '#fde68a', c2: '#18181b', fx: ['corona', 'spin', 'stars'], desc: 'Un sol eclipsado con su corona de luz.' },
+  { lv: 85, name: 'Diamante',   c1: '#e0f2fe', c2: '#38bdf8', fx: ['glow', 'shards', 'spin', 'shine', 'stars'], desc: 'Facetas de diamante que brillan al girar.' },
+  { lv: 90, name: 'Cósmico',    c1: '#f0abfc', c2: '#312e81', c3: '#22d3ee', fx: ['aura', 'stars', 'orbit:1:slow', 'orbit:3', 'spin'], desc: 'Nebulosa, estrellas y planetas a la vez.' },
+  { lv: 95, name: 'Leyenda',    c1: '#ffd23f', c2: '#ff1744', fx: ['aura', 'spin', 'dash', 'orbit:4', 'crown', 'shine'], desc: 'Oro y rojo Ultra con corona y partículas.' },
+  { lv: 99, name: 'Ultra Máximo', c1: '#ff1744', c2: '#ffd23f', c3: '#22d3ee', fx: ['aura', 'hue', 'dash', 'dash2', 'orbit:4', 'orbit:2:slow', 'stars', 'crown', 'shine', 'ripple'], desc: 'El último nivel: todos los efectos juntos.' },
+];
+const ALL = [...STATIC, ...TIERS];
+const tierFor = (lv) => ALL.filter((t) => t.lv <= lv).pop();
+
+function layer(cls, html = '') { const d = document.createElement('div'); d.className = 'fx ' + cls; d.innerHTML = html; return d; }
+function avatar(t, lv, size, locked = false) {
+  const a = document.createElement('div');
+  a.className = 'av' + (locked ? ' locked' : '');
+  a.style.setProperty('--s', size + 'px'); a.style.setProperty('--c1', t.c1); a.style.setProperty('--c2', t.c2);
+  if (t.c3) a.style.setProperty('--c3', t.c3);
+  const ring = document.createElement('div'); ring.className = 'ring'; a.append(ring);
+  for (const f of t.fx || []) {
+    const [kind, n, speed] = f.split(':');
+    if (kind === 'spin') ring.classList.add('fx-spin');
+    else if (kind === 'hue') ring.classList.add('fx-spin', 'fx-hue');
+    else if (kind === 'pulse') { a.append(layer('fx-pulse')); a.append(Object.assign(layer('fx-pulse'), { style: 'animation-delay:.9s' })); }
+    else if (kind === 'ripple') a.append(layer('fx-ripple'));
+    else if (kind === 'ripple2') a.append(Object.assign(layer('fx-ripple'), { style: 'animation-delay:1.2s' }));
+    else if (kind === 'glow') a.append(layer('fx-glow'));
+    else if (kind === 'aura') a.append(layer('fx-aura'));
+    else if (kind === 'corona') a.append(layer('fx-corona'));
+    else if (kind === 'dash') a.append(layer('fx-dash'));
+    else if (kind === 'dash2') a.append(layer('fx-dash fx-dash2'));
+    else if (kind === 'shine') a.append(layer('fx-shine'));
+    else if (kind === 'scan') a.append(layer('fx-scan'));
+    else if (kind === 'glitch') { const g = layer('fx-glitch'); g.style.background = 'linear-gradient(160deg,#22d3ee,#f0f)'; a.append(g); }
+    else if (kind === 'crown') a.append(layer('fx-crown', CROWN));
+    else if (kind === 'bolt') a.append(layer('fx-bolt', BOLT(t.c1)));
+    else if (kind === 'orbit') {
+      const count = +n, cols = [t.c1, '#fff', t.c2 === '#18181b' ? '#fde68a' : t.c2, t.c3 || '#fff'];
+      for (let i = 0; i < count; i++) {
+        const o = layer('fx-orbit', '<i></i>');
+        const slow = speed === 'slow';
+        o.style.setProperty('--d', (slow ? 9 : 3 + i * 1.3) + 's');
+        o.style.setProperty('--p', (slow ? 15 : 8) + '%');
+        o.style.setProperty('--pc', cols[i % cols.length]);
+        o.style.transform = `rotate(${(360 / count) * i}deg)`;
+        o.style.animationDelay = `-${i * 0.7}s`;
+        if (slow) o.style.inset = '-16%';
+        a.append(o);
+      }
+    } else if (kind === 'rise') {
+      const r = layer('fx-rise');
+      for (let i = 0; i < 5; i++) r.insertAdjacentHTML('beforeend', `<i style="left:${12 + i * 16}%;animation-delay:${-(i * 0.27).toFixed(2)}s;animation-duration:${1.1 + (i % 3) * 0.25}s"></i>`);
+      a.append(r);
+    } else if (kind === 'stars') {
+      const s = layer('fx-stars'); s.style.inset = '-14%'; s.style.zIndex = 5;
+      const pts = [[8, 22], [88, 16], [94, 62], [6, 74], [50, 2], [70, 94], [28, 92], [96, 38]];
+      pts.forEach(([x, y], i) => s.insertAdjacentHTML('beforeend', `<i style="left:${x}%;top:${y}%;animation-delay:${-(i * 0.37).toFixed(2)}s"></i>`));
+      a.append(s);
+    } else if (kind === 'shards') {
+      const s = layer('fx-shards');
+      for (let i = 0; i < 6; i++) s.insertAdjacentHTML('beforeend', `<i style="transform:rotate(${i * 60}deg)"></i>`);
+      a.append(s);
+    }
+  }
+  const p = document.createElement('div'); p.className = 'photo'; p.innerHTML = PHOTO; a.append(p);
+  const l = document.createElement('div'); l.className = 'lvl'; l.textContent = lv; a.append(l);
+  if (locked) { const k = document.createElement('div'); k.className = 'lock'; k.textContent = '🔒'; a.append(k); }
+  return a;
+}
+
+const $ = (id) => document.getElementById(id);
+let level = 12, shown = null;  // shown: marco elegido en la colección (o el del nivel)
+function render() {
+  const own = tierFor(level), t = shown || own, locked = t.lv > level;
+  $('lvNum').textContent = level;
+  $('stage').replaceChildren(avatar(t, locked ? t.lv : level, 190, locked));
+  $('tName').textContent = t.name;
+  const anim = !!t.fx;
+  $('tTag').className = 'tier-tag ' + (anim ? 'tag-anim' : 'tag-static');
+  $('tTag').textContent = locked ? `🔒 Se desbloquea en el nivel ${t.lv}` : anim ? `✨ Animada · desde el nivel ${t.lv}` : `Estática · nivel ${t.lv}`;
+  $('tDesc').textContent = t.desc;
+  const nxt = TIERS.find((x) => x.lv > level);
+  if (nxt) {
+    const prev = Math.max(1, [...TIERS].reverse().find((x) => x.lv <= level)?.lv ?? 1);
+    const pct = Math.round(((level - prev) / (nxt.lv - prev)) * 100);
+    $('next').innerHTML = `<div style="flex:1"><small>Siguiente marco animado</small><div style="display:flex;gap:12px;align-items:center;margin-top:6px"><div class="bar"><span style="width:${pct}%"></span></div><b>${nxt.name}</b></div><small>Nivel ${nxt.lv} · faltan ${nxt.lv - level} nivel${nxt.lv - level === 1 ? '' : 'es'}</small></div>`;
+    $('next').prepend(avatar(nxt, nxt.lv, 54, true));
+  } else $('next').innerHTML = '<b>🎉 Tienes todos los marcos. ¡Nivel máximo!</b>';
+  // en la app
+  $('profAv').replaceChildren(avatar(own, level, 104));
+  $('profMeta').textContent = `Nivel ${level} · Marco «${own.name}»`;
+  $('profXp').textContent = `${(60 * (level - 1) + 10 * (level - 1) * (level - 2)).toLocaleString('es')} EXP`;
+  const justGot = TIERS.find((x) => x.lv === level);
+  $('unlock').style.display = justGot ? 'flex' : 'none';
+  if (justGot) { $('unlock').innerHTML = `<div><div class="t">¡Nuevo marco animado!</div><small>«${justGot.name}» desbloqueado en el nivel ${justGot.lv}. Ya está puesto en tu foto.</small></div>`; $('unlock').prepend(avatar(justGot, level, 58)); }
+  const rows = [
+    { n: 'Panda Feliz', lv: Math.min(99, level + 14), pts: 2140 },
+    { n: 'Zorro Veloz', lv: Math.max(1, level + 3), pts: 1875 },
+    { n: 'Tú', lv: level, pts: 1610, me: true },
+    { n: 'Lobo Azul', lv: Math.max(1, level - 6), pts: 1290 },
+    { n: 'Gato Ninja', lv: 2, pts: 840 },
+  ];
+  $('board').replaceChildren(...rows.map((r, i) => {
+    const d = document.createElement('div'); d.className = 'row' + (r.me ? ' me' : '');
+    d.innerHTML = `<span class="pos">${i + 1}</span>`;
+    d.append(avatar(tierFor(r.lv), r.lv, 50));
+    d.insertAdjacentHTML('beforeend', `<span class="nm">${r.n}<small>${tierFor(r.lv).name}</small></span><span class="pts">${r.pts.toLocaleString('es')}</span>`);
+    return d;
+  }));
+  // colección
+  $('grid').replaceChildren(...TIERS.map((x) => {
+    const lk = x.lv > level, d = document.createElement('div');
+    d.className = 'tile' + (lk ? ' locked' : '') + (t === x ? ' sel' : '');
+    d.append(avatar(x, x.lv, 100, lk));
+    d.insertAdjacentHTML('beforeend', `<b>${x.name}</b><small>${lk ? '🔒 ' : ''}Nivel ${x.lv}</small>`);
+    d.onclick = () => { shown = x; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    return d;
+  }));
+}
+$('lv').oninput = (e) => { level = +e.target.value; shown = null; render(); };
+document.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => { level = +b.dataset.l; $('lv').value = level; shown = null; render(); });
+render();
+</script>
+</body>
+</html>

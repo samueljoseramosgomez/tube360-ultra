@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60700,
+   "version": "5.7.0",
+   "notes": {
+    "en": "Animated profile photo: every 5 levels unlocks a new animated frame for your YouTube photo, up to Ultra Max at level 99. See them all in Collection > Profile photo.",
+    "pt": "Foto de perfil animada: a cada 5 níveis, um marco animado novo para sua foto do YouTube, até o Ultra Máximo no nível 99. Veja todos em Coleção > Foto de perfil.",
+    "es": "Foto de perfil animada: cada 5 niveles se desbloquea un marco animado nuevo para tu foto de YouTube, hasta Ultra Máximo en el nivel 99. Míralos en Colección > Foto de perfil."
+   }
+  },
+  {
    "build": 60600,
    "version": "5.6.0",
    "notes": {

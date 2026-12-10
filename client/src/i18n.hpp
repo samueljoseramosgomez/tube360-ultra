@@ -626,6 +626,12 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ProgJoinBusy, "Too many tries. Wait an hour.", "Muitas tentativas. Espere uma hora.", "Demasiados intentos. Espera una hora.") \
   X(ProgJoinDone, "Done! Your progress is here", "Pronto! Seu progresso chegou", "¡Listo! Ya tienes tu progreso") \
   X(ProgSynced, "Synced with your other Xbox", "Sincronizado com seu outro Xbox", "Sincronizado con tu otra Xbox") \
+  X(ProgCatAvatars, "Profile photo", "Foto de perfil", "Foto de perfil") \
+  X(ProgAvatarFx, "Animated photo", "Foto animada", "Foto animada") \
+  X(ProgAvatarAt, "Unlocks at level %d", "Desbloqueia no nível %d", "Se desbloquea en el nivel %d") \
+  X(ProgAvatarHint, "Every 5 levels, a new animated frame for your profile photo.", "A cada 5 níveis, um marco animado novo para sua foto de perfil.", "Cada 5 niveles, un marco animado nuevo para tu foto de perfil.") \
+  X(ProgAvatarLeft, "%d levels to go", "Faltam %d níveis", "Faltan %d niveles") \
+  X(ProgAvatarOn, "Your current frame", "Seu marco atual", "Tu marco actual") \
   X(ProgGiveHeart, "Give a heart", "Dar coração", "Dar corazón") \
   X(ProgHeartSent, "Heart sent!", "Coração enviado!", "¡Corazón enviado!") \
   X(ProgHeartAlready, "You already gave one today", "Você já deu um hoje", "Ya le diste uno hoy") \

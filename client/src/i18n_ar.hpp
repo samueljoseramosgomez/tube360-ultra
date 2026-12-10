@@ -141,6 +141,10 @@ inline const char* arabic(Key key) {
     case Key::ProgJoinTitle: return "هل لديك رمز؟";
     case Key::ProgJoinBad: return "رمز خاطئ أو منتهي";
     case Key::ProgSynced: return "تمت المزامنة مع Xbox الآخر";
+    case Key::ProgCatAvatars: return "صورة الملف";
+    case Key::ProgAvatarFx: return "صورة متحركة";
+    case Key::ProgAvatarAt: return "تُفتح في المستوى %d";
+    case Key::ProgAvatarOn: return "إطارك الحالي";
     case Key::ProgGiveHeart: return "أرسل قلبًا";
     case Key::ProgHeartSent: return "تم إرسال القلب!";
     case Key::ProgHearts: return "القلوب";

@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60600,
-  "version": "5.6.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.6.0/tube360.xex",
-  "size": 15798272,
-  "sha256": "566b40bf5c00c7a3a4c02c6e3c267092adda2ea4044c5d085cf87013a5ae2091",
+  "build": 60700,
+  "version": "5.7.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.7.0/tube360.xex",
+  "size": 15839232,
+  "sha256": "e7334e38a70d24b145cc34495d30cf2be22b4f472de0f296e5916868f6b8121f",
   "notes": {
-    "en": "Play on another Xbox with the same progress: show a code on one console and type it on the other (Progress > Friends > Other Xbox, or Settings > Account). Both keep the same level, streak, items and achievements.",
-    "pt": "Jogue em outro Xbox com o mesmo progresso: mostre um código em um console e digite no outro (Progresso > Amigos > Outro Xbox, ou Configurações > Conta). Os dois ficam com o mesmo nível, sequência, objetos e conquistas.",
-    "es": "Juega en otra Xbox con el mismo progreso: muestra un código en una consola y escríbelo en la otra (Progreso > Amigos > Otra Xbox, o Configuración > Cuenta). Las dos tienen el mismo nivel, racha, objetos y logros."
+    "en": "Animated profile photo: every 5 levels unlocks a new animated frame for your YouTube photo, up to Ultra Max at level 99. See them all in Collection > Profile photo.",
+    "pt": "Foto de perfil animada: a cada 5 níveis, um marco animado novo para sua foto do YouTube, até o Ultra Máximo no nível 99. Veja todos em Coleção > Foto de perfil.",
+    "es": "Foto de perfil animada: cada 5 niveles se desbloquea un marco animado nuevo para tu foto de YouTube, hasta Ultra Máximo en el nivel 99. Míralos en Colección > Foto de perfil."
   }
 }

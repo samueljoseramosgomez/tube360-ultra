@@ -3485,12 +3485,16 @@ int run(int argc, char** argv) {
       nav.open(navWorker, settings.lang, page.kind, page.id, page.query, page.music, page.filters);
     }
   };
+  // Foto da conta do YouTube: no canto da Home e, com o marco animado do nível, nas telas do Progresso.
+  progressUI.hasPhoto = [&]() { return account.signedIn() && !account.avatar.empty() && thumbs.get(thumbsWorker, account.avatar, frame) != nullptr; };
+  progressUI.drawPhoto = [&](gfx::Gfx& gg, float cx, float cy, float r, float a) {
+    if (const auto* slot = thumbs.get(thumbsWorker, account.avatar, frame))
+      gfx::image(gg, slot->tex, cx - r, cy - r, 2 * r, 2 * r, r, {1, 1, 1, a}, (float)thumbs.height / thumbs.width);
+  };
   auto accountPhoto = [&]() {
-    if (!account.signedIn() || account.avatar.empty()) return;
-    if (const auto* slot = thumbs.get(thumbsWorker, account.avatar, frame)) {
-      gfx::rect(g, ui::W-74, 24, 44, 44, {1,1,1,0.20f}, 22);
-      gfx::image(g, slot->tex, ui::W-72, 26, 40, 40, 20, {1,1,1,1}, (float)thumbs.height / thumbs.width);
-    }
+    if (!account.signedIn() || account.avatar.empty() || !progressUI.hasPhoto()) return;
+    const int lv = progress.active ? progress.level() : 1;
+    progressUI.avatar(g, ui::W - 52, 46, 19, lv, progress.active ? progress.frame : 0, true, SDL_GetTicks() / 1000.0, 1, [] {});
   };
   if (const char* pv = std::getenv("XT_PLAY")) { Video v; v.id = pv; v.shortForm = std::getenv("XT_PLAY_SHORT") != nullptr; requestVideo(v); }
 #ifndef __XSDK__

@@ -7,6 +7,7 @@
 //  - Partículas da tela inicial: efeito escolhido ou o da data comemorativa (neve, corações, morcegos...).
 // Pensado para o Xenon: só retângulos e triângulos, no máximo ~24 partículas, nada com animações desligadas.
 #include <cctype>
+#include <functional>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -188,6 +189,199 @@ inline void frameRing(gfx::Gfx& g, int idx, float cx, float cy, float r, double 
             const float px = cx - cw / 2 + cw * (i + 0.5f) / 3;
             gfx::triangle(g, px - cw / 6, by - ch * 0.3f, px + cw / 6, by - ch * 0.3f, px, by - ch * (i == 1 ? 1.15f : 0.9f), c2);
         }
+    }
+}
+
+// ---------- Foto de perfil por nível ----------
+// Níveis 1-4: aro parado; a cada 5 níveis (5, 10 ... 95) e no 99, um marco animado novo (20 ao todo). O efeito sai
+// do nível, então os outros jogadores também se veem com o seu marco sem nada a mais no servidor.
+enum : uint32_t { AV_SPIN = 1u, AV_PULSE = 2u, AV_RIPPLE = 4u, AV_GLOW = 8u, AV_AURA = 16u, AV_RISE = 32u, AV_SHARDS = 64u,
+    AV_DASH = 128u, AV_DASH2 = 256u, AV_HUE = 512u, AV_ORBIT3 = 1024u, AV_ORBIT4 = 2048u, AV_PLANETS = 4096u, AV_STARS = 8192u,
+    AV_CROWN = 16384u, AV_SCAN = 32768u, AV_GLITCH = 65536u, AV_SHINE = 131072u, AV_CORONA = 262144u, AV_BOLT = 524288u };
+struct AvatarTier { int level; uint32_t c1, c2, c3, fx; prog::Name name; };
+inline constexpr int AVATAR_TIERS = 20;
+inline int avatarTier(int level) { return level >= 99 ? AVATAR_TIERS : std::clamp(level, 1, 98) / 5; }
+inline const AvatarTier& avatarInfo(int tier) {
+    static const AvatarTier T[AVATAR_TIERS + 1] = {
+        {1, 0xa1a1aa, 0x52525b, 0, 0, {{"Rookie", "Novato", "Novato", "مبتدئ"}}},
+        {5, 0xff1744, 0xff6a3d, 0, AV_PULSE, {{"Heartbeat", "Batida", "Latido", "نبضة"}}},
+        {10, 0xff1744, 0xffb74d, 0, AV_SPIN, {{"Spin", "Giro", "Giro", "دوران"}}},
+        {15, 0xfacc15, 0xf97316, 0, AV_SPIN | AV_ORBIT3, {{"Sparks", "Faíscas", "Chispas", "شرارات"}}},
+        {20, 0x38bdf8, 0x2563eb, 0, AV_SPIN | AV_RIPPLE, {{"Waves", "Ondas", "Ondas", "موجات"}}},
+        {25, 0x34d399, 0x22d3ee, 0xa78bfa, AV_SPIN | AV_AURA, {{"Aurora", "Aurora", "Aurora", "شفق"}}},
+        {30, 0xf97316, 0xdc2626, 0, AV_SPIN | AV_GLOW | AV_RISE, {{"Flames", "Chamas", "Llamas", "لهب"}}},
+        {35, 0xa5f3fc, 0x0ea5e9, 0, AV_SPIN | AV_SHARDS | AV_SHINE, {{"Crystal", "Cristal", "Cristal", "كريستال"}}},
+        {40, 0xf472b6, 0x22d3ee, 0, AV_GLOW | AV_DASH | AV_DASH2, {{"Neon", "Neon", "Neón", "نيون"}}},
+        {45, 0xff1744, 0x22c55e, 0, AV_HUE | AV_ORBIT4 | AV_GLOW, {{"Rainbow", "Arco-íris", "Arcoíris", "قوس قزح"}}},
+        {50, 0xfde047, 0x6366f1, 0, AV_SPIN | AV_GLOW | AV_BOLT, {{"Storm", "Tempestade", "Tormenta", "عاصفة"}}},
+        {55, 0x818cf8, 0x1e1b4b, 0xfbbf24, AV_SPIN | AV_PLANETS, {{"Orbits", "Órbitas", "Órbitas", "مدارات"}}},
+        {60, 0xa855f7, 0x1e1b4b, 0xec4899, AV_SPIN | AV_AURA | AV_STARS, {{"Galaxy", "Galáxia", "Galaxia", "مجرة"}}},
+        {65, 0xffd23f, 0xb45309, 0, AV_SPIN | AV_GLOW | AV_CROWN | AV_SHINE, {{"Royalty", "Realeza", "Realeza", "ملكي"}}},
+        {70, 0x22d3ee, 0x0e7490, 0, AV_SPIN | AV_SCAN | AV_GLITCH | AV_DASH, {{"Hologram", "Holograma", "Holograma", "هولوغرام"}}},
+        {75, 0xfb923c, 0xe11d48, 0xfde047, AV_SPIN | AV_AURA | AV_RISE | AV_ORBIT3, {{"Phoenix", "Fênix", "Fénix", "عنقاء"}}},
+        {80, 0xfde68a, 0x3f3f46, 0xfb923c, AV_SPIN | AV_CORONA | AV_STARS, {{"Eclipse", "Eclipse", "Eclipse", "كسوف"}}},
+        {85, 0xe0f2fe, 0x38bdf8, 0, AV_SPIN | AV_GLOW | AV_SHARDS | AV_SHINE | AV_STARS, {{"Diamond", "Diamante", "Diamante", "ماس"}}},
+        {90, 0xf0abfc, 0x312e81, 0x22d3ee, AV_SPIN | AV_AURA | AV_STARS | AV_PLANETS | AV_ORBIT3, {{"Cosmic", "Cósmico", "Cósmico", "كوني"}}},
+        {95, 0xffd23f, 0xff1744, 0xff6a3d, AV_SPIN | AV_AURA | AV_DASH | AV_ORBIT4 | AV_CROWN | AV_SHINE, {{"Legend", "Lenda", "Leyenda", "أسطورة"}}},
+        {99, 0xff1744, 0xffd23f, 0x22d3ee, AV_HUE | AV_AURA | AV_DASH | AV_DASH2 | AV_ORBIT4 | AV_PLANETS | AV_STARS | AV_CROWN | AV_SHINE | AV_RIPPLE,
+             {{"Ultra Max", "Ultra Máximo", "Ultra Máximo", "ألترا الأقصى"}}},
+    };
+    return T[std::clamp(tier, 0, AVATAR_TIERS)];
+}
+inline void avatarColors(int level, Color& c1, Color& c2, Color& c3) {
+    const int tier = avatarTier(level);
+    const auto& T = avatarInfo(tier);
+    c1 = rgb(T.c1); c2 = rgb(T.c2); c3 = T.c3 ? rgb(T.c3) : c1;
+    if (tier == 0) {  // níveis 1-4: o aro muda um pouco de cor a cada nível
+        static const uint32_t st[4][2] = {{0xa1a1aa, 0x52525b}, {0xcbd5e1, 0x64748b}, {0x93c5fd, 0x475569}, {0xc4b5fd, 0x4c1d95}};
+        const int i = std::clamp(level, 1, 4) - 1; c1 = rgb(st[i][0]); c2 = rgb(st[i][1]); c3 = c1;
+    }
+}
+// Atrás da foto: aurora, brilho, ondas, chamas e o aro (ringOn = false quando o jogador usa um objeto "Marco").
+inline void avatarBack(gfx::Gfx& g, int level, float cx, float cy, float r, double t, float a, bool ringOn = true) {
+    const auto& T = avatarInfo(avatarTier(level));
+    const bool still = ui::reduced();
+    if (still) t = 0;
+    const float w = std::max(3.f, r * 0.14f), R = r + w, tf = float(t);
+    Color c1, c2, c3; avatarColors(level, c1, c2, c3);
+    const uint32_t fx = T.fx;
+    if (fx & AV_AURA) for (int k = 0; k < 3; ++k) {
+        const float ang = tf * 0.9f + k * 2.0943951f;
+        circle(g, cx + std::cos(ang) * r * 0.22f, cy + std::sin(ang) * r * 0.22f, R + r * 0.22f, ui::alpha(k == 0 ? c1 : k == 1 ? c2 : c3, 0.34f * a), r * 0.45f);
+    }
+    if (fx & AV_CORONA) for (int k = 0; k < 6; ++k) {
+        const float ang = tf * 0.5f + k * 1.0471976f;
+        circle(g, cx + std::cos(ang) * r * 0.3f, cy + std::sin(ang) * r * 0.3f, R + r * 0.12f, ui::alpha(k % 2 ? c3 : c1, 0.24f * a), r * 0.35f);
+    }
+    if (fx & AV_GLOW) {
+        const float k = 0.5f + 0.5f * std::sin(tf * 2.6f);
+        circle(g, cx, cy, R + r * (0.18f + 0.08f * k), ui::alpha(c1, (0.22f + 0.16f * k) * a), r * 0.4f);
+    }
+    if (!still && (fx & (AV_PULSE | AV_RIPPLE))) {
+        const bool rip = fx & AV_RIPPLE;
+        const float period = rip ? 2.4f : 1.8f, grow = rip ? 0.5f : 0.32f;
+        for (int k = 0; k < 2; ++k) {
+            const float ph = float(std::fmod(t / period + k * 0.5, 1.0));
+            ring(g, cx, cy, R + r * grow * ph, 1, ui::alpha(c1, (1 - ph) * 0.8f * a), Color{}, std::max(1.2f, w * 0.32f), std::clamp(int(r * 0.8f), 18, 44));
+        }
+    }
+    if (!still && (fx & AV_RISE)) for (int i = 0; i < 5; ++i) {
+        const float ph = float(std::fmod(t * (0.7 + 0.12 * (i % 3)) + i * 0.21, 1.0));
+        const float px = cx + (i - 2) * r * 0.36f + std::sin(tf * 5 + i) * r * 0.05f, py = cy - r * 0.2f - ph * r * 1.25f;
+        circle(g, px, py, r * 0.24f * (1 - 0.6f * ph), ui::alpha(ui::mix(c1, rgb(0xfde047), 0.3f * (1 - ph)), (1 - ph) * 0.75f * a), r * 0.12f);
+    }
+    if (!ringOn) return;
+    if (fx & (AV_SPIN | AV_HUE)) {
+        const int n = std::clamp(int(r * 1.3f), 16, 110);
+        for (int i = 0; i < n; ++i) {
+            const float ang = i * 6.2831853f / n;
+            const Color c = (fx & AV_HUE) ? hue(i / float(n) + tf * 0.15f, a) : ui::alpha(ui::mix(c1, c2, 0.5f + 0.5f * std::cos(ang - tf * 2.2f)), a);
+            circle(g, cx + std::cos(ang) * (r + w * 0.5f), cy + std::sin(ang) * (r + w * 0.5f), w * 0.72f, c);
+        }
+    } else gfx::vgrad(g, cx - R, cy - R, 2 * R, 2 * R, ui::alpha(c2, a), ui::alpha(c1, a), R);
+}
+// Na frente da foto: partículas em órbita, estrelas, cristais, raios, holograma, coroa e o brilho que percorre o aro.
+inline void avatarFront(gfx::Gfx& g, int level, float cx, float cy, float r, double t, float a) {
+    const int tier = avatarTier(level);
+    if (!tier) return;
+    const auto& T = avatarInfo(tier);
+    const bool still = ui::reduced(), small = r < 26;
+    if (still) t = 0;
+    const float w = std::max(3.f, r * 0.14f), R = r + w, tf = float(t);
+    Color c1, c2, c3; avatarColors(level, c1, c2, c3);
+    const Color white = rgb(0xffffff);
+    const uint32_t fx = T.fx;
+    if (!still && (fx & AV_SCAN)) {  // faixa de escaneamento descendo pela foto
+        const float yb = cy - r + float(std::fmod(t / 2.0, 1.0)) * 2 * r;
+        for (int k = -1; k <= 1; ++k) {
+            const float yy = yb + k * std::max(2.f, r * 0.06f), dy = yy - cy;
+            if (std::fabs(dy) >= r) continue;
+            const float hw = std::sqrt(r * r - dy * dy);
+            gfx::rect(g, cx - hw, yy, 2 * hw, std::max(1.5f, r * 0.03f), ui::alpha(rgb(0x67e8f9), (k ? 0.3f : 0.65f) * a), 0);
+        }
+    }
+    if (!still && (fx & AV_GLITCH)) {
+        const int step = int(t * 4);
+        if (hash01(uint32_t(step) * 13u + 5u) > 0.78f) {
+            const float off = (hash01(uint32_t(step) * 7u + 1u) - 0.5f) * r * 0.25f;
+            circle(g, cx + off, cy, r * 0.96f, ui::alpha(rgb(0xff00ff), 0.22f * a));
+            circle(g, cx - off, cy + off * 0.5f, r * 0.96f, ui::alpha(rgb(0x22d3ee), 0.22f * a));
+        }
+    }
+    auto dashes = [&](float rr, float sp, Color c, int n) {
+        for (int i = 0; i < n; i += 2) {
+            const float a0 = tf * sp + i * 6.2831853f / n, a1 = a0 + 6.2831853f / n * 0.8f;
+            segment(g, cx + std::cos(a0) * rr, cy + std::sin(a0) * rr, cx + std::cos(a1) * rr, cy + std::sin(a1) * rr, std::max(1.5f, r * 0.045f), ui::alpha(c, a));
+        }
+    };
+    if (fx & AV_DASH) dashes(R + r * 0.14f, 0.7f, c1, std::clamp(int(r * 0.5f), 12, 32) * 2);
+    if (fx & AV_DASH2) dashes(R + r * 0.3f, -0.9f, c2, std::clamp(int(r * 0.6f), 14, 36) * 2);
+    if (fx & AV_SHARDS) for (int i = 0; i < 6; ++i) {  // cristais apontando para fora
+        const float ang = tf * 0.9f + i * 1.0471976f, ca = std::cos(ang), sa = std::sin(ang);
+        const float d = R + r * 0.2f, l = r * 0.14f, hw = l * 0.45f, mx = cx + ca * d, my = cy + sa * d;
+        const Color c = ui::alpha(ui::mix(white, c1, 0.45f), 0.95f * a);
+        gfx::triangle(g, mx + ca * l, my + sa * l, mx - sa * hw, my + ca * hw, mx + sa * hw, my - ca * hw, c);
+        gfx::triangle(g, mx - ca * l, my - sa * l, mx + sa * hw, my - ca * hw, mx - sa * hw, my + ca * hw, c);
+    }
+    if (fx & (AV_ORBIT3 | AV_ORBIT4)) {
+        const int n = (fx & AV_ORBIT4) ? (small ? 2 : 4) : (small ? 2 : 3);
+        const Color cols[4] = {c1, white, c2, c3};
+        for (int i = 0; i < n; ++i) {
+            const float ang = tf * (1.6f + 0.5f * i) + i * 6.2831853f / n, d = R + r * 0.2f, pr = std::max(1.5f, r * 0.07f);
+            const float px = cx + std::cos(ang) * d, py = cy + std::sin(ang) * d;
+            circle(g, px, py, pr * 2.6f, ui::alpha(cols[i], 0.3f * a), pr * 1.6f);
+            circle(g, px, py, pr, ui::alpha(cols[i], a));
+        }
+    }
+    if (fx & AV_PLANETS) {
+        const float a1 = tf * 0.6f, d1 = R + r * 0.38f, pr1 = std::max(2.f, r * 0.13f);
+        const float px = cx + std::cos(a1) * d1, py = cy + std::sin(a1) * d1;
+        circle(g, px, py, pr1, ui::alpha(c3, a));
+        gfx::rect(g, px - pr1 * 1.6f, py - pr1 * 0.15f, pr1 * 3.2f, pr1 * 0.3f, ui::alpha(ui::mix(c3, white, 0.5f), 0.8f * a), pr1 * 0.15f);
+        if (!small) {
+            const float a2 = -tf * 1.3f + 2, d2 = R + r * 0.22f;
+            circle(g, cx + std::cos(a2) * d2, cy + std::sin(a2) * d2, std::max(1.5f, r * 0.08f), ui::alpha(c1, a));
+        }
+    }
+    if ((fx & AV_STARS) && !small) for (int i = 0; i < 8; ++i) {
+        const float ang = i * 0.785398f + 0.4f, d = R + r * (0.16f + 0.22f * hash01(uint32_t(i) * 7u + 3u));
+        const float tw = 0.5f + 0.5f * std::sin(tf * 3 + i * 1.7f);
+        star(g, cx + std::cos(ang) * d, cy + std::sin(ang) * d, r * 0.07f * (0.5f + tw), ui::alpha(white, (0.3f + 0.7f * tw) * a));
+    }
+    if (!still && (fx & AV_BOLT)) {  // raios: piscam de vez em quando
+        const double cyc = t / 2.2;
+        const float ph = float(cyc - std::floor(cyc));
+        if (ph < 0.06f || (ph > 0.09f && ph < 0.14f)) {
+            const uint32_t sd = uint32_t(std::floor(cyc)) * 2654435761u;
+            for (int b = 0; b < 2; ++b) {
+                const float ang = hash01(sd + b * 31u) * 6.2831853f, ca = std::cos(ang), sa = std::sin(ang);
+                float px = cx + ca * (R + 2), py = cy + sa * (R + 2);
+                for (int k = 0; k < 3; ++k) {
+                    const float side = (k % 2 ? 1 : -1) * r * 0.1f, step = r * 0.17f;
+                    const float nx = px + ca * step - sa * side, ny = py + sa * step + ca * side;
+                    segment(g, px, py, nx, ny, std::max(1.5f, r * 0.05f), ui::alpha(ui::mix(c1, white, 0.4f), a));
+                    px = nx; py = ny;
+                }
+            }
+        }
+    }
+    if (fx & AV_SHINE) {  // brilho que dá a volta no aro
+        const float ang = tf * 1.6f, px = cx + std::cos(ang) * (r + w * 0.5f), py = cy + std::sin(ang) * (r + w * 0.5f);
+        circle(g, px, py, w * 2.2f, ui::alpha(white, 0.35f * a), w * 1.4f);
+        star(g, px, py, w * 1.6f, ui::alpha(white, a));
+    }
+    if (fx & AV_CROWN) {  // coroa flutuando em cima
+        const float bob = still ? 0 : std::sin(tf * 2) * r * 0.04f, by = cy - R - r * 0.04f + bob, cw = r * 0.95f, ch = r * 0.6f;
+        const Color gold = ui::alpha(rgb(0xffd23f), a), dark = ui::alpha(rgb(0xf59e0b), a);
+        circle(g, cx, by - ch * 0.4f, cw * 0.7f, ui::alpha(rgb(0xffd23f), 0.18f * a), cw * 0.4f);
+        gfx::rect(g, cx - cw / 2, by - ch * 0.32f, cw, ch * 0.32f, dark, 1.5f);
+        for (int i = 0; i < 3; ++i) {
+            const float px = cx - cw / 2 + cw * (i + 0.5f) / 3;
+            gfx::triangle(g, px - cw / 6, by - ch * 0.28f, px + cw / 6, by - ch * 0.28f, px, by - ch * (i == 1 ? 1.15f : 0.88f), gold);
+        }
+        circle(g, cx, by - ch * 1.15f, std::max(1.5f, r * 0.06f), ui::alpha(rgb(0xff1744), a));
+        circle(g, cx - cw / 3, by - ch * 0.88f, std::max(1.2f, r * 0.045f), ui::alpha(rgb(0x38bdf8), a));
+        circle(g, cx + cw / 3, by - ch * 0.88f, std::max(1.2f, r * 0.045f), ui::alpha(rgb(0x38bdf8), a));
     }
 }
 
@@ -409,16 +603,16 @@ struct ProgressUI {
 
     void play(uisound::Kind k, float pitch = 1) { if (sound) sound->play(k, pitch); }
     // Vistas (tab): 0 Perfil, 1 Liga/Semana, 2 Top global, 3 Objetos (uma categoria), 4 Convidar, 5 Conquistas, 6 Recompensas, 7 Hoje.
-    static constexpr int TAB_INVITE = 4, TAB_ACH = 5, TAB_REWARDS = 6, TAB_TODAY = 7, TAB_LINK = 8;
+    static constexpr int TAB_INVITE = 4, TAB_ACH = 5, TAB_REWARDS = 6, TAB_TODAY = 7, TAB_LINK = 8, TAB_AVATARS = 9;
     // 4 abas (LB/RB); cada uma com suas vistas (Y, LT/RT): Hoje {Resumo, Recompensas, Perfil}, Competir {Liga, Global},
     // Coleção {6 categorias, Conquistas}, Amigos {Convidar}.
     static constexpr int GROUPS = 4;
     int group = 0, gsub[GROUPS] = {}, itemCat = 0;
-    static int subCount(int gr) { static const int n[GROUPS] = {3, 2, prog::CAT_COUNT + 1, 2}; return n[gr]; }
+    static int subCount(int gr) { static const int n[GROUPS] = {3, 2, prog::CAT_COUNT + 2, 2}; return n[gr]; }
     static int viewOf(int gr, int s) {
         if (gr == 0) { static const int v[3] = {TAB_TODAY, TAB_REWARDS, 0}; return v[s]; }
         if (gr == 1) return s ? 2 : 1;
-        if (gr == 2) return s < prog::CAT_COUNT ? 3 : TAB_ACH;
+        if (gr == 2) return s < prog::CAT_COUNT ? 3 : s == prog::CAT_COUNT ? TAB_AVATARS : TAB_ACH;
         return s ? TAB_LINK : TAB_INVITE;
     }
     static int flatCount() { int n = 0; for (int i = 0; i < GROUPS; ++i) n += subCount(i); return n; }
@@ -433,6 +627,7 @@ struct ProgressUI {
         if (sound) play(uisound::MOVE);
         if (net) { if (tab == 1 || tab == TAB_TODAY) { net->request(rank::WEEK); net->request(rank::LEAGUE); } if (tab == 2) net->request(rank::GLOBAL); }
         if (tab == 3) { itemCat = s; sel = s * 100 + std::max(0, p ? p->equippedC(s) : 0); }
+        if (tab == TAB_AVATARS) avSel = std::max(0, avatarTier(p ? p->level() : 1) - 1);
         if (tab == TAB_INVITE || tab == TAB_LINK) { sync(true); codeLen = 0; codeErrAt = 0; linkFocus = 0; }
     }
     void setFlat(int f) {
@@ -441,6 +636,11 @@ struct ProgressUI {
     }
     static constexpr int ACH_COLS = 7;
     int achSel = 0;
+    static constexpr int AV_COLS = 5;
+    int avSel = 0;  // marco animado escolhido na vista "Foto de perfil" (0 = nível 5)
+    // Foto da conta do YouTube (main.cpp): há foto? e desenhá-la num círculo.
+    std::function<bool()> hasPhoto;
+    std::function<void(gfx::Gfx&, float, float, float, float)> drawPhoto;
 
     void show() {
         open = true; group = 0; gsub[0] = 0; tab = TAB_TODAY; sel = p ? p->accent : 0; openAt = tabAt = SDL_GetTicks(); scrollY = 0;
@@ -687,6 +887,13 @@ struct ProgressUI {
                 if (typing && in.hit(Input::X) && codeLen > 0) { --codeLen; codeErrAt = 0; play(uisound::BACK); }
                 if (typing && in.hit(Input::Y) && codeLen > 0) { codeLen = 0; codeErrAt = 0; play(uisound::BACK); }
             }
+        } else if (tab == TAB_AVATARS) {
+            const int col = avSel % AV_COLS;
+            auto go = [&](int to) { if (to >= 0 && to < AVATAR_TIERS) { avSel = to; play(uisound::MOVE); } else play(uisound::BUMP); };
+            if (in.fired[Input::LEFT]) { in.hit(Input::LEFT); if (col > 0) go(avSel - 1); else prevTab(); }
+            if (in.hit(Input::RIGHT)) { if (col < AV_COLS - 1 && avSel + 1 < AVATAR_TIERS) go(avSel + 1); else nextTab(); }
+            if (in.hit(Input::UP)) go(avSel - AV_COLS);
+            if (in.hit(Input::DOWN)) go(avSel + AV_COLS);
         } else if (tab == TAB_ACH) {
             const int col = achSel % ACH_COLS, rows = (prog::ACH_COUNT + ACH_COLS - 1) / ACH_COLS;
             auto go = [&](int to) { if (to >= 0 && to < prog::ACH_COUNT) { achSel = to; play(uisound::MOVE); } else play(uisound::BUMP); };
@@ -959,6 +1166,32 @@ struct ProgressUI {
         return keys[std::clamp(s, 0, 4)];
     }
 
+    // Foto de perfil: efeitos do nível atrás, aro do nível (ou o objeto "Marco" equipado), a foto do YouTube (só a da
+    // própria conta, com o nível numa pastilha) ou o emblema de sempre (center), e os efeitos da frente.
+    template <class Center>
+    void avatar(gfx::Gfx& g, float cx, float cy, float r, int level, int frame, bool me, double t, float a, Center&& center) {
+        level = std::clamp(level, 1, prog::MAX_LEVEL);
+        const bool frameOn = frame > 0 && frame < prog::FRAME_COUNT;
+        const bool photo = me && hasPhoto && drawPhoto && hasPhoto();
+        avatarBack(g, level, cx, cy, r, t, a, !frameOn && (avatarTier(level) > 0 || photo));
+        if (frameOn) frameRing(g, frame, cx, cy, r, t, a);
+        if (photo) {
+            circle(g, cx, cy, r, ui::alpha(ui::SURFACE2, a));
+            drawPhoto(g, cx, cy, r, a);
+        } else center();
+        avatarFront(g, level, cx, cy, r, t, a);
+        if (photo) {  // nível numa pastilha embaixo à direita
+            Color c1, c2, c3; avatarColors(level, c1, c2, c3);
+            const string n = std::to_string(level);
+            const int f = r > 34 ? ui::F_SMALL : ui::F_TINY;
+            const float th = g.fonts[f].lineH, bh = th + 4, bw = std::max(bh, gfx::textWidth(g, f, n) + 12);
+            const float bx = cx + r * 0.74f - bw / 2, by = cy + r * 0.74f - bh / 2;
+            gfx::rect(g, bx - 2, by - 2, bw + 4, bh + 4, ui::alpha(ui::BG, a), bh / 2 + 2);
+            gfx::rect(g, bx, by, bw, bh, ui::alpha(ui::SURFACE2, a), bh / 2);
+            gfx::text(g, f, n, bx + bw / 2, by + 2, ui::alpha(ui::mix(c1, rgb(0xffffff), 0.25f), a), 1);
+        }
+    }
+
     // Emblema do rango: anel com as cores do rango e o número do nível.
     void emblem(gfx::Gfx& g, float cx, float cy, float r, int level, double t, float a, bool spin) {
         const auto& rk = prog::rankInfo(prog::rankOf(level));
@@ -976,6 +1209,8 @@ struct ProgressUI {
 
     // Primeiro objeto liberado entre os níveis (from, to], para o aviso de subida de nível.
     static string unlockedBetween(int from, int to, i18n::Lang lang) {
+        if (avatarTier(to) > avatarTier(from))
+            return string(i18n::get(lang, K::ProgAvatarFx)) + " \u00ab" + avatarInfo(avatarTier(to)).name.get(lang) + "\u00bb";
         for (int lv = from + 1; lv <= to; ++lv)
             for (int c = 0; c < prog::CAT_COUNT; ++c)
                 for (int i = 0; i < prog::catCount(c); ++i)
@@ -1664,6 +1899,7 @@ struct ProgressUI {
         else if (tab == TAB_INVITE) drawInvite(g, lang, t, x0, top + slide, cw, kt);
         else if (tab == TAB_LINK) drawLink(g, lang, t, x0, top + slide, cw, kt);
         else if (tab == TAB_ACH) drawAchievements(g, lang, t, x0, top + slide, cw, kt);
+        else if (tab == TAB_AVATARS) drawAvatars(g, lang, t, x0, top + slide, cw, kt);
         else if (tab == TAB_REWARDS) drawRewards(g, lang, t, x0, top + slide, cw, kt);
         else if (tab == TAB_TODAY) drawToday(g, lang, t, x0, top + slide, cw, kt);
         else drawItems(g, lang, t, x0, top, cw, kt);
@@ -1707,7 +1943,7 @@ struct ProgressUI {
             if (group == 0) vn = {tr(K::ProgSummary), tr(K::ProgRewards), tr(K::ProgProfile)};
             else if (group == 1) vn = {tr(leagueOn ? K::ProgLeague : K::ProgWeekly), tr(K::ProgGlobal)};
             else if (group == 3) vn = {tr(K::ProgInvite), tr(K::ProgLinkTab)};
-            else vn = {tr(K::ProgCatColors), tr(K::ProgCatEffects), tr(K::ProgCatFrames), tr(K::ProgCatTitles), tr(K::ProgCatBars), tr(K::ProgCatSavers), tr(K::ProgAchievements)};
+            else vn = {tr(K::ProgCatColors), tr(K::ProgCatEffects), tr(K::ProgCatFrames), tr(K::ProgCatTitles), tr(K::ProgCatBars), tr(K::ProgCatSavers), tr(K::ProgCatAvatars), tr(K::ProgAchievements)};
             const float avail = x0 + cw - rbEnd - 28;
             int font = ui::F_SMALL; float pad = 28, gp = 6;
             auto total = [&]() { float w = 34; for (auto& v : vn) w += gfx::textWidth(g, font, v) + pad + gp; return w; };
@@ -2111,9 +2347,9 @@ struct ProgressUI {
         card(g, x0, y0, cw, heroH, a);
         const int level = p->level();
         const auto& rk = prog::rankInfo(p->rank());
-        const float er = heroH / 2 - 16, ecx = x0 + 26 + er, ecy = y0 + heroH / 2;
-        if (p->frame > 0) frameRing(g, p->frame, ecx, ecy, er, t, a);
-        emblem(g, ecx, ecy, er, level, t, a, false);
+        const bool fancy = avatarTier(level) > 0;  // marco animado: menor, com espaço para os efeitos
+        const float er = (heroH / 2 - 16) * (fancy ? 0.78f : 1.f), ecx = x0 + 26 + er * (fancy ? 1.45f : 1.f), ecy = y0 + heroH / 2 + (fancy ? er * 0.12f : 0);
+        avatar(g, ecx, ecy, er, level, p->frame, true, t, a, [&] { emblem(g, ecx, ecy, er, level, t, a, false); });
         const float sw = std::min(190.f, cw * 0.17f), statsX = x0 + cw - 3 * sw - 6, hx = ecx + er + 24, infoW = statsX - hx - 28;
         float hy = ecy - (bH + 8 + 10 + 8 + sH) / 2;
         const string lv = string(tr(K::ProgLevel)) + " " + std::to_string(level);
@@ -2238,6 +2474,75 @@ struct ProgressUI {
         (void)tH;
     }
 
+    // Coleção > Foto de perfil: à esquerda o marco escolhido em grande; à direita os 20 marcos (os que faltam, em cinza).
+    void drawAvatars(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y0, float cw, float a) {
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const float bottom = ui::H - 36, H = bottom - y0, gap = 20, lw = std::floor(cw * 0.38f), rw = cw - lw - gap;
+        const float sH = g.fonts[ui::F_SMALL].lineH, bH = g.fonts[ui::F_BODY].lineH, hH = g.fonts[ui::F_H2].lineH, tH = g.fonts[ui::F_TINY].lineH;
+        const Color gold = rgb(0xffd23f), green = rgb(0x4ade80);
+        const int level = p->level(), mine = avatarTier(level), selT = std::clamp(avSel, 0, AVATAR_TIERS - 1) + 1;
+        const auto& info = avatarInfo(selT);
+        const bool got = info.level <= level;
+        // ---- Marco escolhido ----
+        float x = x0, y = y0;
+        gfx::shadow(g, x, y + 8, lw, H, 20, 26, 0.35f * a);
+        card(g, x, y, lw, H, a);
+        Color c1, c2, c3; avatarColors(info.level, c1, c2, c3);
+        gfx::hgrad(g, x + 20, y, lw - 40, 3, ui::alpha(c1, a), ui::alpha(c2, a), 1.5f);
+        const float cx = x + lw / 2, big = std::min(78.f, std::min(lw * 0.2f, H * 0.16f)), cy = y + 40 + big * 1.6f;
+        gfx::rect(g, x + 20, y + 20, lw - 40, big * 3.2f + 40, ui::alpha(ui::BG, 0.5f * a), 16);
+        const float da = got ? a : 0.35f * a;
+        avatar(g, cx, cy, big, info.level, 0, true, got ? t : 0, da, [&] { emblem(g, cx, cy, big, info.level, got ? t : 0, da, false); });
+        if (!got) { circle(g, cx, cy, big * 0.42f, ui::alpha(ui::BG, 0.8f * a)); lock(g, cx, cy + big * 0.08f, big * 0.28f, ui::alpha(ui::TEXT, a), ui::alpha(ui::BG, a)); }
+        float yy = y + 60 + big * 3.2f + 8;
+        gfx::text(g, ui::F_H2, info.name.get(lang), cx, yy, ui::alpha(got ? ui::TEXT : ui::MUTED, a), 1); yy += hH + 6;
+        char b[96];
+        if (selT == mine) gfx::text(g, ui::F_SMALL, tr(K::ProgAvatarOn), cx, yy, ui::alpha(green, a), 1);
+        else if (got) gfx::text(g, ui::F_SMALL, tr(K::ProgUnlocked), cx, yy, ui::alpha(green, a), 1);
+        else { std::snprintf(b, sizeof b, tr(K::ProgAvatarAt), info.level); gfx::text(g, ui::F_SMALL, b, cx, yy, ui::alpha(gold, a), 1); }
+        yy += sH + 12;
+        if (!got) {  // barra até o nível
+            const float bw = lw - 100, f = clamp01(float(level) / float(info.level));
+            gfx::rect(g, cx - bw / 2, yy, bw, 8, ui::alpha(ui::BG, a), 4);
+            gfx::hgrad(g, cx - bw / 2, yy, std::max(8.f, bw * f), 8, ui::alpha(ui::A1, a), ui::alpha(ui::A2, a), 4);
+            yy += 16;
+            std::snprintf(b, sizeof b, tr(K::ProgAvatarLeft), info.level - level);
+            gfx::text(g, ui::F_TINY, b, cx, yy, ui::alpha(ui::MUTED, a), 1);
+            yy += tH + 10;
+        }
+        for (auto& l : gfx::wrap(g, ui::F_SMALL, tr(K::ProgAvatarHint), lw - 60, 3))
+            if (yy + sH < y + H - 16) { gfx::text(g, ui::F_SMALL, l, cx, yy, ui::alpha(ui::MUTED, a), 1); yy += sH + 3; }
+        // ---- Todos os marcos ----
+        x = x0 + lw + gap;
+        gfx::shadow(g, x, y + 8, rw, H, 20, 26, 0.35f * a);
+        card(g, x, y, rw, H, a);
+        gfx::hgrad(g, x + 20, y, rw - 40, 3, ui::alpha(gold, a), ui::alpha(ui::A2, a), 1.5f);
+        yy = y + 22;
+        gfx::text(g, ui::F_H2, tr(K::ProgCatAvatars), x + 24, yy, ui::alpha(ui::TEXT, a));
+        const string have = std::to_string(mine) + " / " + std::to_string(AVATAR_TIERS);
+        gfx::text(g, ui::F_BODY, have, x + rw - 24, yy + (hH - bH) / 2, ui::alpha(gold, a), 2);
+        yy += hH + 10;
+        const int rows = (AVATAR_TIERS + AV_COLS - 1) / AV_COLS;
+        const float cellW = (rw - 40) / AV_COLS, cellH = (y + H - 16 - yy) / rows;
+        const float r = std::max(12.f, std::min({cellW * 0.25f, (cellH - tH - 18) * 0.3f, 30.f}));
+        for (int i = 0; i < AVATAR_TIERS; ++i) {
+            const int col = i % AV_COLS, row = i / AV_COLS, tl = avatarInfo(i + 1).level;
+            const bool on = tl <= level, selc = i == avSel;
+            const float ccx = x + 20 + cellW * (col + 0.5f), ccy = yy + row * cellH + (cellH - tH - 8) / 2;
+            if (selc) gfx::rect(g, ccx - cellW / 2 + 4, yy + row * cellH + 2, cellW - 8, cellH - 4, ui::alpha(ui::mix(ui::SURFACE2, ui::A1, 0.18f), a), 14);
+            const float ca = on ? a : 0.3f * a;
+            avatar(g, ccx, ccy, r, tl, 0, false, on ? t : 0, ca, [&] {
+                Color e1, e2, e3; avatarColors(tl, e1, e2, e3);
+                gfx::vgrad(g, ccx - r, ccy - r, 2 * r, 2 * r, ui::alpha(ui::SURFACE2, ca), ui::alpha(ui::mix(ui::SURFACE2, e1, 0.35f), ca), r);
+                gfx::text(g, ui::F_TINY, std::to_string(tl), ccx, ccy - tH / 2, ui::alpha(ui::TEXT, ca), 1);
+            });
+            if (!on) lock(g, ccx + r * 0.75f, ccy + r * 0.7f, std::max(5.f, r * 0.26f), ui::alpha(ui::MUTED, a), ui::alpha(ui::SURFACE, a));
+            const string nm = gfx::ellipsize(g, ui::F_TINY, avatarInfo(i + 1).name.get(lang), cellW - 10);
+            gfx::text(g, ui::F_TINY, nm, ccx, yy + row * cellH + cellH - tH - 8, ui::alpha(on ? ui::TEXT : ui::MUTED, a), 1);
+        }
+        (void)bH;
+    }
+
     void drawAchievements(gfx::Gfx& g, i18n::Lang lang, double t, float x0, float y0, float cw, float a) {
         auto tr = [&](K k) { return i18n::get(lang, k); };
         const float bottom = ui::H - 36, H = bottom - y0, gap = 20, lw = std::floor(cw * 0.44f), rw = cw - lw - gap;
@@ -2350,11 +2655,11 @@ struct ProgressUI {
         // Coluna esquerda: emblema, rango, apelido, barra de EXP, estatísticas.
         card(g, x0, y0, lw, H, a);
         const float cx = x0 + lw / 2;
-        float y = y0 + 26;
-        const float er = std::min(62.f, H * 0.14f);
-        if (p->frame > 0) frameRing(g, p->frame, cx, y + er, er, t, a);
-        emblem(g, cx, y + er, er, level, t, a, true);
-        y += 2 * er + 14;
+        const bool fancy = avatarTier(level) > 0;  // marco animado: deixa espaço para coroa, órbitas e brilho
+        const float er = std::min(62.f, H * 0.14f) * (fancy ? 0.82f : 1.f);
+        float y = y0 + 26 + (fancy ? er * 0.45f : 0);
+        avatar(g, cx, y + er, er, level, p->frame, true, t, a, [&] { emblem(g, cx, y + er, er, level, t, a, true); });
+        y += 2 * er + 14 + (fancy ? er * 0.4f : 0);
         gfx::text(g, ui::F_H2, rank.name.get(lang), cx, y, ui::alpha(rgb(rank.c2), a), 1); y += g.fonts[ui::F_H2].lineH + 4;
         gfx::text(g, ui::F_BODY, gfx::ellipsize(g, ui::F_BODY, p->displayName(), lw - 40), cx, y, ui::alpha(ui::TEXT, a), 1); y += bH + 2;
         const auto& ti = prog::titleInfo(p->title);
@@ -2553,9 +2858,10 @@ struct ProgressUI {
             const auto& rk = prog::rankInfo(prog::rankOf(std::max(1, r.level)));
             const string lv = std::to_string(r.level);
             const float ar = rowH / 2 - 9, acx = rx + 64 + ar + 2, lw = 2 * ar + 4;
-            if (r.frame > 0 && r.frame < prog::FRAME_COUNT) frameRing(g, r.frame, acx, my, ar, t, ra);
-            gfx::vgrad(g, acx - ar, my - ar, 2 * ar, 2 * ar, ui::alpha(rgb(rk.c2), ra), ui::alpha(rgb(rk.c1), ra), ar);
-            gfx::text(g, ui::F_TINY, lv, acx, my - tH / 2, ui::alpha(ui::TEXT, ra), 1);
+            avatar(g, acx, my, ar, std::max(1, r.level), r.frame, r.me, t, ra, [&] {
+                gfx::vgrad(g, acx - ar, my - ar, 2 * ar, 2 * ar, ui::alpha(rgb(rk.c2), ra), ui::alpha(rgb(rk.c1), ra), ar);
+                gfx::text(g, ui::F_TINY, lv, acx, my - tH / 2, ui::alpha(ui::TEXT, ra), 1);
+            });
             const string score = std::to_string(r.score) + " " + tr(K::ProgXp);
             const float scoreW = gfx::textWidth(g, ui::F_BODY, score);
             const string streak = std::to_string(r.streak);
@@ -2656,9 +2962,10 @@ struct ProgressUI {
         // avatar: nível no círculo do posto, com a moldura
         const float ar = 50, acx = L + 44 + ar, acy = T + 92;
         circle(g, acx, acy, ar + 6, ui::alpha(ui::SURFACE, k));
-        if (prof.frame > 0 && prof.frame < prog::FRAME_COUNT) frameRing(g, prof.frame, acx, acy, ar, t, k);
-        gfx::vgrad(g, acx - ar, acy - ar, 2 * ar, 2 * ar, ui::alpha(rgb(rk.c2), k), ui::alpha(rgb(rk.c1), k), ar);
-        gfx::text(g, ui::F_H2, std::to_string(std::max(1, prof.level)), acx, acy - hH / 2, ui::alpha(ui::TEXT, k), 1);
+        avatar(g, acx, acy, ar, std::max(1, prof.level), prof.frame, prof.me, t, k, [&] {
+            gfx::vgrad(g, acx - ar, acy - ar, 2 * ar, 2 * ar, ui::alpha(rgb(rk.c2), k), ui::alpha(rgb(rk.c1), k), ar);
+            gfx::text(g, ui::F_H2, std::to_string(std::max(1, prof.level)), acx, acy - hH / 2, ui::alpha(ui::TEXT, k), 1);
+        });
         const float nx = acx + ar + 24, nw = L + P - 40 - nx;
         const string name = prof.name + (prof.me ? string("  (") + tr(K::ProgYou) + ")" : "");
         gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, name, nw), nx, T + 100, ui::alpha(ui::TEXT, k));
