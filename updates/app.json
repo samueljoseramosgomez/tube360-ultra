@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60403,
-  "version": "5.4.3",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.4.3/tube360.xex",
+  "build": 60500,
+  "version": "5.5.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.5/tube360.xex",
   "size": 15732736,
-  "sha256": "a0bedad760c5b54c16e21f77667a52142efafc64b0806042cc571a6650e96a9a",
+  "sha256": "f521cba5149923b1f8ff4c0539ecad4f93743acc816f73cb9a4aa1143952fcc7",
   "notes": {
     "en": "Earn XP before signing in (saved on the console, up to 300). New accounts get a +300 XP welcome gift and a streak shield.",
     "pt": "Ganhe EXP antes de entrar (salva no console, até 300). Contas novas ganham um presente de +300 EXP e um protetor de sequência.",

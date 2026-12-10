@@ -3,8 +3,8 @@
  "kind": "tube360-history",
  "entries": [
   {
-   "build": 60403,
-   "version": "5.4.3",
+   "build": 60500,
+   "version": "5.5.0",
    "notes": {
     "en": "Earn XP before signing in (saved on the console, up to 300). New accounts get a +300 XP welcome gift and a streak shield.",
     "pt": "Ganhe EXP antes de entrar (salva no console, até 300). Contas novas ganham um presente de +300 EXP e um protetor de sequência.",
