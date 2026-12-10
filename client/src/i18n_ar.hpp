@@ -131,6 +131,15 @@ inline const char* arabic(Key key) {
     case Key::ProgCatBars: return "الأشرطة";
     case Key::ProgCatSavers: return "شاشات التوقف";
     case Key::ProgDayVideo: return "فيديو اليوم";
+    case Key::ProgSeeProfile: return "عرض الملف";
+    case Key::ProgGiveHeart: return "أرسل قلبًا";
+    case Key::ProgHeartSent: return "تم إرسال القلب!";
+    case Key::ProgHearts: return "القلوب";
+    case Key::ProfStreak: return "السلسلة";
+    case Key::ProfVideos: return "الفيديوهات المشاهدة";
+    case Key::ProfAch: return "الإنجازات";
+    case Key::ProgSaved: return "تم حفظ التقدم";
+    case Key::ProgSaving: return "جارٍ الحفظ…";
     case Key::ProgGuestChip: return "ضيف · غير محفوظ";
     case Key::ProgBandTitle: return "هدية الترحيب بانتظارك";
     case Key::ProgBandBody0: return "سجّل الدخول: ‎+300 نقطة خبرة ودرع للسلسلة";

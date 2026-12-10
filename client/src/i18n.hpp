@@ -603,6 +603,31 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ProgCatBars, "Bars", "Barras", "Barras") \
   X(ProgCatSavers, "Screensavers", "Telas de descanso", "Salvapantallas") \
   X(ProgDayVideo, "Video of the day", "Vídeo do dia", "Vídeo del día") \
+  X(ProgSeeProfile, "See profile", "Ver perfil", "Ver perfil") \
+  X(ProgGiveHeart, "Give a heart", "Dar coração", "Dar corazón") \
+  X(ProgHeartSent, "Heart sent!", "Coração enviado!", "¡Corazón enviado!") \
+  X(ProgHeartAlready, "You already gave one today", "Você já deu um hoje", "Ya le diste uno hoy") \
+  X(ProgHeartSelf, "You can't give yourself hearts", "Você não pode se dar corações", "No puedes darte corazones") \
+  X(ProgHeartLevel, "Reach level 3 to give hearts", "Chegue ao nível 3 para dar corações", "Llega al nivel 3 para dar corazones") \
+  X(ProgHeartLimit, "You gave 10 hearts today", "Você deu 10 corações hoje", "Ya diste 10 corazones hoy") \
+  X(ProgHeartFail, "Could not send. Try again.", "Não deu para enviar. Tente de novo.", "No se pudo enviar. Inténtalo de nuevo.") \
+  X(ProgHeartSending, "Sending…", "Enviando…", "Enviando…") \
+  X(ProgHearts, "Hearts", "Corações", "Corazones") \
+  X(ProgHeartsLeft, "%d more for +100 XP", "Faltam %d para +100 EXP", "Faltan %d para +100 EXP") \
+  X(ProgHeartsXp, "10 hearts received", "10 corações recebidos", "10 corazones recibidos") \
+  X(ProgHeartsRule, "One a day per player · 10 hearts = +100 XP", "Um por dia a cada jogador · 10 corações = +100 EXP", "Uno al día por jugador · 10 corazones = +100 EXP") \
+  X(ProfStreak, "Streak", "Sequência", "Racha") \
+  X(ProfDays, "%d days", "%d dias", "%d días") \
+  X(ProfBest, "Best: %d", "Melhor: %d", "Mejor: %d") \
+  X(ProfVideos, "Videos watched", "Vídeos assistidos", "Vídeos vistos") \
+  X(ProfMinutes, "%d minutes", "%d minutos", "%d minutos") \
+  X(ProfAch, "Achievements", "Conquistas", "Logros") \
+  X(ProfAchNone, "No achievements yet", "Nenhuma conquista ainda", "Aún sin logros") \
+  X(ProfPoints, "Points", "Pontos", "Puntos") \
+  X(ProfOther, "Other player", "Outro jogador", "Otro jugador") \
+  X(ProgSaveIn, "Saving in %s", "Salva em %s", "Se guarda en %s") \
+  X(ProgSaved, "Progress saved", "Progresso salvo", "Progreso guardado") \
+  X(ProgSaving, "Saving…", "Salvando…", "Guardando…") \
   X(ProgGuestChip, "Guest · not saved", "Convidado · sem salvar", "Invitado · sin guardar") \
   X(ProgGuestWaiting, "%d XP waiting for your account", "%d EXP esperando sua conta", "%d EXP esperando a tu cuenta") \
   X(ProgBandTitle, "Your welcome gift is waiting", "Seu presente de boas-vindas te espera", "Tu regalo de bienvenida te espera") \

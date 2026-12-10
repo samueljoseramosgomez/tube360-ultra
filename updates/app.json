@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60500,
-  "version": "5.5.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.5/tube360.xex",
-  "size": 15732736,
-  "sha256": "f521cba5149923b1f8ff4c0539ecad4f93743acc816f73cb9a4aa1143952fcc7",
+  "build": 60501,
+  "version": "5.5.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.5.1/tube360.xex",
+  "size": 15757312,
+  "sha256": "14b81df7a7ee0e5467faa007f80d8263197fac6f13d0a8949593b1050363a0d5",
   "notes": {
-    "en": "Earn XP before signing in (saved on the console, up to 300). New accounts get a +300 XP welcome gift and a streak shield.",
-    "pt": "Ganhe EXP antes de entrar (salva no console, até 300). Contas novas ganham um presente de +300 EXP e um protetor de sequência.",
-    "es": "Gana EXP antes de iniciar sesión (se guarda en la consola, hasta 300). Las cuentas nuevas reciben un regalo de +300 EXP y un protector de racha."
+    "en": "Player profiles in the league and global lists, and hearts: every 10 hearts received give +100 XP. Progress shows a countdown to the next save.",
+    "pt": "Perfis dos jogadores na liga e no top global, e corações: cada 10 corações recebidos dão +100 EXP. O Progresso mostra quanto falta para salvar.",
+    "es": "Perfiles de jugadores en la liga y el top global, y corazones: cada 10 corazones recibidos dan +100 EXP. Progreso muestra cuánto falta para el próximo guardado."
   }
 }

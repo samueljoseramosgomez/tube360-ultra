@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { submit, top, refer } from './src/index.js';
+import { submit, top, refer, heart } from './src/index.js';
 
 const db = new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
@@ -23,7 +23,9 @@ const form = (o) => { const f = new FormData(); for (const [k, v] of Object.entr
 const sendFull = async (o) => (await submit(form(o), env, now)).text();
 const send = async (o) => (await sendFull(o)).split('\t').slice(0, 3).join('\t');
 const invite = async (o, code) => (await refer(form({ uid: o.uid, key: o.key, code }), env, now)).text();
-const board = async (b, uid) => (await top(new URL(`https://x/v1/top?b=${b}&uid=${uid}&n=10`), env, now)).text();
+const boardFull = async (b, uid) => (await top(new URL(`https://x/v1/top?b=${b}&uid=${uid}&n=10`), env, now)).text();
+// Las pruebas de antes miran los 8 campos de cada fila; el perfil (5.5.1) va después y se prueba aparte.
+const board = async (b, uid) => (await boardFull(b, uid)).split('\n').map((l) => l.startsWith('#') ? l : l.split('\t').slice(0, 8).join('\t')).join('\n');
 const rows = async (b, uid) => (await board(b, uid)).trim().split('\n');
 
 const a = { uid: 'aaaaaaaaaaaaaaaa', key: 'a'.repeat(32), name: 'Zorro Veloz 42', xp: 300, level: 4, streak: 3, week, wxp: 120 };
@@ -104,8 +106,8 @@ const aAfter = db.prepare('SELECT xp, bonus, refs FROM players WHERE uid = ?').g
 assert.deepEqual([aAfter.xp - aBefore.xp, aAfter.bonus, aAfter.refs], [150, 150, 1]);
 // Las consolas ven el regalo en el siguiente envío: total de regalo, amigos invitados y si ya fue invitado
 now += HOUR;
-assert.equal((await sendFull({ ...e, xp: 160 })).split('\t').slice(3).join(','), '100,0,1');
-assert.equal((await sendFull({ ...a, xp: 400 })).split('\t').slice(3).join(','), '150,1,0');
+assert.equal((await sendFull({ ...e, xp: 160 })).split('\t').slice(3, 6).join(','), '100,0,1');
+assert.equal((await sendFull({ ...a, xp: 400 })).split('\t').slice(3, 6).join(','), '150,1,0');
 // El regalo cuenta en el ranking: E ganó 10 jugando + 100 de regalo
 assert.match((await rows('all', e.uid))[0], /^#\t\d+\t\d+\t110$/);
 // De ida y vuelta no: A no puede usar el código de E
@@ -154,3 +156,36 @@ assert.deepEqual([lg(lp[7].uid).league, lg(lp[6].uid).league, lg(lp[5].uid).leag
 assert.equal(lg(lp[4].uid).lres, -1);
 void extra;
 console.log('PASS');
+
+// ---- 5.5.1: perfiles y corazones ----
+{
+  const h1 = { uid: '1111111111111111', key: '1'.repeat(32), name: 'Corazon Uno', xp: 2000, level: 9, streak: 2, week, wxp: 0, videos: 50, minutes: 300, best: 8, ach: 5, act: 3 };
+  const h2 = { uid: '2222222222222222', key: '2'.repeat(32), name: 'Corazon Dos', xp: 10, level: 1, streak: 1, week, wxp: 0 };
+  now += DAY;
+  await sendFull(h1); await sendFull(h2);
+  const idOf = (u) => db.prepare('SELECT rowid AS id FROM players WHERE uid = ?').get(u).id;
+  const id1 = idOf(h1.uid), id2 = idOf(h2.uid);
+  // El perfil viaja al final de cada fila
+  const line = (await boardFull('week', h1.uid)).trim().split('\n').find((l) => l.includes('Corazon Uno')).split('\t');
+  assert.deepEqual(line.slice(8), [String(id1), '0', '50', '300', '8', '5', '3']);
+  const give = async (who, to) => (await heart(form({ uid: who.uid, key: who.key, to }), env, now)).text();
+  assert.equal(await give(h1, id1), 'err\tself');
+  assert.equal(await give(h2, id1), 'err\tlevel');           // nivel bajo: no puede dar
+  assert.equal(await give({ ...h1, key: '9'.repeat(32) }, id2), 'err\tbad_key');
+  assert.equal(await give(h1, id2), 'ok\t1');
+  assert.equal(await give(h1, id2), 'err\talready');         // uno por día
+  // Diez corazones: +100 EXP en su fila y en la respuesta del envío
+  db.prepare('UPDATE players SET hearts = 9 WHERE rowid = ?').run(id2);
+  now += DAY;
+  const before = db.prepare('SELECT xp, wxp FROM players WHERE rowid = ?').get(id2);
+  assert.equal(await give(h1, id2), 'ok\t10');
+  const after = db.prepare('SELECT xp, wxp, hbonus FROM players WHERE rowid = ?').get(id2);
+  assert.equal(after.xp - before.xp, 100); assert.equal(after.hbonus, 100);
+  const giveDay = Math.floor(now / DAY);
+  now += HOUR;
+  const r2 = (await sendFull({ ...h2, xp: 10 })).split('\t');
+  assert.equal(r2[6], '10'); assert.equal(r2[7], '100');
+  // Los corazones de días viejos se borran
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM hearts WHERE day < ?').get(giveDay - 1).n, 0);
+  console.log('corazones: ok');
+}

@@ -10,6 +10,8 @@ Por cada consola guarda:
 - el hash de una clave secreta, generada por la app y guardada en `progress.txt`;
 - un apodo generado al azar (por ejemplo, «Zorro Veloz 42»);
 - la EXP, el nivel, la racha y la EXP de la semana.
+- el resumen del perfil: vídeos vistos, minutos, mejor racha, logros y días activos de la semana;
+- los corazones recibidos. Cada jugador puede dar uno al día a cada otro, y como mucho 10 al día. Cada 10 corazones recibidos suman +100 EXP.
 
 No guarda nada de la cuenta de YouTube ni de la consola.
 
@@ -46,6 +48,17 @@ No guarda nada de la cuenta de YouTube ni de la consola.
 6. Escribe esa dirección en `updates/rank-url.txt` del repositorio y súbelo a GitHub. La app la lee de ahí. Así se puede cambiar de servidor sin publicar otra versión.
 
 Mientras ese archivo no exista, las pestañas Semana y Top global muestran «El ranking aún no está disponible». La EXP, la racha y los objetos funcionan igual sin servidor.
+
+## Actualizar a perfiles y corazones (5.5.1)
+
+Se hace una vez, antes de publicar el Worker nuevo:
+```powershell
+wrangler d1 execute tube360-rank --remote --file=migrate-5.5.sql
+```
+```powershell
+wrangler deploy
+```
+Las consolas con versiones anteriores siguen funcionando: no envían el perfil e ignoran los campos nuevos.
 
 ## Probar en local
 

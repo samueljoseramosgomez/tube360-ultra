@@ -356,7 +356,7 @@ inline string accountFile(const string& account) {
 // ---------- Guia de boas-vindas ----------
 enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
 enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE, R_UPDATE,
-              R_CHEST, R_PASS, R_DAYVIDEO, R_GUEST, R_SHIELD, R_LOST, R_NOTE };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
+              R_CHEST, R_PASS, R_DAYVIDEO, R_GUEST, R_HEARTS, R_SHIELD, R_LOST, R_NOTE };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
 
 // ---------- Cofre diário, protetor de racha e passe do mês ----------
 // Cofre: um por dia; o calendário vai do dia 1 ao 7 (o 7 é o cofre grande) e volta ao 1 se pular um dia.
@@ -512,6 +512,8 @@ struct Progress {
     string uid, key, name;   // name = apelido aleatório ("Zorro Veloz 42")
     bool useNick = false;    // no ranking: apelido em vez do nome da conta
     int bonusGot = 0;        // EXP de convites já somada (o servidor manda o total)
+    int heartsGot = 0, heartXpGot = 0;  // corações recebidos e EXP de corações já somada (o servidor manda os totais)
+    int heartDay = 0; string heartGiven;  // a quem já dei coração hoje (ids separados por vírgula)
     int invited = 0;         // amigos que usaram o meu código
     bool referred = false; string referrer;  // já usei o código de alguém (e de quem)
     int wkMin = 0, wkVid = 0, wkGoals = 0, wkBonus = 0;  // da semana: minutos, vídeos, metas e EXP de missões/conquistas
@@ -689,6 +691,27 @@ struct Progress {
     int achTarget(int i) const { const auto& a = achInfo(i); return a.kind == A_COLLECT ? catCount(a.target) : a.target; }
     bool achieved(int i) const { return (ach >> i) & 1u; }
     static constexpr int DAY_VIDEO_XP = 20, WELCOME_XP = 300;
+    void applyHearts(int hearts, int xpTotal) {
+        if (!active) return;
+        if (hearts != heartsGot) { heartsGot = hearts; dirty = true; }
+        if (xpTotal > heartXpGot) { const int gain = xpTotal - heartXpGot; heartXpGot = xpTotal; dirty = true; add(gain, R_HEARTS); check(); }
+    }
+    bool gaveHeart(int id) const {
+        if (!date.valid || heartDay != date.day || id <= 0) return false;
+        const string k = "," + std::to_string(id) + ",";
+        return ("," + heartGiven + ",").find(k) != string::npos;
+    }
+    void markHeart(int id) {
+        if (!date.valid || id <= 0 || gaveHeart(id)) return;
+        if (heartDay != date.day) { heartDay = date.day; heartGiven.clear(); }
+        if (heartGiven.size() < 200) heartGiven += (heartGiven.empty() ? "" : ",") + std::to_string(id);
+        dirty = true;
+    }
+    // Dias ativos dos últimos 7 (bit 0 = hoje), para o perfil.
+    int activeWeek() const {
+        if (!date.valid || lastDay <= 0 || date.day < lastDay || date.day - lastDay >= 7) return 0;
+        return int((activeMask << (date.day - lastDay)) & 127u);
+    }
     void addGuest(int n) { if (!active || n <= 0) return; add(n, R_GUEST); check(); }
     // Vídeo do dia: o primeiro vídeo do Início de cada dia; assistido (3 min) dá EXP extra uma vez.
     void pickDayVideo(const string& id) {
@@ -847,6 +870,7 @@ struct Progress {
             else if (k == "name") name = v.substr(0, 40);
             else if (k == "referrer") referrer = v.substr(0, 40);
             else if (k == "day_video") dayVideo = v.substr(0, 20);
+            else if (k == "heart_given") heartGiven = v.substr(0, 200);
             else if (k.compare(0, 5, "gift_") == 0) {
                 for (int i = 1; i < S_COUNT; ++i) if (k.substr(5) == seasonInfo(i).key) gift[i] = std::atoi(v.c_str());
             } else {
@@ -904,6 +928,9 @@ struct Progress {
                 else if (k == "seen_ach") seenAch = std::max(-1, i);
                 else if (k == "day_video_day") dayVideoDay = std::max(0, i);
                 else if (k == "day_video_done") dayVideoDone = i != 0;
+                else if (k == "hearts") heartsGot = std::max(0, i);
+                else if (k == "heart_xp") heartXpGot = std::max(0, i);
+                else if (k == "heart_day") heartDay = std::max(0, i);
                 else if (k == "seen_items") seenItems = std::max(-1, i);
                 else if (k.compare(0, 4, "own_") == 0) { const int c = std::atoi(k.c_str() + 4); if (c >= 0 && c < CAT_COUNT) owned[c] = uint32_t(std::strtoul(v.c_str(), nullptr, 10)); }
             }
@@ -926,6 +953,7 @@ struct Progress {
         ok = ok && std::fprintf(f, "chest_day=%d\nchest_run=%d\nchest_keys=%d\nshields=%d\npass_month=%d\npass_xp=%d\npass_tier=%d\nlg_week=%d\nlg_rank=%d\nlg_seen=%d\n",
                                 chestDay, chestRun, chestKeys, shields, passMonth, passXp, passTier, lgWeek, lgRank, lgSeen) > 0;
         ok = ok && std::fprintf(f, "seen_ach=%d\nseen_items=%d\nday_video=%s\nday_video_day=%d\nday_video_done=%d\n", seenAch, seenItems, dayVideo.c_str(), dayVideoDay, dayVideoDone ? 1 : 0) > 0;
+        ok = ok && std::fprintf(f, "hearts=%d\nheart_xp=%d\nheart_day=%d\nheart_given=%s\n", heartsGot, heartXpGot, heartDay, heartGiven.c_str()) > 0;
         for (int c = 0; c < CAT_COUNT && ok; ++c) if (owned[c]) ok = std::fprintf(f, "own_%d=%u\n", c, unsigned(owned[c])) > 0;
         for (int i = 1; i < S_COUNT && ok; ++i) if (gift[i]) ok = std::fprintf(f, "gift_%s=%d\n", seasonInfo(i).key, gift[i]) > 0;
         if (std::fclose(f) != 0) ok = false;

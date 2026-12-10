@@ -7,6 +7,9 @@
 //        "#\t<jugadores>\t<mi puesto>\t<mis puntos>"  y luego  "<puesto>\t<apodo>\t<nivel>\t<puntos>\t<racha>\t<soy yo 0/1>\t<marco>\t<título>"
 //   GET  /v1/top?b=league&uid=<uid>  (5.4) mi grupo de la liga de esta semana, misma forma, con la cabecera
 //        "#\t<jugadores>\t<mi puesto>\t<mis puntos>\t<liga 0-4>\t<suben>\t<bajan>\t<resultado de la semana pasada -1/0/1>"
+//   5.5.1: /v1/submit también recibe videos, minutes, best, ach, act y responde además "\t<corazones>\t<EXP de corazones>";
+//        cada fila de /v1/top suma "\t<id>\t<corazones>\t<vídeos>\t<minutos>\t<mejor racha>\t<logros>\t<días activos>".
+//   POST /v1/heart   (formulario) uid, key, to=<id>  ->  "ok\t<corazones de ese jugador>"  o  "err\t<motivo>"
 //
 // Texto plano en vez de JSON: la Xbox 360 lo lee sin un analizador. Privacidad: un id aleatorio y el nombre que el
 // jugador elige mostrar (el de su cuenta o un apodo generado); ningún correo ni dato de la consola.
@@ -17,6 +20,9 @@ const MAX_PER_DAY = 900;     // EXP máxima por día que acepta el servidor
 const MIN_GAP_MS = 30_000;   // un envío cada 30 s por consola
 // Invitaciones: el invitado escribe el código de quien lo invitó en sus primeros días en el ranking.
 const INVITEE_XP = 100, INVITER_XP = 150, MAX_INVITES = 20, INVITE_DAYS = 14;
+// Corazones: uno por día a cada jugador; cada 10 recibidos dan HEART_XP. Contra cuentas falsas: quien da necesita
+// nivel HEART_LEVEL y puede dar como mucho HEARTS_PER_DAY al día.
+const HEART_XP = 100, HEARTS_FOR_XP = 10, HEARTS_PER_DAY = 10, HEART_LEVEL = 3;
 // Código de invitación: 8 caracteres sin letras que se confunden (0/O, 1/I), sacados de los primeros 40 bits del id.
 const CODE_ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const codeOf = (uid) => { let v = BigInt('0x' + uid.slice(0, 10)), s = ''; for (let i = 0; i < 8; i++) { s = CODE_ABC[Number(v & 31n)] + s; v >>= 5n; } return s; };
@@ -55,14 +61,19 @@ export async function submit(req, env, now = Date.now()) {
   const frame = int(f.get('frame'), 0, 31), title = int(f.get('title'), 0, 31);
   const xp = int(f.get('xp'), 0, 100_000_000), streak = int(f.get('streak'), 0, 100_000);
   const week = int(f.get('week'), 0, 10_000_000), wxp = int(f.get('wxp'), 0, 100_000_000);
+  // Perfil (5.5.1). Las consolas viejas no los mandan: se queda lo que había.
+  const has = f.get('videos') !== null;
+  const videos = int(f.get('videos'), 0, 10_000_000), minutes = int(f.get('minutes'), 0, 100_000_000);
+  const best = int(f.get('best'), 0, 100_000), ach = int(f.get('ach'), 0, 2_147_483_647), act = int(f.get('act'), 0, 127);
   const serverWeek = weekOf(Math.floor(now / 86_400_000));
   const hash = await sha256(key);
 
   const row = await env.DB.prepare(
-    'SELECT keyhash, name, frame, title, xp, streak, week, wxp, code, ref_by, refs, bonus, updated, created, league, grp, pweek FROM players WHERE uid = ?').bind(uid).first();
+    'SELECT keyhash, name, frame, title, xp, streak, week, wxp, code, ref_by, refs, bonus, updated, created, league, grp, pweek, videos, minutes, best, ach, act, hearts, hbonus FROM players WHERE uid = ?').bind(uid).first();
   if (row && row.keyhash !== hash) return text('err\tbad_key', 403);
+  const pv = has ? { videos, minutes, best, ach, act } : row ? { videos: row.videos, minutes: row.minutes, best: row.best, ach: row.ach, act: row.act } : { videos: 0, minutes: 0, best: 0, ach: 0, act: 0 };
   // Regalos de invitaciones: la consola suma la diferencia con lo que ya recibió.
-  const reply = (x, w) => text(`ok\t${x}\t${w}\t${row ? row.bonus : 0}\t${row ? row.refs : 0}\t${row && row.ref_by ? 1 : 0}`);
+  const reply = (x, w) => text(`ok\t${x}\t${w}\t${row ? row.bonus : 0}\t${row ? row.refs : 0}\t${row && row.ref_by ? 1 : 0}\t${row ? row.hearts : 0}\t${row ? row.hbonus : 0}`);
   if (row && now - row.updated < MIN_GAP_MS) return reply(row.xp, row.wxp);
 
   // Cada jugador empieza el ranking en 0: la EXP que la consola ya tenía al entrar se guarda en `base` y los
@@ -80,16 +91,19 @@ export async function submit(req, env, now = Date.now()) {
   const lg = !row || row.week !== serverWeek || !row.grp ? await joinWeek(env, row, serverWeek) : null;
   // Escrituras: si nada cambió (consola abierta en un menú), no se escribe; D1 cobra cada fila e índice escritos.
   if (!lg && row && newXp === row.xp && newWxp === row.wxp && serverWeek === row.week && newStreak === row.streak && name === row.name
-      && frame === row.frame && title === row.title && row.code)
+      && frame === row.frame && title === row.title && row.code && pv.videos === row.videos && pv.minutes === row.minutes
+      && pv.best === row.best && pv.ach === row.ach && pv.act === row.act)
     return reply(newXp, newWxp);
 
   await env.DB.prepare(
-    `INSERT INTO players (uid, keyhash, name, xp, base, level, streak, week, wxp, frame, title, code, updated, created)
-     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?12, ?9, ?9)
+    `INSERT INTO players (uid, keyhash, name, xp, base, level, streak, week, wxp, frame, title, code, updated, created, videos, minutes, best, ach, act)
+     VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?12, ?9, ?9, ?13, ?14, ?15, ?16, ?17)
      ON CONFLICT(uid) DO UPDATE SET name = excluded.name, xp = excluded.xp, level = excluded.level, streak = excluded.streak,
        week = excluded.week, wxp = excluded.wxp, frame = excluded.frame, title = excluded.title, code = excluded.code,
-       updated = excluded.updated`
-  ).bind(uid, hash, name, newXp, levelOf(newXp), newStreak, serverWeek, newWxp, now, frame, title, codeOf(uid)).run();
+       updated = excluded.updated, videos = excluded.videos, minutes = excluded.minutes, best = excluded.best, ach = excluded.ach,
+       act = excluded.act`
+  ).bind(uid, hash, name, newXp, levelOf(newXp), newStreak, serverWeek, newWxp, now, frame, title, codeOf(uid),
+    pv.videos, pv.minutes, Math.max(pv.best, newStreak), pv.ach, pv.act).run();
   if (lg) await env.DB.prepare('UPDATE players SET league = ?2, grp = ?3, pweek = ?4, pgrp = ?5, pwxp = ?6, lres = ?7 WHERE uid = ?1')
     .bind(uid, lg.league, lg.grp, lg.pweek, lg.pgrp, lg.pwxp, lg.lres).run();
   return reply(newXp, newWxp);
@@ -114,17 +128,20 @@ async function joinWeek(env, row, serverWeek) {
   return { league, grp, lres, pweek: closing ? row.week : row ? row.pweek || 0 : 0, pgrp: closing ? row.grp : 0, pwxp: closing ? row.wxp : 0 };
 }
 
+// Perfil al final de cada fila (5.5.1); las consolas viejas leen solo los 8 primeros campos.
+const prof = (r) => `\t${r.id ?? 0}\t${r.hearts ?? 0}\t${r.videos ?? 0}\t${r.minutes ?? 0}\t${r.best ?? 0}\t${r.ach ?? 0}\t${r.act ?? 0}`;
+
 // Mi grupo de la liga: como mucho ~20 filas, sin tabla en memoria.
 async function leagueBoard(uid, env, now) {
   const wk = weekOf(Math.floor(now / 86_400_000));
   const me = /^[0-9a-f]{16}$/.test(uid) ? await env.DB.prepare('SELECT league, grp, week, lres FROM players WHERE uid = ?').bind(uid).first() : null;
   if (!me || me.week !== wk || !me.grp) return text(`#\t0\t0\t0\t${me ? me.league || 0 : 0}\t0\t0\t0\n`);
   const { results } = await env.DB.prepare(
-    'SELECT uid, name, level, wxp AS score, streak, frame, title FROM players WHERE week = ?1 AND grp = ?2 ORDER BY wxp DESC, updated ASC LIMIT 60').bind(wk, me.grp).all();
+    'SELECT uid, name, level, wxp AS score, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act FROM players WHERE week = ?1 AND grp = ?2 ORDER BY wxp DESC, updated ASC LIMIT 60').bind(wk, me.grp).all();
   const n = results.length, i = results.findIndex((r) => r.uid === uid);
   const clean = (v) => String(v).replace(/[\t\r\n]/g, ' ');
   const lines = [`#\t${n}\t${i + 1}\t${i >= 0 ? results[i].score : 0}\t${me.league}\t${promoteN(n)}\t${demoteN(n)}\t${me.lres || 0}`];
-  results.slice(0, TOP_MAX).forEach((r, k) => lines.push(`${k + 1}\t${clean(r.name)}\t${r.level}\t${r.score}\t${r.streak}\t${r.uid === uid ? 1 : 0}\t${r.frame ?? 0}\t${r.title ?? 0}`));
+  results.slice(0, TOP_MAX).forEach((r, k) => lines.push(`${k + 1}\t${clean(r.name)}\t${r.level}\t${r.score}\t${r.streak}\t${r.uid === uid ? 1 : 0}\t${r.frame ?? 0}\t${r.title ?? 0}${prof(r)}`));
   return text(lines.join('\n') + '\n');
 }
 
@@ -174,8 +191,8 @@ async function standings(env, weekly, wk, now) {
   const c = boards.get(key);
   if (c && c.wk === wk && now - c.at < CACHE_MS && now >= c.at) return c;
   const stmt = env.DB.prepare(weekly
-    ? 'SELECT uid, name, level, wxp AS score, streak, frame, title FROM players WHERE week = ?1 ORDER BY wxp DESC, updated ASC'
-    : 'SELECT uid, name, level, xp - base AS score, streak, frame, title FROM players ORDER BY xp - base DESC, updated ASC');
+    ? 'SELECT uid, name, level, wxp AS score, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act FROM players WHERE week = ?1 ORDER BY wxp DESC, updated ASC'
+    : 'SELECT uid, name, level, xp - base AS score, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act FROM players ORDER BY xp - base DESC, updated ASC');
   const { results } = await (weekly ? stmt.bind(wk) : stmt).all();
   const fresh = { at: now, wk, top: results.slice(0, TOP_MAX), scores: results.map((r) => r.score),
     uids: new Set(results.map((r) => r.uid)) };
@@ -200,7 +217,7 @@ export async function top(url, env, now = Date.now()) {
   let rows = s.top.slice(0, n);
   if (/^[0-9a-f]{16}$/.test(uid)) {
     // Una sola fila: los puntos actuales del jugador, que pueden ser más nuevos que la tabla en memoria.
-    const me = await env.DB.prepare('SELECT name, xp, base, week, wxp, level, streak, frame, title FROM players WHERE uid = ?').bind(uid).first();
+    const me = await env.DB.prepare('SELECT name, xp, base, week, wxp, level, streak, frame, title, rowid AS id, hearts, videos, minutes, best, ach, act FROM players WHERE uid = ?').bind(uid).first();
     const mine = me ? (weekly ? (me.week === wk ? me.wxp : 0) : me.xp - me.base) : 0;
     // Todos aparecen, también con 0 puntos (en la semanal, si ya entraron esta semana).
     if (me && (!weekly || me.week === wk)) {
@@ -208,7 +225,7 @@ export async function top(url, env, now = Date.now()) {
       myRank = 1 + above(s.scores, mine);
       if (!s.uids.has(uid)) total++;
       // En la lista, el jugador ve sus puntos de ahora y no los de hace unos minutos.
-      const self = { uid, name: me.name, level: me.level, score: mine, streak: me.streak, frame: me.frame, title: me.title };
+      const self = { ...me, uid, score: mine };
       rows = rows.filter((r) => r.uid !== uid);
       if (myRank <= n) rows.splice(myRank - 1, 0, self);
       rows = rows.slice(0, n);
@@ -216,8 +233,40 @@ export async function top(url, env, now = Date.now()) {
   }
   const clean = (v) => String(v).replace(/[\t\r\n]/g, ' ');
   const lines = [`#\t${total}\t${myRank}\t${myScore}`];
-  rows.forEach((r, i) => lines.push(`${i + 1}\t${clean(r.name)}\t${r.level}\t${r.score}\t${r.streak}\t${r.uid === uid ? 1 : 0}\t${r.frame ?? 0}\t${r.title ?? 0}`));
+  rows.forEach((r, i) => lines.push(`${i + 1}\t${clean(r.name)}\t${r.level}\t${r.score}\t${r.streak}\t${r.uid === uid ? 1 : 0}\t${r.frame ?? 0}\t${r.title ?? 0}${prof(r)}`));
   return text(lines.join('\n') + '\n');
+}
+
+// Corazón: uno por día de cada jugador a cada otro (nunca a sí mismo). Cada HEARTS_FOR_XP recibidos suman HEART_XP
+// a su fila (cuenta para el ranking); su consola la suma al ver el total en la respuesta de /v1/submit.
+export async function heart(req, env, now = Date.now()) {
+  const f = await req.formData();
+  const uid = String(f.get('uid') || ''), key = String(f.get('key') || '');
+  if (!/^[0-9a-f]{16}$/.test(uid) || !/^[0-9a-f]{32}$/.test(key)) return text('err\tbad_id', 400);
+  const to = int(f.get('to'), 0, 2_147_483_647);
+  const me = await env.DB.prepare('SELECT rowid AS id, keyhash, level FROM players WHERE uid = ?').bind(uid).first();
+  if (!me) return text('err\tnot_ready');
+  if (me.keyhash !== await sha256(key)) return text('err\tbad_key', 403);
+  if (to <= 0) return text('err\tnot_found');
+  if (me.id === to) return text('err\tself');
+  if (me.level < HEART_LEVEL) return text('err\tlevel');
+  const day = Math.floor(now / 86_400_000);
+  const given = await env.DB.prepare('SELECT COUNT(*) AS n FROM hearts WHERE giver = ?1 AND day = ?2').bind(uid, day).first();
+  if (given && given.n >= HEARTS_PER_DAY) return text('err\tlimit');
+  const target = await env.DB.prepare('SELECT hearts FROM players WHERE rowid = ?').bind(to).first();
+  if (!target) return text('err\tnot_found');
+  const ins = await env.DB.prepare('INSERT OR IGNORE INTO hearts (giver, target, day) VALUES (?1, ?2, ?3)').bind(uid, to, day).run();
+  if (!ins.meta || ins.meta.changes !== 1) return text('err\talready');
+  const wk = weekOf(day);
+  await env.DB.prepare(
+    `UPDATE players SET hearts = hearts + 1,
+       xp = xp + CASE WHEN (hearts + 1) % ?2 = 0 THEN ?3 ELSE 0 END,
+       hbonus = hbonus + CASE WHEN (hearts + 1) % ?2 = 0 THEN ?3 ELSE 0 END,
+       wxp = CASE WHEN week = ?4 AND (hearts + 1) % ?2 = 0 THEN wxp + ?3 ELSE wxp END
+     WHERE rowid = ?1`).bind(to, HEARTS_FOR_XP, HEART_XP, wk).run();
+  // Limpieza: los corazones de días viejos ya no sirven (el índice por día hace que sea barato).
+  if (given && given.n === 0) await env.DB.prepare('DELETE FROM hearts WHERE day < ?').bind(day - 1).run();
+  return text(`ok\t${target.hearts + 1}`);
 }
 
 export default {
@@ -227,6 +276,7 @@ export default {
       if (req.method === 'POST' && url.pathname === '/v1/submit') return await submit(req, env);
       if (req.method === 'GET' && url.pathname === '/v1/top') return await top(url, env);
       if (req.method === 'POST' && url.pathname === '/v1/refer') return await refer(req, env);
+      if (req.method === 'POST' && url.pathname === '/v1/heart') return await heart(req, env);
       if (req.method === 'GET' && url.pathname === '/') return text('Tube360 Ultra rank: ok\n');
       return text('err\tnot_found', 404);
     } catch (e) {

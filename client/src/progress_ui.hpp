@@ -334,7 +334,7 @@ struct ProgressUI {
     struct Toast { int xp = 0; prog::Reason why = prog::R_DAILY; int level = 0, oldLevel = 0; int season = 0; int item = -1; uint64_t at = 0;
                    int extra = 0; string who;  // avisos (R_NOTE): número e nome
                    bool notice() const { return why == prog::R_SHIELD || why == prog::R_LOST || why == prog::R_NOTE || (why == prog::R_PASS && xp == 0); }
-                   bool special() const { return why == prog::R_MISSION || why == prog::R_ACHIEVE || why == prog::R_UPDATE || why == prog::R_PASS || why == prog::R_DAYVIDEO || why == prog::R_GUEST || why == prog::R_WELCOME || notice(); } };
+                   bool special() const { return why == prog::R_MISSION || why == prog::R_ACHIEVE || why == prog::R_UPDATE || why == prog::R_PASS || why == prog::R_DAYVIDEO || why == prog::R_GUEST || why == prog::R_WELCOME || why == prog::R_HEARTS || notice(); } };
     enum NoteKind { N_LEAGUE_UP = 1, N_LEAGUE_DOWN, N_PASSED, N_NEAR, N_CHEST };
     void noteUI(int kind, int extra = 0, const string& who = string()) { Toast t; t.why = prog::R_NOTE; t.item = kind; t.extra = extra; t.who = who; queue.push_back(t); }
     // Cofre diário (janela por cima de tudo): 0 fechado esperando A, 1 abrindo, 2 mostrando o prêmio.
@@ -398,6 +398,7 @@ struct ProgressUI {
     // Troca de conta: esquece avisos, animações e envios da conta anterior.
     void reset() {
         codeLen = 0; keySel = 0; codeErrAt = codeOkAt = 0; referLast = rank::IDLE;
+        profOpen = false; shownRows.clear(); boardSel = 0;
         open = welcomeOpen = welcomePending = showing = lvPending = false; group = 0; for (int& v : gsub) v = 0; itemCat = 0;
         chestOpen = chestAsked = nearDone = leagueOn = false; chestPhase = 0;
         queue.clear(); greetSeason = 0; lastStep = -1;
@@ -457,6 +458,7 @@ struct ProgressUI {
         if (!p || !net || !p->active) return;
         int total = 0, friends = 0; bool referred = false;
         if (net->takeBonus(total, friends, referred)) p->applyBonus(total, friends, referred);
+        { int hearts = 0, hxp = 0; if (net->takeHearts(hearts, hxp)) p->applyHearts(hearts, hxp); }
         string err, who; int bonus = 0;
         const rank::State st = net->referStatus(&err, &who, &bonus);
         if (st != referLast) {
@@ -501,10 +503,11 @@ struct ProgressUI {
         if (!p || !net || !p->active || !p->welcomed) return;
         uint64_t t = SDL_GetTicks();
         const bool soon = submitSoonAt && t >= submitSoonAt;
-        if (!now && !soon && (t - submitAt < 600000 || submitted == p->xp) && !(submitAt == 0 && t > 30000)) return;
+        if (!now && !soon && (t - submitAt < 600000 || (submitted == p->xp && net->accepted() == p->xp)) && !(submitAt == 0 && t > 30000)) return;  // falhou: tenta de novo em 10 min
         submitAt = t; submitted = p->xp; submitSoonAt = 0;
         rank::Snapshot s; s.uid = p->uid; s.key = p->key; s.name = p->displayName(); s.xp = p->xp; s.level = p->level();
         s.streak = p->streak; s.week = p->week; s.weekXp = p->weekXp; s.frame = p->frame; s.title = p->title; s.version = version;
+        s.videos = p->videos; s.minutes = p->minutes; s.best = p->best; s.ach = p->ach; s.act = p->activeWeek();
         net->submit(s);
         if (now) { net->request(rank::WEEK, true); net->request(rank::GLOBAL, true); net->request(rank::LEAGUE, true); }
     }
@@ -561,6 +564,7 @@ struct ProgressUI {
             in.clear();
             return 1;
         }
+        if (profOpen) { profileInput(in); in.clear(); return 1; }
         auto prevTab = [&]() { setFlat(flatPos() - 1); };
         auto nextTab = [&]() { setFlat(flatPos() + 1); };
         if (in.hit(Input::LB)) { const int gr = (group + GROUPS - 1) % GROUPS; setView(gr, gsub[gr]); }
@@ -615,6 +619,13 @@ struct ProgressUI {
             if (in.hit(Input::RIGHT)) nextTab();
             (void)lang;
             if ((tab == 1 || tab == 2) && net && in.hit(Input::X)) { net->request(tab == 1 ? rank::WEEK : rank::GLOBAL, true); if (tab == 1) net->request(rank::LEAGUE, true); play(uisound::SELECT); }
+            if ((tab == 1 || tab == 2) && !shownRows.empty()) {  // lista: escolher um jogador e abrir o perfil
+                const int n = (int)shownRows.size();
+                if (in.hit(Input::UP)) { if (boardSel > 0) { --boardSel; play(uisound::MOVE); } else play(uisound::BUMP); }
+                if (in.hit(Input::DOWN)) { if (boardSel + 1 < n) { ++boardSel; play(uisound::MOVE); } else play(uisound::BUMP); }
+                boardSel = std::clamp(boardSel, 0, n - 1);
+                if (in.hit(Input::A)) openProfile(boardSel);
+            }
             if (tab == TAB_REWARDS && in.hit(Input::A)) { if (p->chestAvailable()) showChest(); else play(uisound::BUMP); }
             if (tab == TAB_TODAY && in.hit(Input::A)) { if (p->chestAvailable()) showChest(); else setView(0, 1); }
         }
@@ -859,6 +870,7 @@ struct ProgressUI {
         case prog::R_PASS: return K::ProgPass;
         case prog::R_DAYVIDEO: return K::ProgDayVideo;
         case prog::R_GUEST: return K::ProgGuestSaved;
+        case prog::R_HEARTS: return K::ProgHeartsXp;
         default: return K::ProgWhyGift;
         }
     }
@@ -1637,6 +1649,15 @@ struct ProgressUI {
                 for (int i = 0; i < n; ++i) circle(g, px + w + 16 + i * 12, ty + th / 2, 3.5f, i == gsub[group] ? ui::TEXT : ui::FAINT);
             }
         }
+        {   // contador do salvamento no servidor, à direita do título (antes do selo da data comemorativa)
+            float right = x0 + cw;
+            if (p->season && p->seasonal) {
+                const auto& s2 = prog::seasonInfo(p->season);
+                right -= gfx::textWidth(g, ui::F_SMALL, string(s2.name.get(lang)) + "  ·  " + tr(K::ProgDoubleXp)) + 28 + 20;
+            }
+            drawSaveStatus(g, lang, t, right, 50, k);
+        }
+        drawProfile(g, lang, t);
     }
 
     void card(gfx::Gfx& g, float x, float y, float w, float h, float a) { gfx::rect(g, x, y, w, h, ui::alpha(ui::SURFACE, a), 20); }
@@ -2310,6 +2331,8 @@ struct ProgressUI {
         if ((int)rows.size() > maxTop) rows.resize((size_t)maxTop);
         if (addMe) { rank::Row me; me.rank = b.myRank; me.name = p->displayName(); me.level = p->level(); me.score = b.myScore; me.streak = p->streak; me.me = true; rows.push_back(me); }
         for (auto& r : rows) if (r.me) { r.frame = p->frame; r.title = p->title; r.name = p->displayName(); }  // o meu, sempre atual
+        for (auto& r : rows) if (r.me) { r.hearts = p->heartsGot; r.videos = p->videos; r.minutes = p->minutes; r.best = p->best; r.ach = p->ach; r.act = p->activeWeek(); }
+        shownRows = rows; boardSel = std::clamp(boardSel, 0, (int)rows.size() - 1);
         float y = listY;
         const uint32_t medals[3] = {0xffd23f, 0xd4d4d8, 0xd08a4a};
         for (size_t i = 0; i < rows.size(); ++i) {
@@ -2317,6 +2340,10 @@ struct ProgressUI {
             const float appear = ui::fxOff() ? 1 : easeOut((float(SDL_GetTicks() - tabAt) - i * 35.f) / 260.f);
             const float ra = a * appear, rx = x0 + (1 - appear) * 24;
             if (addMe && i + 1 == rows.size()) { gfx::text(g, ui::F_SMALL, "· · ·", cx, y - 2, ui::alpha(ui::FAINT, ra), 1); y += sH; }
+            if ((int)i == boardSel && !profOpen) {  // foco: A abre o perfil
+                if (!ui::reduced()) gfx::rect(g, rx - 6, y - 6, cw + 12, rowH + 12, ui::alpha(ui::A1, 0.2f * ra), rowH / 2 + 6, 12);
+                gfx::rect(g, rx - 3, y - 3, cw + 6, rowH + 6, ui::alpha(rgb(0xffffff), ra), rowH / 2 + 3);
+            }
             gfx::rect(g, rx, y, cw, rowH, ui::alpha(r.me ? ui::mix(ui::SURFACE, ui::A1, 0.28f) : ui::SURFACE, ra), rowH / 2);
             if (r.me) gfx::rect(g, rx, y, 5, rowH, ui::alpha(ui::A1, ra), 2.5f);
             if (league) {  // zonas: sobem (verde) e descem (vermelho)
@@ -2342,12 +2369,18 @@ struct ProgressUI {
             const string streak = std::to_string(r.streak);
             const float streakW = gfx::textWidth(g, ui::F_SMALL, streak) + 30;
             string name = r.name + (r.me ? string("  (") + tr(K::ProgYou) + ")" : "");
-            const float nameW = cw - 64 - lw - 30 - scoreW - streakW - 50, nx = rx + 64 + lw + 16;
+            const float nameW = cw - 64 - lw - 30 - scoreW - streakW - 50 - (r.hearts > 0 ? 60 : 0), nx = rx + 64 + lw + 16;
             const auto& ti = prog::titleInfo(std::clamp(r.title, 0, prog::TITLE_COUNT - 1));
             const float ny = my - (bH + tH + 2) / 2;
             gfx::text(g, ui::F_BODY, gfx::ellipsize(g, ui::F_BODY, name, nameW), nx, ny, ui::alpha(ui::TEXT, ra));
             gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, ti.name.get(lang), nameW), nx, ny + bH + 2, ui::alpha(rgb(ti.color), ra));
             gfx::text(g, ui::F_BODY, score, rx + cw - (league ? 30 : 22), my - bH / 2, ui::alpha(r.me ? ui::TEXT : rgb(0xffd23f), ra), 2);
+            if (r.hearts > 0) {
+                const string hs = std::to_string(r.hearts);
+                const float hx = rx + cw - 22 - scoreW - streakW - 6 - (gfx::textWidth(g, ui::F_SMALL, hs) + 34);
+                heart(g, hx + 9, my, 7, ui::alpha(rgb(0xff4d8d), ra));
+                gfx::text(g, ui::F_SMALL, hs, hx + 21, my - sH / 2, ui::alpha(ui::MUTED, ra));
+            }
             if (r.streak > 0) {
                 const float fx = rx + cw - 22 - scoreW - streakW - 6;
                 flame(g, fx + 8, my, 7, ui::alpha(rgb(0xff7a00), ra), ui::alpha(rgb(0xffd23f), ra), 0);
@@ -2360,6 +2393,188 @@ struct ProgressUI {
                                        : std::to_string(b.players) + " " + tr(K::ProgPlayers);
             gfx::text(g, ui::F_SMALL, foot, x0, ui::H - 30 - sH, ui::alpha(ui::MUTED, a));
         }
+        {
+            const char* lb = tr(K::ProgSeeProfile);
+            const float lw2 = gfx::textWidth(g, ui::F_SMALL, lb);
+            gfx::text(g, ui::F_SMALL, lb, x0 + cw - lw2, ui::H - 30 - sH, ui::alpha(ui::MUTED, a));
+            buttonGlyph(g, x0 + cw - lw2 - 34, ui::H - 30 - sH + (sH - 24) / 2, "A", XA);
+        }
+    }
+
+    // ----- Perfil de um jogador (A na lista) e corações -----
+    std::vector<rank::Row> shownRows; int boardSel = 0;
+    bool profOpen = false; int profIdx = 0; rank::Row prof; uint64_t profAt = 0, heartAt = 0, heartMsgAt = 0; K heartMsg = K::None; bool heartBusy = false;
+    void openProfile(int i) {
+        if (i < 0 || i >= (int)shownRows.size()) return;
+        profIdx = i; prof = shownRows[(size_t)i]; profOpen = true; profAt = SDL_GetTicks(); heartAt = 0; heartMsg = K::None; heartBusy = false;
+        play(uisound::SELECT);
+    }
+    void giveHeart() {
+        if (heartBusy) return;
+        auto say = [&](K k) { heartMsg = k; heartMsgAt = SDL_GetTicks(); play(uisound::BUMP); };
+        if (prof.me) return say(K::ProgHeartSelf);
+        if (p->gaveHeart(prof.id)) return say(K::ProgHeartAlready);
+        if (prof.id <= 0 || !net) return say(K::ProgHeartFail);
+        if (p->level() < 3) return say(K::ProgHeartLevel);
+        net->heart(p->uid, p->key, prof.id); heartBusy = true; heartMsg = K::ProgHeartSending; heartMsgAt = SDL_GetTicks();
+        play(uisound::SELECT);
+    }
+    void pollHeart() {
+        if (!heartBusy || !net) return;
+        int forId = 0, count = 0; string err;
+        const rank::State st = net->heartStatus(forId, count, err);
+        if (st == rank::LOADING || st == rank::IDLE) return;
+        heartBusy = false; net->heartSeen(); heartMsgAt = SDL_GetTicks();
+        if (st == rank::READY) {
+            p->markHeart(forId);
+            for (auto& r : shownRows) if (r.id == forId) r.hearts = count;
+            if (prof.id == forId) prof.hearts = count;
+            heartMsg = K::ProgHeartSent; heartAt = SDL_GetTicks(); play(uisound::UPD_READY);
+            return;
+        }
+        if (err == "already") p->markHeart(forId);
+        heartMsg = err == "already" ? K::ProgHeartAlready : err == "self" ? K::ProgHeartSelf : err == "level" ? K::ProgHeartLevel
+                 : err == "limit" ? K::ProgHeartLimit : K::ProgHeartFail;
+        play(uisound::BUMP);
+    }
+    void profileInput(Input& in) {
+        const int n = (int)shownRows.size();
+        if (in.hit(Input::B)) { profOpen = false; play(uisound::BACK); return; }
+        if (in.fired[Input::LEFT]) { in.hit(Input::LEFT); if (profIdx > 0) { boardSel = profIdx - 1; openProfile(profIdx - 1); } else play(uisound::BUMP); }
+        if (in.hit(Input::RIGHT)) { if (profIdx + 1 < n) { boardSel = profIdx + 1; openProfile(profIdx + 1); } else play(uisound::BUMP); }
+        if (in.hit(Input::A)) giveHeart();
+    }
+    void drawProfile(gfx::Gfx& g, i18n::Lang lang, double t) {
+        if (!profOpen) return;
+        pollHeart();
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const uint64_t now = SDL_GetTicks();
+        const float k = ui::fxOff() ? 1 : easeOut(float(now - profAt) / 300.f);
+        const float sH = g.fonts[ui::F_SMALL].lineH, tH = g.fonts[ui::F_TINY].lineH, hH = g.fonts[ui::F_H2].lineH, bH = g.fonts[ui::F_BODY].lineH;
+        const Color gold = rgb(0xffd23f), pink = rgb(0xff4d8d);
+        gfx::rect(g, -400, -400, ui::W + 800, ui::H + 800, {0, 0, 0, 0.78f * k}, 0);
+        const float P = std::min(940.f, ui::W - 60), PH = std::min(640.f, ui::H - 40), L = (ui::W - P) / 2, T = (ui::H - PH) / 2 + (1 - k) * 30;
+        gfx::shadow(g, L, T + 12, P, PH, 28, 40, 0.7f * k);
+        gfx::rect(g, L, T, P, PH, ui::alpha(ui::SURFACE, k), 26);
+        // faixa no topo com as cores do posto
+        const auto& rk = prog::rankInfo(prog::rankOf(std::max(1, prof.level)));
+        gfx::hgrad(g, L, T, P, 118, ui::alpha(rgb(rk.c1), 0.85f * k), ui::alpha(ui::mix(rgb(rk.c2), ui::A1, 0.5f), 0.85f * k), 26);
+        gfx::rect(g, L, T + 92, P, 26, ui::alpha(ui::SURFACE, k), 0);
+        gfx::vgrad(g, L, T + 60, P, 34, Color{0, 0, 0, 0}, ui::alpha(ui::SURFACE, 0.6f * k), 0);
+        // avatar: nível no círculo do posto, com a moldura
+        const float ar = 50, acx = L + 44 + ar, acy = T + 92;
+        circle(g, acx, acy, ar + 6, ui::alpha(ui::SURFACE, k));
+        if (prof.frame > 0 && prof.frame < prog::FRAME_COUNT) frameRing(g, prof.frame, acx, acy, ar, t, k);
+        gfx::vgrad(g, acx - ar, acy - ar, 2 * ar, 2 * ar, ui::alpha(rgb(rk.c2), k), ui::alpha(rgb(rk.c1), k), ar);
+        gfx::text(g, ui::F_H2, std::to_string(std::max(1, prof.level)), acx, acy - hH / 2, ui::alpha(ui::TEXT, k), 1);
+        const float nx = acx + ar + 24, nw = L + P - 40 - nx;
+        const string name = prof.name + (prof.me ? string("  (") + tr(K::ProgYou) + ")" : "");
+        gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, name, nw), nx, T + 100, ui::alpha(ui::TEXT, k));
+        const auto& ti = prog::titleInfo(std::clamp(prof.title, 0, prog::TITLE_COUNT - 1));
+        string sub = string(ti.name.get(lang)) + "  ·  " + rk.name.get(lang) + "  ·  #" + std::to_string(prof.rank);
+        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, sub, nw), nx, T + 104 + hH, ui::alpha(rgb(ti.color), k));
+        // quatro números
+        const float sy = T + 178, gap = 12, cw4 = (P - 80 - 3 * gap) / 4, ch = sH + hH + tH + 60;
+        auto stat = [&](int i, const string& label, const string& value, const string& foot) {
+            const float x = L + 40 + i * (cw4 + gap);
+            gfx::rect(g, x, sy, cw4, ch, ui::alpha(ui::SURFACE2, k), 16);
+            gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, label, cw4 - 28), x + 16, sy + 12, ui::alpha(ui::MUTED, k));
+            gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, value, cw4 - 28), x + 16, sy + 16 + sH, ui::alpha(ui::TEXT, k));
+            gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, foot, cw4 - 28), x + 16, sy + 22 + sH + hH, ui::alpha(ui::FAINT, k));
+            return x;
+        };
+        const float x0s = stat(0, tr(K::ProfStreak), fmtN(tr(K::ProfDays), prof.streak), fmtN(tr(K::ProfBest), std::max(prof.best, prof.streak)));
+        if (prof.streak > 0) flame(g, x0s + cw4 - 26, sy + 24, 10, ui::alpha(rgb(0xff7a00), k), ui::alpha(gold, k), t);
+        for (int d = 0; d < 7; ++d) {  // últimos 7 dias, hoje à direita
+            const bool on = (prof.act >> (6 - d)) & 1;
+            gfx::rect(g, x0s + 16 + d * 17, sy + ch - 24, 13, 13, ui::alpha(on ? rgb(0xf97316) : rgb(0x3a3a42), k), 4);
+        }
+        stat(1, tr(K::ProfPoints), std::to_string(prof.score) + " " + tr(K::ProgXp), "");
+        stat(2, tr(K::ProfVideos), std::to_string(prof.videos), fmtN(tr(K::ProfMinutes), prof.minutes));
+        int achN = 0; for (int i = 0; i < prog::ACH_COUNT; ++i) achN += (prof.ach >> i) & 1;
+        stat(3, tr(K::ProfAch), std::to_string(achN) + " / " + std::to_string(prog::ACH_COUNT), "");
+        // conquistas ganhas (até 10)
+        const float by = sy + ch + 22, leftW = P - 80 - 320 - 20;
+        gfx::text(g, ui::F_SMALL, tr(K::ProfAch), L + 40, by, ui::alpha(ui::MUTED, k));
+        {
+            float mx = L + 40 + 22; const float my = by + sH + 34; int shown = 0;
+            for (int i = prog::ACH_COUNT - 1; i >= 0 && shown < 10; --i) {  // as mais difíceis primeiro
+                if (!((prof.ach >> i) & 1)) continue;
+                if (mx + 22 > L + 40 + leftW) break;
+                const auto& in = prog::achInfo(i);
+                const float ap = ui::fxOff() ? 1 : easeOut((float(now - profAt) - 200 - shown * 60) / 300.f);
+                circle(g, mx, my, 21 * ap, ui::alpha(ui::mix(rgb(in.color), rgb(0xffffff), 0.25f), k));
+                circle(g, mx, my, 17 * ap, ui::alpha(rgb(in.color), k));
+                star(g, mx, my, 9 * ap, ui::alpha(rgb(0xffffff), k));
+                mx += 52; ++shown;
+            }
+            if (!shown) gfx::text(g, ui::F_BODY, tr(K::ProfAchNone), L + 40, my - bH / 2, ui::alpha(ui::FAINT, k));
+        }
+        // corações
+        const float hx = L + P - 40 - 320, hy = by - 6, hw = 320, hh = L + P > 0 ? (T + PH - 70) - hy : 0;
+        gfx::vgrad(g, hx, hy, hw, hh, ui::alpha(rgb(0x3a0d22), k), ui::alpha(ui::SURFACE2, k), 18);
+        gfx::rect(g, hx + 0.5f, hy + 0.5f, hw - 1, hh - 1, ui::alpha(pink, 0.22f * k), 18, 1.2f);
+        const float beat = ui::reduced() ? 0 : std::max(0.f, float(std::sin(t * 6))) * 0.12f, pop = heartAt && now - heartAt < 500 ? 0.4f * (1 - (now - heartAt) / 500.f) : 0;
+        if (!ui::reduced()) circle(g, hx + 40, hy + 42, 26, ui::alpha(pink, 0.18f * k), 12);
+        heart(g, hx + 40, hy + 40, 18 * (1 + beat + pop), ui::alpha(pink, k));
+        gfx::text(g, ui::F_H2, std::to_string(prof.hearts), hx + 74, hy + 22, ui::alpha(ui::TEXT, k));
+        gfx::text(g, ui::F_TINY, tr(K::ProgHearts), hx + 74 + gfx::textWidth(g, ui::F_H2, std::to_string(prof.hearts)) + 8, hy + 22 + hH - tH - 4, ui::alpha(ui::MUTED, k));
+        const int cyc = prof.hearts % 10;
+        for (int i = 0; i < 10; ++i) gfx::rect(g, hx + 20 + i * 28.5f, hy + 76, 24, 8, ui::alpha(i < cyc ? pink : rgb(0x3a3a42), k), 4);
+        gfx::text(g, ui::F_TINY, prof.me ? string(tr(K::ProgHeartsRule)) : fmtN(tr(K::ProgHeartsLeft), 10 - cyc), hx + 20, hy + 92, ui::alpha(ui::MUTED, k));
+        const bool given = prof.me || p->gaveHeart(prof.id);
+        const char* bl = tr(K::ProgGiveHeart);
+        const float bw = gfx::textWidth(g, ui::F_SMALL, bl) + 92, bxx = hx + (hw - bw) / 2, byy = hy + hh - 52 - 16;
+        if (heartMsg != K::None && (now - heartMsgAt < 2600 || heartBusy || given)) {
+            const char* m = tr(heartMsg == K::None ? K::ProgHeartAlready : heartMsg);
+            gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, m, hw - 30), hx + hw / 2, byy + (52 - sH) / 2, ui::alpha(heartMsg == K::ProgHeartSent ? pink : ui::MUTED, k), 1);
+        } else if (given) gfx::text(g, ui::F_SMALL, tr(prof.me ? K::ProgHeartSelf : K::ProgHeartAlready), hx + hw / 2, byy + (52 - sH) / 2, ui::alpha(ui::MUTED, k), 1);
+        else notices::bigButton(g, bxx, byy, "A", XA, bl, true, k);
+        // corações subindo depois de enviar
+        if (heartAt && !ui::reduced() && now - heartAt < 1400) {
+            for (int i = 0; i < 9; ++i) {
+                const float ph = clamp01((now - heartAt - i * 45) / 1100.f); if (ph <= 0) continue;
+                const float dx = std::sin(i * 2.4f) * 70 * ph, dy = -150 * easeOut(ph);
+                heart(g, hx + 40 + dx, hy + 40 + dy, 10 * (1 - 0.5f * ph), ui::alpha(pink, k * (1 - ph)));
+            }
+        }
+        // dicas
+        float fx = L + 40; const float fy = T + PH - 46;
+        if (!given) fx = hintRow(g, fx, fy, "A", XA, tr(K::ProgGiveHeart), k);
+        if (shownRows.size() > 1) fx = hintRow(g, fx, fy, "<>", XG, tr(K::ProfOther), k);
+        hintRow(g, fx, fy, "B", XB, tr(K::Close), k);
+    }
+    float hintRow(gfx::Gfx& g, float x, float y, const char* glyph, Color c, const char* label, float a) {
+        const float gw = buttonGlyph(g, x, y, glyph, ui::alpha(c, a));
+        gfx::text(g, ui::F_SMALL, label, x + gw + 8, y + (24 - g.fonts[ui::F_SMALL].lineH) / 2, ui::alpha(ui::MUTED, a));
+        return x + gw + 8 + gfx::textWidth(g, ui::F_SMALL, label) + 26;
+    }
+    // Quanto falta para salvar no servidor (a cada 10 min, só quando a EXP muda).
+    void drawSaveStatus(gfx::Gfx& g, i18n::Lang lang, double t, float right, float cy, float a) {
+        if (!p || !p->active || !p->welcomed || !net) return;
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const uint64_t now = SDL_GetTicks();
+        string label; Color c = ui::MUTED; float frac = 1;
+        const bool saved = net->accepted() == p->xp;
+        if (saved) { label = tr(K::ProgSaved); c = rgb(0x4ade80); }
+        else if (submitted == p->xp && submitAt && now - submitAt < 15000) label = tr(K::ProgSaving);
+        else {
+            uint64_t due = submitAt ? submitAt + 600000 : 30000;
+            if (submitSoonAt) due = std::min(due, submitSoonAt);
+            if (now >= due) label = tr(K::ProgSaving);
+            else {
+                const int sec = int((due - now + 999) / 1000);
+                char b[16]; std::snprintf(b, sizeof b, "%d:%02d", sec / 60, sec % 60);
+                char m[96]; std::snprintf(m, sizeof m, tr(K::ProgSaveIn), b); label = m;
+                frac = submitAt ? clamp01(float(now - submitAt) / 600000.f) : 0;
+            }
+        }
+        const float sH = g.fonts[ui::F_SMALL].lineH, w = gfx::textWidth(g, ui::F_SMALL, label);
+        gfx::text(g, ui::F_SMALL, label, right, cy - sH / 2, ui::alpha(c, a), 2);
+        const float rx = right - w - 16;
+        ring(g, rx, cy, 9, frac, ui::alpha(c, a), ui::alpha(ui::SURFACE2, a), 3);
+        if (saved) check(g, rx, cy, 7, ui::alpha(c, a));
+        (void)t;
     }
 
     // Ícone de um objeto (tile da aba Objetos e "Próximo desbloqueio"), centrado em (icx, icy), ~36 px.

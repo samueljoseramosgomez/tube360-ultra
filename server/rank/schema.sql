@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS players (
   pgrp    INTEGER NOT NULL DEFAULT 0,
   pwxp    INTEGER NOT NULL DEFAULT 0,
   lres    INTEGER NOT NULL DEFAULT 0,  -- resultado de la semana anterior: 1 subió, -1 bajó, 0 se quedó
+  videos  INTEGER NOT NULL DEFAULT 0,  -- perfil (5.5.1): vídeos vistos, minutos, mejor racha, logros (bits) y días activos (7 bits)
+  minutes INTEGER NOT NULL DEFAULT 0,
+  best    INTEGER NOT NULL DEFAULT 0,
+  ach     INTEGER NOT NULL DEFAULT 0,
+  act     INTEGER NOT NULL DEFAULT 0,
+  hearts  INTEGER NOT NULL DEFAULT 0,  -- corazones recibidos (total)
+  hbonus  INTEGER NOT NULL DEFAULT 0,  -- EXP de corazones recibida (ya sumada en xp): +100 cada 10
   updated INTEGER NOT NULL,
   created INTEGER NOT NULL
 );
@@ -30,3 +37,11 @@ CREATE INDEX IF NOT EXISTS players_code ON players (code);
 CREATE INDEX IF NOT EXISTS players_group ON players (week, grp);
 CREATE INDEX IF NOT EXISTS players_pgroup ON players (pweek, pgrp);
 CREATE INDEX IF NOT EXISTS players_league ON players (week, league);
+-- Corazones (5.5.1): uno por día de cada jugador a cada otro. Las filas de días viejos se borran solas.
+CREATE TABLE IF NOT EXISTS hearts (
+  giver  TEXT NOT NULL,
+  target INTEGER NOT NULL,  -- rowid del jugador que lo recibe
+  day    INTEGER NOT NULL,
+  PRIMARY KEY (giver, day, target)
+);
+CREATE INDEX IF NOT EXISTS hearts_day ON hearts (day);

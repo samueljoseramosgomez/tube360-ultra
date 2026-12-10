@@ -20,10 +20,12 @@ namespace rank {
 using std::string;
 enum State { IDLE, LOADING, READY, OFFLINE, NO_SERVER };
 enum BoardId { WEEK, GLOBAL, LEAGUE, BOARD_COUNT };  // LEAGUE: meu grupo da liga (servidor 5.4)
-struct Row { int rank = 0; string name; int level = 0, score = 0, streak = 0; bool me = false; int frame = 0, title = 0; };
+struct Row { int rank = 0; string name; int level = 0, score = 0, streak = 0; bool me = false; int frame = 0, title = 0;
+             int id = 0, hearts = 0, videos = 0, minutes = 0, best = 0, act = 0; uint32_t ach = 0; };  // perfil (servidor 5.5.1; id 0 = sem perfil)
 struct Board { State state = IDLE; std::vector<Row> rows; int players = 0, myRank = 0, myScore = 0; uint64_t at = 0;
                int league = -1, promote = 0, demote = 0, result = 0; };  // liga: -1 = servidor sem ligas
-struct Snapshot { string uid, key, name; int xp = 0, level = 1, streak = 0, week = 0, weekXp = 0, frame = 0, title = 0; string version; };
+struct Snapshot { string uid, key, name; int xp = 0, level = 1, streak = 0, week = 0, weekXp = 0, frame = 0, title = 0; string version;
+                  int videos = 0, minutes = 0, best = 0, act = 0; uint32_t ach = 0; };
 
 inline string urlEncode(const string& s) {
     static const char* hex = "0123456789ABCDEF";
@@ -59,6 +61,11 @@ inline bool parseBoard(const string& body, Board& b) {
         Row r; r.rank = std::atoi(f[0].c_str()); r.name = f[1].substr(0, 40); r.level = std::atoi(f[2].c_str());
         r.score = std::atoi(f[3].c_str()); r.streak = std::atoi(f[4].c_str()); r.me = f[5] == "1";
         if (f.size() >= 8) { r.frame = std::atoi(f[6].c_str()); r.title = std::atoi(f[7].c_str()); }  // marco e título (5.1)
+        if (f.size() >= 15) {  // perfil (5.5.1): id, corações, vídeos, minutos, melhor sequência, conquistas, dias ativos
+            r.id = std::max(0, std::atoi(f[8].c_str())); r.hearts = std::max(0, std::atoi(f[9].c_str()));
+            r.videos = std::max(0, std::atoi(f[10].c_str())); r.minutes = std::max(0, std::atoi(f[11].c_str()));
+            r.best = std::max(0, std::atoi(f[12].c_str())); r.ach = uint32_t(std::strtoul(f[13].c_str(), nullptr, 10)); r.act = std::atoi(f[14].c_str()) & 127;
+        }
         if (r.rank > 0) b.rows.push_back(r);
     }
     return header;
@@ -82,6 +89,10 @@ struct Client {
     // Usar o código de um amigo: estado, motivo do erro ("bad_code", "not_found"...), EXP total e nome de quem convidou.
     bool wantRefer = false; string referUid, referKey, referCode;
     State referState = IDLE; string referError, referName; int referBonus = 0;
+    // Corações: total recebido e EXP de corações (resposta do envio; -1 = sem resposta nova); envio de um coração.
+    int gotHearts = -1, gotHeartXp = 0;
+    bool wantHeart = false; string heartUid, heartKey; int heartTo = 0;
+    State heartState = IDLE; string heartError; int heartCount = 0, heartFor = 0;
 
     void start(const string& directory, const string& id) {
         dir = directory; uid = id;
@@ -121,10 +132,22 @@ struct Client {
         lock(); bool got = gotBonus >= 0; if (got) { total = gotBonus; friends = gotFriends; referred = gotReferred; gotBonus = -1; } unlock();
         return got;
     }
+    bool takeHearts(int& hearts, int& xp) {
+        lock(); bool got = gotHearts >= 0; if (got) { hearts = gotHearts; xp = gotHeartXp; gotHearts = -1; } unlock();
+        return got;
+    }
+    void heart(const string& id, const string& key, int to) {
+        lock(); heartUid = id; heartKey = key; heartTo = to; wantHeart = true; heartState = LOADING; heartError.clear(); heartFor = to; unlock();
+    }
+    State heartStatus(int& forId, int& count, string& err) {
+        lock(); State st = heartState; forId = heartFor; count = heartCount; err = heartError; unlock();
+        return st;
+    }
+    void heartSeen() { lock(); if (heartState != LOADING) heartState = IDLE; unlock(); }
     // Outra conta: outro jogador. Esquece as tabelas (o "você" mudou) e o envio pendente.
     void setUid(const string& id) {
         lock();
-        if (uid != id) { uid = id; wantSubmit = false; wantRefer = false; sentXp = -1; gotBonus = -1; referState = IDLE; for (auto& bd : boards) bd = Board{}; }
+        if (uid != id) { uid = id; wantSubmit = false; wantRefer = false; wantHeart = false; sentXp = -1; gotBonus = -1; gotHearts = -1; referState = heartState = IDLE; for (auto& bd : boards) bd = Board{}; }
         unlock();
     }
     Board board(BoardId b) { lock(); Board copy = boards[b]; unlock(); return copy; }
@@ -165,10 +188,11 @@ struct Client {
             lock();
             bool doSubmit = wantSubmit; Snapshot s = pending; wantSubmit = false;
             bool doRefer = wantRefer; string rUid = referUid, rKey = referKey, rCode = referCode; wantRefer = false;
+            bool doHeart = wantHeart; string hUid = heartUid, hKey = heartKey; int hTo = heartTo; wantHeart = false;
             int which = want[WEEK] ? WEEK : want[GLOBAL] ? GLOBAL : want[LEAGUE] ? LEAGUE : -1;
             if (which >= 0) want[which] = false;
             unlock();
-            if (!doSubmit && !doRefer && which < 0) continue;
+            if (!doSubmit && !doRefer && !doHeart && which < 0) continue;
             string b = resolve(*net);
 #ifndef __XSDK__
             // Testes no PC: tabela lida de um arquivo; respostas de envio e de convite pelo ambiente.
@@ -178,6 +202,7 @@ struct Client {
             if (b.empty()) {
                 lock(); for (auto& bd : boards) if (bd.state == LOADING) { bd.state = NO_SERVER; bd.at = SDL_GetTicks(); }
                 if (doRefer) { referState = NO_SERVER; referError = "offline"; }
+                if (doHeart) { heartState = NO_SERVER; heartError = "offline"; }
                 unlock();
                 continue;
             }
@@ -186,7 +211,9 @@ struct Client {
                 r.body = "uid=" + urlEncode(s.uid) + "&key=" + urlEncode(s.key) + "&name=" + urlEncode(s.name) +
                          "&xp=" + std::to_string(s.xp) + "&level=" + std::to_string(s.level) + "&streak=" + std::to_string(s.streak) +
                          "&week=" + std::to_string(s.week) + "&wxp=" + std::to_string(s.weekXp) + "&frame=" + std::to_string(s.frame) +
-                         "&title=" + std::to_string(s.title) + "&v=" + urlEncode(s.version);
+                         "&title=" + std::to_string(s.title) + "&v=" + urlEncode(s.version) +
+                         "&videos=" + std::to_string(s.videos) + "&minutes=" + std::to_string(s.minutes) + "&best=" + std::to_string(s.best) +
+                         "&ach=" + std::to_string(s.ach) + "&act=" + std::to_string(s.act);
 #ifndef __XSDK__
                 decltype(net->send(r)) res;
                 if (fakeBoard) { if (const char* fs = std::getenv("XT_RANK_SUBMIT")) { res.status = 200; res.body = fs; for (char& c : res.body) if (c == '|') c = '\t'; } }
@@ -198,6 +225,7 @@ struct Client {
                     auto f = split(res.body, '\t');
                     lock(); sentXp = s.xp;
                     if (f.size() >= 6 && s.uid == uid) { gotBonus = std::max(0, std::atoi(f[3].c_str())); gotFriends = std::atoi(f[4].c_str()); gotReferred = f[5].compare(0, 1, "1") == 0; }
+                    if (f.size() >= 8 && s.uid == uid) { gotHearts = std::max(0, std::atoi(f[6].c_str())); gotHeartXp = std::max(0, std::atoi(f[7].c_str())); }
                     unlock();
                 }
                 LOG("ranking: envio http %ld %s", res.status, res.body.substr(0, 40).c_str());
@@ -221,6 +249,25 @@ struct Client {
                 } else { referState = OFFLINE; referError = f.size() >= 2 && f[0] == "err" ? f[1] : string("offline"); }
                 unlock();
                 LOG("ranking: convite http %ld %s", res.status, body.substr(0, 20).c_str());
+            }
+            if (doHeart) {
+                yt::Request r; r.url = b + "v1/heart"; r.form = true; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 1024;
+                r.body = "uid=" + urlEncode(hUid) + "&key=" + urlEncode(hKey) + "&to=" + std::to_string(hTo);
+#ifndef __XSDK__
+                decltype(net->send(r)) res;
+                if (fakeBoard) { if (const char* fh = std::getenv("XT_RANK_HEART")) { res.status = 200; res.body = fh; for (char& c : res.body) if (c == '|') c = '\t'; } }
+                else res = net->send(r);
+#else
+                auto res = net->send(r);
+#endif
+                string body = res.body; while (!body.empty() && (body.back() == '\n' || body.back() == '\r')) body.pop_back();
+                auto f = split(body, '\t');
+                lock();
+                if (hUid != uid) {}  // trocou de conta no meio: descarta
+                else if (res.status == 200 && f.size() >= 2 && f[0] == "ok") { heartState = READY; heartCount = std::max(0, std::atoi(f[1].c_str())); }
+                else { heartState = OFFLINE; heartError = f.size() >= 2 && f[0] == "err" ? f[1] : string("offline"); }
+                unlock();
+                LOG("ranking: coracao http %ld %s", res.status, body.substr(0, 20).c_str());
             }
             if (which >= 0) {
                 yt::Request r; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 16384;

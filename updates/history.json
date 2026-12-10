@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60501,
+   "version": "5.5.1",
+   "notes": {
+    "en": "Player profiles in the league and global lists, and hearts: every 10 hearts received give +100 XP. Progress shows a countdown to the next save.",
+    "pt": "Perfis dos jogadores na liga e no top global, e corações: cada 10 corações recebidos dão +100 EXP. O Progresso mostra quanto falta para salvar.",
+    "es": "Perfiles de jugadores en la liga y el top global, y corazones: cada 10 corazones recibidos dan +100 EXP. Progreso muestra cuánto falta para el próximo guardado."
+   }
+  },
+  {
    "build": 60500,
    "version": "5.5.0",
    "notes": {
