@@ -33,6 +33,7 @@ struct Settings {
   int animations = 0;  // 0 completas (sempre), 1 automáticas, 2 reduzidas, 3 desligadas (ui::fxSetting)
   int uiSounds = 2;  // 0 desligado, 1 clássico, 2 bolha (uisound::Theme)
   bool rgbSelector = true;  // seletor de cartões/categorias: RGB animado ou branco clássico
+  bool musicLevel = true, musicVisual = true, musicSync = true; int musicFade = 0;  // 5.7.7: volumen igualado y transición entre canciones (0, 3, 6, 10 s)
   bool seekPreview = true, mostWatched = true;  // 5.7.2: miniatura ao adiantar e curva "lo más visto" na barra
   int hintStyle = 2;  // pistas do reprodutor: 0 clássicas, 1 mini controle, 2 controle que aponta, 3 botão animado
   int playerBar = 1;  // estilo da barra do player: 0 clássico, 1 android, 2 vidro, 3 mínimo, 4 x360, 5 neon
@@ -80,6 +81,10 @@ struct Settings {
         else if (key == "selector") rgbSelector = val != "classic";
         else if (key == "seek_preview") seekPreview = val != "off";
         else if (key == "most_watched") mostWatched = val != "off";
+        else if (key == "music_level") musicLevel = val != "off";
+        else if (key == "music_visual") musicVisual = val != "off";
+        else if (key == "music_sync") musicSync = val != "off";
+        else if (key == "music_fade") { int v = std::atoi(val.c_str()); musicFade = v >= 10 ? 10 : v >= 6 ? 6 : v >= 3 ? 3 : 0; }
         else if (key == "hint_style") hintStyle = val == "classic" ? 0 : val == "mini" ? 1 : val == "animated" ? 3 : 2;
         else if (key == "settings_layout") settingsLayout = val == "tabs" ? 0 : val == "categories" ? 1 : 2;
         else if (key == "audio_channels") surround = val == "5.1" ? 3 : val == "3d" ? 2 : val == "wide" ? 1 : 0;
@@ -168,6 +173,7 @@ struct Settings {
     ok = ok && std::fprintf(f,"seek_preview=%s\nmost_watched=%s\nhint_style=%s\n",seekPreview ? "on" : "off",mostWatched ? "on" : "off",
                             hintStyle == 0 ? "classic" : hintStyle == 1 ? "mini" : hintStyle == 3 ? "animated" : "pointer") > 0;
     ok = ok && std::fprintf(f,"shorts=%s\nerror_reports=%s\nui_sounds=%s\nselector=%s\nplayer_bar=%s\nandroid_color=%s\n",hideShorts ? "hide" : "row",errorReports ? "on" : "off",uiSounds == 0 ? "off" : uiSounds == 2 ? "bubble" : "classic",rgbSelector ? "rgb" : "classic",barNames[std::clamp(playerBar,0,5)],colorNames[std::clamp(androidColor,0,4)]) > 0;
+    ok = ok && std::fprintf(f,"music_level=%s\nmusic_fade=%d\nmusic_visual=%s\nmusic_sync=%s\n",musicLevel ? "on" : "off",musicFade,musicVisual ? "on" : "off",musicSync ? "on" : "off") > 0;
     if (std::fclose(f) != 0) ok = false;
     if (ok) ok = std::rename(tmp.c_str(), dest.c_str()) == 0;
     if (!ok) std::remove(tmp.c_str());

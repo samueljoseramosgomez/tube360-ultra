@@ -30,7 +30,11 @@ struct PhoneSearch {
     std::atomic_bool quit{false};
     std::atomic_int lang{0};
     std::string token, ip, pending;
-    std::deque<std::string> keys;  // botões do mini controle: up, down, left, right, ok, back
+    std::deque<std::string> keys;
+    // Modo fiesta (5.7.7): pedidos de música (nome, busca) e o estado que o celular mostra (JSON feito pelo main).
+    struct PartyAsk { std::string who, query; };
+    std::deque<PartyAsk> party;
+    std::string partyState = "{}";  // botões do mini controle: up, down, left, right, ok, back
     int port = 0;
     uint64_t revision = 0;  // muda quando a URL muda (IP ou porta)
 
@@ -63,6 +67,21 @@ struct PhoneSearch {
         if (got) { out = keys.front(); keys.pop_front(); }
         SDL_UnlockMutex(mu);
         return got;
+    }
+    bool takeParty(std::string& who, std::string& query) {
+        SDL_LockMutex(mu);
+        bool got = !party.empty();
+        if (got) { who = party.front().who; query = party.front().query; party.pop_front(); }
+        SDL_UnlockMutex(mu);
+        return got;
+    }
+    void setPartyState(const std::string& json) { SDL_LockMutex(mu); partyState = json; SDL_UnlockMutex(mu); }
+    // URL da página de pedidos (o mesmo token do controle).
+    std::string partyUrl() {
+        SDL_LockMutex(mu);
+        std::string u = ip.empty() || !port ? std::string{} : "http://" + ip + ":" + std::to_string(port) + "/p?k=" + token;
+        SDL_UnlockMutex(mu);
+        return u;
     }
     bool take(std::string& out) {
         SDL_LockMutex(mu);
@@ -139,6 +158,9 @@ input:focus{border-color:#ff0f3c}
 .media button{width:64px;height:64px;border:0;border-radius:50%;background:#24242b;color:#f5f5f7;display:flex;align-items:center;justify-content:center}
 .media svg{width:28px;height:28px;fill:currentColor}.media .pp{background:#ff0f3c;color:#fff}
 .media button.on{transform:scale(.9);background:#3a3a44}.media .pp.on{background:#d40c32}
+.party{display:block;margin:22px auto 0;text-align:center;padding:.95rem 1rem;border-radius:18px;font-weight:700;color:#fff;text-decoration:none;
+ background:linear-gradient(90deg,#ff0f3c,#a855f7,#22d3ee);background-size:200% 100%;animation:sl 4s linear infinite}
+@keyframes sl{to{background-position:200% 0}}
 )CSS";
         out += "</style></head><body><main><h1>" + t(i18n::Key::PhonePageTitle) + "</h1><p>" + t(i18n::Key::PhonePageHint) + "</p>"
             "<form id=\"f\"><input id=\"q\" type=\"search\" enterkeyhint=\"search\" autocomplete=\"off\" maxlength=\"200\">"
@@ -155,6 +177,7 @@ input:focus{border-color:#ff0f3c}
             "<button class=\"pp\" data-k=\"playpause\" aria-label=\"play/pause\"><svg viewBox=\"0 0 24 24\"><path d=\"M5 5l8 7-8 7zM14 5h2v14h-2zM18 5h2v14h-2z\"/></svg></button>"
             "<button class=\"vu\" data-k=\"volup\" data-r=\"1\" aria-label=\"volume up\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 9h4l5-4v14l-5-4H4zM17 8h2v3h3v2h-3v3h-2v-3h-3v-2h3z\"/></svg></button>"
             "</div>"
+            "<a class=\"party\" href=\"/p?k=" + token + "\">\xF0\x9F\x8E\x89 " + t(i18n::Key::PartyPageOpen) + "</a>"
             "</main><script>";
         out += "var EXP='" + j(i18n::Key::PhonePageExpired) + "',ERR='" + j(i18n::Key::PhonePageError) + "',SENT='" + j(i18n::Key::PhonePageSent) + "';";
         out += R"JS(
@@ -170,6 +193,64 @@ document.querySelectorAll('[data-k]').forEach(function(b){var wait,rep;
   if(b.dataset.r)wait=setTimeout(function(){rep=setInterval(function(){key(b.dataset.k);},130);},420);});
  ['pointerup','pointerleave','pointercancel'].forEach(function(ev){b.addEventListener(ev,stop);});
  b.addEventListener('contextmenu',function(e){e.preventDefault();});});
+)JS";
+        out += "</script></body></html>";
+        return out;
+    }
+
+    // Página do modo fiesta: nome (guardado no celular), pedido, o que toca e a fila com quem pediu.
+    std::string partyPage() const {
+        auto l = i18n::Lang(lang.load());
+        auto t = [&](i18n::Key k) { return html(i18n::get(l, k)); };
+        auto j = [&](i18n::Key k) { return js(i18n::get(l, k)); };
+        bool rtl = l == i18n::Lang::AR;
+        std::string out = std::string("<!doctype html><html lang=\"") + i18n::code(l) + "\"" + (rtl ? " dir=\"rtl\"" : "") + "><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,user-scalable=no\"><title>Tube360</title><style>";
+        out += R"CSS(
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,sans-serif;color:#f5f5f7;min-height:100vh;background:#0b0b0e;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:-40%;background:conic-gradient(from 0deg,#ff0f3c33,#a855f733,#22d3ee33,#ffd23f33,#ff0f3c33);filter:blur(60px);animation:spin 18s linear infinite;z-index:-1}
+@keyframes spin{to{transform:rotate(360deg)}}
+main{width:min(94vw,460px);margin:0 auto;padding:22px 0 40px}
+h1{font-size:1.6rem;margin:.2rem 0 1rem;background:linear-gradient(90deg,#fff,#ffd23f,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent}
+input{width:100%;font-size:1.1rem;padding:.85rem 1rem;border-radius:16px;border:2px solid #2a2a33;background:#18181dcc;color:#f5f5f7;outline:none;margin-bottom:10px}
+input:focus{border-color:#a855f7}
+button{width:100%;font-size:1.15rem;padding:.95rem;border:0;border-radius:16px;font-weight:800;color:#fff;background:linear-gradient(90deg,#ff0f3c,#a855f7);box-shadow:0 8px 24px #a855f755}
+button:active{transform:scale(.97)}
+#s{min-height:1.4em;margin:.7rem 0;text-align:center;font-weight:600}
+.card{background:#18181dcc;border:1px solid #2a2a33;border-radius:18px;padding:14px 16px;margin-top:14px;backdrop-filter:blur(8px)}
+.lbl{color:#a1a1aa;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
+.now{font-size:1.15rem;font-weight:700}.by{color:#ffd23f;font-size:.85rem;font-weight:600}
+.eq{display:inline-flex;gap:3px;height:16px;align-items:flex-end;margin-inline-end:8px;vertical-align:-2px}
+.eq i{width:4px;background:#22d3ee;border-radius:2px;animation:b .9s ease-in-out infinite}.eq i:nth-child(2){animation-delay:.2s}.eq i:nth-child(3){animation-delay:.45s}
+@keyframes b{0%,100%{height:20%}50%{height:100%}}
+ol{margin:0;padding-inline-start:1.3rem}li{margin:.45rem 0;line-height:1.25}
+.pop{animation:pop .5s}@keyframes pop{0%{transform:scale(.8);opacity:0}60%{transform:scale(1.05)}100%{transform:scale(1);opacity:1}}
+)CSS";
+        out += "</style></head><body><main><h1>\xF0\x9F\x8E\x89 " + t(i18n::Key::PartyPageTitle) + "</h1>"
+            "<form id=\"f\"><input id=\"n\" maxlength=\"24\" autocomplete=\"nickname\" placeholder=\"" + t(i18n::Key::PartyPageName) + "\">"
+            "<input id=\"q\" type=\"search\" enterkeyhint=\"send\" maxlength=\"120\" autocomplete=\"off\" placeholder=\"" + t(i18n::Key::PartyPageSong) + "\">"
+            "<button>" + t(i18n::Key::PartyPageSend) + " \xF0\x9F\x8E\xB5</button></form><div id=\"s\"></div>"
+            "<div class=\"card\"><div class=\"lbl\">" + t(i18n::Key::PartyPageNow) + "</div><div id=\"now\" class=\"now\">\xE2\x80\x94</div></div>"
+            "<div class=\"card\"><div class=\"lbl\">" + t(i18n::Key::PartyPageNext) + "</div><ol id=\"next\"></ol></div>"
+            "</main><script>";
+        out += "var EXP='" + j(i18n::Key::PhonePageExpired) + "',ERR='" + j(i18n::Key::PhonePageError) + "',SENT='" + j(i18n::Key::PartyPageSent) + "';";
+        out += R"JS(
+var tok=new URLSearchParams(location.search).get('k')||'',n=document.getElementById('n'),q=document.getElementById('q'),s=document.getElementById('s');
+try{n.value=localStorage.getItem('t360name')||'';}catch(e){}
+function esc(t){var d=document.createElement('div');d.textContent=t;return d.innerHTML;}
+function say(t,ok){s.style.color=ok?'#7ed957':'#ff5a52';s.textContent=t;s.className='';void s.offsetWidth;s.className='pop';}
+document.getElementById('f').onsubmit=function(e){e.preventDefault();var v=q.value.trim(),who=n.value.trim()||'?';if(!v)return;
+ try{localStorage.setItem('t360name',who);}catch(_){}
+ if(navigator.vibrate)navigator.vibrate([10,40,10]);say('\u2026',true);
+ fetch('/pq?k='+encodeURIComponent(tok),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:who+'\n'+v})
+ .then(function(r){if(r.ok){say(SENT,true);q.value='';q.blur();setTimeout(poll,1500);}else say(r.status==403?EXP:ERR,false);}).catch(function(){say(ERR,false);});};
+var last='';
+function poll(){fetch('/ps?k='+encodeURIComponent(tok)).then(function(r){return r.ok?r.json():null;}).then(function(d){if(!d)return;var key=JSON.stringify(d);if(key==last)return;last=key;
+ var now=document.getElementById('now');now.innerHTML=d.now?'<span class="eq"><i></i><i></i><i></i></span>'+esc(d.now)+(d.nowBy?'<div class="by">\uD83C\uDF89 '+esc(d.nowBy)+'</div>':''):'\u2014';
+ var ol=document.getElementById('next');ol.innerHTML='';(d.next||[]).forEach(function(x){var li=document.createElement('li');li.innerHTML=esc(x.t)+(x.by?' <span class="by">\u00b7 '+esc(x.by)+'</span>':'');ol.appendChild(li);});
+}).catch(function(){});}
+poll();setInterval(poll,3000);
 )JS";
         out += "</script></body></html>";
         return out;
@@ -222,6 +303,23 @@ document.querySelectorAll('[data-k]').forEach(function(b){var wait,rep;
         auto keyAt = target.find("k=");
         std::string key = keyAt == std::string::npos ? std::string{} : target.substr(keyAt + 2, 6);
         if (method == "GET" && path == "/") { reply(fd, 200, "OK", "text/html; charset=utf-8", page()); return; }
+        if (method == "GET" && path == "/p") { reply(fd, 200, "OK", "text/html; charset=utf-8", partyPage()); return; }
+        if (method == "GET" && path == "/ps") {
+            if (key != token) { reply(fd, 403, "Forbidden", "text/plain", "expired"); return; }
+            SDL_LockMutex(mu); std::string state = partyState; SDL_UnlockMutex(mu);
+            reply(fd, 200, "OK", "application/json; charset=utf-8", state); return;
+        }
+        if (method == "POST" && path == "/pq") {
+            if (key != token) { reply(fd, 403, "Forbidden", "text/plain", "expired"); return; }
+            std::string body = req.substr(headerEnd + 4, length);
+            auto nl = body.find('\n');
+            std::string who = clean(nl == std::string::npos ? std::string("?") : body.substr(0, nl)), what = clean(nl == std::string::npos ? body : body.substr(nl + 1));
+            if (who.size() > 24) { size_t cut = 24; while (cut && (static_cast<unsigned char>(who[cut]) & 0xc0) == 0x80) --cut; who.resize(cut); }
+            if (what.empty()) { reply(fd, 400, "Bad Request", "text/plain", "empty"); return; }
+            SDL_LockMutex(mu); if (party.size() < 16) party.push_back({who.empty() ? std::string("?") : who, what}); SDL_UnlockMutex(mu);
+            SDL_Log("fiesta: pedido recebido (%u bytes)", unsigned(what.size()));
+            reply(fd, 200, "OK", "text/plain", "ok"); return;
+        }
         if (method == "POST" && path == "/q") {
             if (key != token) { reply(fd, 403, "Forbidden", "text/plain", "expired"); return; }
             auto text = clean(req.substr(headerEnd + 4, length));

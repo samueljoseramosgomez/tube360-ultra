@@ -357,7 +357,7 @@ inline string accountFile(const string& account) {
 // ---------- Guia de boas-vindas ----------
 enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
 enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE, R_UPDATE,
-              R_CHEST, R_PASS, R_DAYVIDEO, R_GUEST, R_HEARTS, R_SHIELD, R_LOST, R_NOTE, R_SETTINGS };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
+              R_CHEST, R_PASS, R_DAYVIDEO, R_GUEST, R_HEARTS, R_SHIELD, R_LOST, R_NOTE, R_SETTINGS, R_MUSIC };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
 
 // ---------- Cofre diário, protetor de racha e passe do mês ----------
 // Cofre: um por dia; o calendário vai do dia 1 ao 7 (o 7 é o cofre grande) e volta ao 1 se pular um dia.
@@ -384,11 +384,12 @@ struct Mission { int kind = 0, target = 0, xp = 0; };
 // ---------- Conquistas ----------
 // Uma vez só cada; o tipo diz o que conta e o alvo, quanto.
 enum AchKind { A_VIDEOS, A_MINUTES, A_STREAK, A_LEVEL, A_GOALS, A_FRIENDS, A_WEEKS, A_MISSIONS, A_EQUIP, A_GIFT, A_REFERRED, A_COLLECT,  // A_COLLECT: target = categoria
-               A_HEARTS, A_COLLECT_ALL, A_CHEST, A_PASS, A_LINKED, A_UPDATED };  // 5.7.1
+               A_HEARTS, A_COLLECT_ALL, A_CHEST, A_PASS, A_LINKED, A_UPDATED,  // 5.7.1
+               A_SONGS, A_MUSIC_MIN, A_ARTISTS, A_KARAOKE, A_PARTY, A_MUSIC_CHAL };  // 5.7.7: música
 // tier: degrau na série do mesmo tipo (0 bronze, 1 prata, 2 ouro, 3 diamante, 4 ultra; -1 = sozinha). A cor segue o degrau.
 struct AchInfo { int kind, target, xp; uint32_t color; Name name; int tier = -1; };
 // As 27 primeiras são as de antes da 5.7.1 (campo "ach"); as novas vão em "ach2" (bit = índice - ACH_OLD).
-inline constexpr int ACH_COUNT = 45, ACH_OLD = 27;
+inline constexpr int ACH_COUNT = 55, ACH_OLD = 27;
 inline constexpr uint64_t ACH_LOW = (uint64_t(1) << ACH_OLD) - 1;
 inline constexpr uint32_t ACH_T0 = 0xcd7f32, ACH_T1 = 0xcbd5e1, ACH_T2 = 0xffd23f, ACH_T3 = 0x67e8f9, ACH_T4 = 0xff1744;
 inline const AchInfo& achInfo(int i) {
@@ -439,20 +440,33 @@ inline const AchInfo& achInfo(int i) {
         {A_PASS, PASS_TIERS, 150, 0xa78bfa, {{"Full pass", "Passe completo", "Pase completo", "التذكرة كاملة"}}},
         {A_LINKED, 1, 50, 0x38bdf8, {{"Two consoles", "Dois consoles", "Dos consolas", "جهازان"}}},
         {A_UPDATED, 1, 25, 0x4ade80, {{"Always up to date", "Sempre em dia", "Siempre al día", "دائمًا محدّث"}}},
+        // 5.7.7: música
+        {A_SONGS, 1, 25, ACH_T0, {{"First song", "Primeira música", "Primera canción", "أول أغنية"}}, 0},
+        {A_SONGS, 50, 50, ACH_T1, {{"Music lover", "Melômano", "Melómano", "عاشق الموسيقى"}}, 1},
+        {A_SONGS, 250, 100, ACH_T2, {{"Resident DJ", "DJ residente", "DJ residente", "دي جي مقيم"}}, 2},
+        {A_SONGS, 1000, 200, ACH_T4, {{"Music legend", "Lenda da música", "Leyenda musical", "أسطورة الموسيقى"}}, 4},
+        {A_MUSIC_MIN, 600, 100, ACH_T3, {{"Ten hours of music", "Dez horas de música", "Diez horas de música", "عشر ساعات من الموسيقى"}}, 3},
+        {A_ARTISTS, 25, 50, 0x34d399, {{"Music explorer", "Explorador musical", "Explorador musical", "مستكشف موسيقي"}}},
+        {A_KARAOKE, 1, 25, 0xf472b6, {{"On the mic", "No microfone", "Al micrófono", "على الميكروفون"}}},
+        {A_KARAOKE, 10, 75, 0xec4899, {{"Karaoke star", "Estrela do karaokê", "Estrella del karaoke", "نجم الكاريوكي"}}},
+        {A_PARTY, 10, 100, 0xffd23f, {{"Life of the party", "Alma da festa", "Alma de la fiesta", "روح الحفلة"}}},
+        {A_MUSIC_CHAL, 7, 100, 0xa855f7, {{"Daily rhythm", "Ritmo diário", "Ritmo diario", "إيقاع يومي"}}},
     };
     return table[std::clamp(i, 0, ACH_COUNT - 1)];
 }
 // Ordem na tela: por grupo (vídeos, tempo, racha, nível, metas e missões, amigos, coleção, especiais).
-inline constexpr int ACH_GROUPS = 8;
+inline constexpr int ACH_GROUPS = 9;
 inline const int ACH_ORDER[ACH_COUNT] = {0, 1, 2, 3, 27,  4, 5, 6, 28,  7, 8, 9, 29,  10, 11, 12, 30, 31,  13, 32, 33, 18, 34, 17, 35, 36,
-                                         14, 15, 37, 16, 38, 39,  19, 20, 21, 22, 23, 24, 25, 26, 40,  41, 42, 43, 44};
-inline int achGroupOf(int pos) { const int end[ACH_GROUPS] = {5, 9, 13, 18, 26, 32, 41, 45}; int gi = 0; while (gi < ACH_GROUPS - 1 && pos >= end[gi]) ++gi; return gi; }
+                                         14, 15, 37, 16, 38, 39,  19, 20, 21, 22, 23, 24, 25, 26, 40,  41, 42, 43, 44,
+                                         45, 46, 47, 48, 49, 50, 51, 52, 53, 54};
+inline int achGroupOf(int pos) { const int end[ACH_GROUPS] = {5, 9, 13, 18, 26, 32, 41, 45, 55}; int gi = 0; while (gi < ACH_GROUPS - 1 && pos >= end[gi]) ++gi; return gi; }
 inline const Name& achGroupName(int gi) {
     static const Name n[ACH_GROUPS] = {
         {{"Videos", "Vídeos", "Vídeos", "الفيديوهات"}}, {{"Watch time", "Tempo assistindo", "Tiempo viendo", "وقت المشاهدة"}},
         {{"Streak", "Sequência", "Racha", "الأيام المتتالية"}}, {{"Level", "Nível", "Nivel", "المستوى"}},
         {{"Goals and missions", "Metas e missões", "Metas y misiones", "الأهداف والمهام"}}, {{"Friends", "Amigos", "Amigos", "الأصدقاء"}},
-        {{"Collection", "Coleção", "Colección", "المجموعة"}}, {{"Specials", "Especiais", "Especiales", "خاصة"}}};
+        {{"Collection", "Coleção", "Colección", "المجموعة"}}, {{"Specials", "Especiais", "Especiales", "خاصة"}},
+        {{"Music", "Música", "Música", "الموسيقى"}}};
     return n[std::clamp(gi, 0, ACH_GROUPS - 1)];
 }
 
@@ -544,6 +558,9 @@ struct Progress {
     int todayDay = 0, todayXp = 0, todayWatch = 0, todayVideo = 0;
     bool goalDone = false;
     int minutes = 0, videos = 0;
+    // 5.7.7: música. Totais (logros) e o reto musical do dia (um por dia, troca sozinho: minutos, canções ou artistas).
+    int mMin = 0, mSongs = 0, mArt = 0, mKar = 0, mParty = 0, mChal = 0;
+    int mDay = 0, mDayMin = 0, mDaySongs = 0, mDayArt = 0; bool mDayDone = false; int mMs = 0;
     unsigned guide = 0; bool welcomed = false, guideDone = false;
     int accent = 0, effect = 0, frame = 0, title = 0, bar = 0, saver = 0; bool seasonal = true;
     int gift[S_COUNT] = {};  // ano do último presente de cada temporada
@@ -725,6 +742,12 @@ struct Progress {
         case A_PASS: return passTier;
         case A_LINKED: return linked ? 1 : 0;
         case A_UPDATED: return updGot;
+        case A_SONGS: return mSongs;
+        case A_MUSIC_MIN: return mMin;
+        case A_ARTISTS: return mArt;
+        case A_KARAOKE: return mKar;
+        case A_PARTY: return mParty;
+        case A_MUSIC_CHAL: return mChal;
         default: return referred ? 1 : 0;
         }
     }
@@ -873,6 +896,36 @@ struct Progress {
         }
         check();
     }
+    // ---- Música (5.7.7) ----
+    // Reto do dia: o tipo gira com o dia (0 minutos, 1 canções, 2 artistas diferentes); +MUSIC_CHAL_XP (dobra nos dias de EXP dupla).
+    static constexpr int MUSIC_CHAL_XP = 40;
+    int musicChalKind() const { return date.valid ? int(((unsigned)date.day * 2654435761u + (uid.empty() ? 0u : (unsigned)uid[0])) % 3u) : 0; }
+    static int musicChalTarget(int kind) { return kind == 0 ? 20 : kind == 1 ? 8 : 4; }
+    int musicChalValue() const { const int k = musicChalKind(); return k == 0 ? mDayMin : k == 1 ? mDaySongs : mDayArt; }
+    int musicChalXp() const { return MUSIC_CHAL_XP * (doubleXp() ? 2 : 1); }
+    void musicRoll() {
+        if (!date.valid || mDay == date.day) return;
+        mDay = date.day; mDayMin = mDaySongs = mDayArt = 0; mDayDone = false; dirty = true;
+    }
+    void musicChalCheck() {
+        if (!active || !welcomed || mDayDone || !date.valid) return;
+        if (musicChalValue() < musicChalTarget(musicChalKind())) return;
+        mDayDone = true; ++mChal; dirty = true; add(musicChalXp(), R_MUSIC, musicChalKind()); check();
+    }
+    void musicListen(int ms) {
+        if (!active || ms <= 0 || ms > 1000) return;
+        musicRoll(); mMs += ms;
+        if (mMs >= 60000) { mMs -= 60000; ++mMin; ++mDayMin; dirty = true; musicChalCheck(); check(); }
+    }
+    void musicSong() { if (!active) return; musicRoll(); ++mSongs; ++mDaySongs; dirty = true; musicChalCheck(); check(); }
+    void musicArtist(bool everNew, bool todayNew) {
+        if (!active) return; musicRoll();
+        if (everNew) ++mArt; if (todayNew) ++mDayArt;
+        if (everNew || todayNew) { dirty = true; musicChalCheck(); check(); }
+    }
+    void musicKaraoke() { if (!active) return; ++mKar; dirty = true; check(); }
+    void musicParty() { if (!active) return; ++mParty; dirty = true; check(); }
+
     void rename(i18n::Lang lang, uint64_t seed) { name = randomName(lang, seed); dirty = true; }
     string code() const { return inviteCode(uid); }
     // Total de EXP de convites que o servidor já deu: soma só o que ainda não foi somado.
@@ -984,6 +1037,17 @@ struct Progress {
                 else if (k == "ach") ach = (ach & ~ACH_LOW) | (uint64_t(std::strtoul(v.c_str(), nullptr, 10)) & ACH_LOW);
                 else if (k == "ach2") ach = (ach & ACH_LOW) | ((uint64_t(std::strtoul(v.c_str(), nullptr, 10)) & ((uint64_t(1) << (ACH_COUNT - ACH_OLD)) - 1)) << ACH_OLD);
                 else if (k == "set_day") setDay = i;
+                else if (k == "m_min") mMin = std::max(0, i);
+                else if (k == "m_songs") mSongs = std::max(0, i);
+                else if (k == "m_art") mArt = std::max(0, i);
+                else if (k == "m_kar") mKar = std::max(0, i);
+                else if (k == "m_party") mParty = std::max(0, i);
+                else if (k == "m_chal") mChal = std::max(0, i);
+                else if (k == "m_day") mDay = i;
+                else if (k == "m_day_min") mDayMin = std::max(0, i);
+                else if (k == "m_day_songs") mDaySongs = std::max(0, i);
+                else if (k == "m_day_art") mDayArt = std::max(0, i);
+                else if (k == "m_day_done") mDayDone = i != 0;
                 else if (k == "set_mask") setMask = std::strtoull(v.c_str(), nullptr, 10);
                 else if (k == "upd_got") updGot = i != 0;
                 else if (k == "goals_total") goalsTotal = std::max(0, i);
@@ -1039,6 +1103,8 @@ struct Progress {
                               lgWeek, lgRank, lgSeen, seenAch, seenItems, linked ? 1 : 0, syncVer);
         appendf(s, "day_video=%s\nday_video_day=%d\nday_video_done=%d\n", dayVideo.c_str(), dayVideoDay, dayVideoDone ? 1 : 0);
         appendf(s, "hearts=%d\nheart_xp=%d\nheart_day=%d\nheart_given=%s\n", heartsGot, heartXpGot, heartDay, heartGiven.c_str());
+        appendf(s, "m_min=%d\nm_songs=%d\nm_art=%d\nm_kar=%d\nm_party=%d\nm_chal=%d\n", mMin, mSongs, mArt, mKar, mParty, mChal);
+        appendf(s, "m_day=%d\nm_day_min=%d\nm_day_songs=%d\nm_day_art=%d\nm_day_done=%d\n", mDay, mDayMin, mDaySongs, mDayArt, mDayDone ? 1 : 0);
         for (int c = 0; c < CAT_COUNT; ++c) if (owned[c]) appendf(s, "own_%d=%u\n", c, unsigned(owned[c]));
         for (int i = 1; i < S_COUNT; ++i) if (gift[i]) appendf(s, "gift_%s=%d\n", seasonInfo(i).key, gift[i]);
         return s;

@@ -684,6 +684,48 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(RecapLater, "Later", "Depois", "Luego") \
   X(RecapNext, "Next", "Seguinte", "Siguiente") \
   X(RecapExit, "Exit", "Sair", "Salir") \
+  X(MusicChallenge, "Daily music challenge", "Desafio musical do dia", "Reto musical del día") \
+  X(MusicChalMin, "Listen to %d min of music", "Ouça %d min de música", "Escucha %d min de música") \
+  X(MusicChalSongs, "Listen to %d songs", "Ouça %d músicas", "Escucha %d canciones") \
+  X(MusicChalArtists, "Listen to %d different artists", "Ouça %d artistas diferentes", "Escucha %d artistas distintos") \
+  X(MusicChalDone, "Challenge complete", "Desafio concluído", "Reto completado") \
+  X(MusicChalTomorrow, "New challenge tomorrow", "Novo desafio amanhã", "Nuevo reto mañana") \
+  X(Karaoke, "Karaoke", "Karaokê", "Karaoke") \
+  X(KaraokeSearching, "Looking for synced lyrics…", "Procurando a letra sincronizada…", "Buscando la letra sincronizada…") \
+  X(KaraokeUnsynced, "Lyrics not synced", "Letra sem sincronizar", "Letra sin sincronizar") \
+  X(KaraokeNoLyrics, "No lyrics for this song. Enjoy the show!", "Sem letra para esta música. Curta o show!", "Sin letra para esta canción. ¡Disfruta del espectáculo!") \
+  X(KaraokeSung, "Songs sung: %d", "Músicas cantadas: %d", "Canciones cantadas: %d") \
+  X(KaraokeSource, "Synced lyrics: LRCLIB", "Letra sincronizada: LRCLIB", "Letra sincronizada: LRCLIB") \
+  X(Party, "Party", "Festa", "Fiesta") \
+  X(PartyMode, "Party mode", "Modo festa", "Modo fiesta") \
+  X(PartyScan, "Scan with your phone and request songs. They join the queue.", "Escaneie com o celular e peça músicas. Elas entram na fila.", "Escanea con el móvil y pide canciones. Entran en la cola.") \
+  X(PartyNoRequests, "Nobody has requested anything yet. Be the first!", "Ninguém pediu nada ainda. Seja o primeiro!", "Nadie ha pedido nada todavía. ¡Sé el primero!") \
+  X(PartyAsked, " requested: ", " pediu: ", " pidió: ") \
+  X(PartyNotFound, "Couldn't find: ", "Não encontrei: ", "No encontré: ") \
+  X(PartyRequests, "Requests: %d", "Pedidos: %d", "Pedidos: %d") \
+  X(PartyNoNetwork, "Connect the console to the network to use it.", "Conecte o console à rede para usar.", "Conecta la consola a la red para usarlo.") \
+  X(PartyPageTitle, "Request a song", "Peça uma música", "Pide una canción") \
+  X(PartyPageName, "Your name", "Seu nome", "Tu nombre") \
+  X(PartyPageSong, "Song or artist", "Música ou artista", "Canción o artista") \
+  X(PartyPageSend, "Request", "Pedir", "Pedir") \
+  X(PartyPageNow, "Now playing", "Tocando agora", "Sonando ahora") \
+  X(PartyPageNext, "Up next", "A seguir", "A continuación") \
+  X(PartyPageSent, "Request sent! Watch the TV.", "Pedido enviado! Olhe a TV.", "¡Pedido enviado! Mira la tele.") \
+  X(PartyPageOpen, "Party mode: request songs", "Modo festa: peça músicas", "Modo fiesta: pide canciones") \
+  X(SettingMusicLevel, "Even volume (Music)", "Volume igualado (Música)", "Volumen igualado (Música)") \
+  X(MusicLevelHelp, "Songs play at a similar volume: no song too quiet or too loud.", "As músicas tocam num volume parecido: nenhuma baixa demais nem alta demais.", "Las canciones suenan a un volumen parecido: ninguna demasiado baja ni demasiado alta.") \
+  X(SettingMusicFade, "Transition between songs", "Transição entre músicas", "Transición entre canciones") \
+  X(MusicFadeHelp, "In Music, each song fades out at the end and the next one fades in.", "Na Música, cada faixa abaixa no final e a próxima entra suave.", "En Música, cada canción baja al final y la siguiente entra suave.") \
+  X(RecapMusic, "Your music", "Sua música", "Tu música") \
+  X(RecapMusicTime, "of music", "de música", "de música") \
+  X(RecapTopArtists, "Your top artists", "Seus artistas favoritos", "Tus artistas favoritos") \
+  X(RecapTopSong, "Your song of the year", "Sua música do ano", "Tu canción del año") \
+  X(MusicAchNew, "Music", "Música", "Música") \
+  X(GroupYtMusic, "YT Music", "YT Music", "YT Music") \
+  X(SettingMusicVisual, "Visualizer", "Visualizador", "Visualizador") \
+  X(MusicVisualHelp, "Bars and a glow that dance with the song on the Music screen.", "Barras e brilho que dançam com a música na tela da Música.", "Barras y brillo que bailan con la canción en la pantalla de Música.") \
+  X(SettingMusicSync, "Synced lyrics (karaoke)", "Letra sincronizada (karaokê)", "Letra sincronizada (karaoke)") \
+  X(MusicSyncHelp, "Karaoke looks up the song title and artist on lrclib.net to get lyrics with timing.", "O karaokê procura o título e o artista em lrclib.net para ter a letra com tempo.", "El karaoke busca el título y el artista en lrclib.net para tener la letra con tiempos.") \
   X(Chapter, "Chapter", "Capítulo", "Capítulo") X(Chapters, "Chapters", "Capítulos", "Capítulos") \
   X(ChapterOf, "of", "de", "de") X(ChapterJump, "Jump here", "Ir para aqui", "Ir aquí") \
   X(MostWatchedJump, "Jumped to the most watched part", "Pulou para a parte mais vista", "Saltaste a lo más visto") \

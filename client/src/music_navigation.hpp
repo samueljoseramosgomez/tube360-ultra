@@ -4,6 +4,9 @@
 
 struct MusicNavigation : Navigation {
   bool localQueue = false;
+  const musicfun::Visual* vis = nullptr;      // 5.7.7: visualizador (aura da capa, barras do fundo, equalizador da faixa atual)
+  double clock = 0;
+  const std::map<std::string, std::string>* requested = nullptr;  // modo fiesta: quién pidió cada canción
   size_t queueIndex = 0;
   std::string queueStart;
   bool nativePage() const { return !pages.empty() && pages.back().native; }

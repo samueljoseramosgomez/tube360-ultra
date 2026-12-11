@@ -24,6 +24,7 @@
 #include "audio_tempo.hpp"
 #include "audio_upmix.hpp"
 #include "audio_spatial.hpp"
+#include "music_dsp.hpp"
 #ifdef __XSDK__
 #include "xsdk/thread.h"
 #include "xsdk/audio.h"
@@ -271,6 +272,7 @@ struct Player {
     if (vid != id) { speed=1; loop=false; }
     speaker = speaker && speed == 1;
     halt(!speaker);
+    levelActive = false; leveler.reset(); musicdsp::analyzer().reset();
     if(newQualitySession) observed1080Ms=0;
     if(newQualitySession)qualityRecovery=playback::QualityRecovery(SDL_GetTicks());
     memberVideo = members || (vid == id && memberVideo);
@@ -474,7 +476,16 @@ struct Player {
   audio::Wide wide;
   audio::Binaural binaural;
   std::vector<float> upmixBuf, spatialBuf;
+  // Música (5.7.7): volume igualado só na faixa de áudio da Música; o visualizador lê o que sai.
+  bool levelActive = false;
+  musicdsp::Leveler leveler;
+  std::vector<float> levelBuf;
   bool putPcm(const float* pcm, int frames) {
+    if (levelActive && leveler.on.load(std::memory_order_relaxed) && frames > 0) {
+      levelBuf.assign(pcm, pcm + size_t(frames) * 2);
+      leveler.run(levelBuf.data(), frames); pcm = levelBuf.data();
+    }
+    musicdsp::analyzer().push(pcm, frames);
     const int m = audioMode.load();
     if (m == audio::STEREO) return SDL_PutAudioStreamData(audio, pcm, frames * 2 * int(sizeof(float)));
     if (spatialBuf.size() < size_t(frames) * 2) spatialBuf.resize(size_t(frames) * 2);

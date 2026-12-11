@@ -528,7 +528,7 @@ struct ProgressUI {
     struct Toast { int xp = 0; prog::Reason why = prog::R_DAILY; int level = 0, oldLevel = 0; int season = 0; int item = -1; uint64_t at = 0;
                    int extra = 0; string who;  // avisos (R_NOTE): número e nome
                    bool notice() const { return why == prog::R_SHIELD || why == prog::R_LOST || why == prog::R_NOTE || (why == prog::R_PASS && xp == 0); }
-                   bool special() const { return why == prog::R_MISSION || why == prog::R_ACHIEVE || why == prog::R_UPDATE || why == prog::R_PASS || why == prog::R_DAYVIDEO || why == prog::R_GUEST || why == prog::R_WELCOME || why == prog::R_HEARTS || notice(); } };
+                   bool special() const { return why == prog::R_MUSIC || why == prog::R_MISSION || why == prog::R_ACHIEVE || why == prog::R_UPDATE || why == prog::R_PASS || why == prog::R_DAYVIDEO || why == prog::R_GUEST || why == prog::R_WELCOME || why == prog::R_HEARTS || notice(); } };
     enum NoteKind { N_LEAGUE_UP = 1, N_LEAGUE_DOWN, N_PASSED, N_NEAR, N_CHEST };
     void noteUI(int kind, int extra = 0, const string& who = string()) { Toast t; t.why = prog::R_NOTE; t.item = kind; t.extra = extra; t.who = who; queue.push_back(t); }
     // Cofre diário (janela por cima de tudo): 0 fechado esperando A, 1 abrindo, 2 mostrando o prêmio.
@@ -1159,6 +1159,7 @@ struct ProgressUI {
         case prog::R_GUEST: return K::ProgGuestSaved;
         case prog::R_HEARTS: return K::ProgHeartsXp;
         case prog::R_SETTINGS: return K::ProgWhySettings;
+        case prog::R_MUSIC: return K::MusicChallenge;
         default: return K::ProgWhyGift;
         }
     }

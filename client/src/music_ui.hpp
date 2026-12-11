@@ -101,6 +101,10 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
   auto focus = [&](int zone) { return nowZone == zone && !railHasFocus; };
   if (rtl) gfx::hgrad(g, L.leftX - 24, 0, ui::W - L.leftX + 24, 720, ui::BG, rgb(0x37151f));
   else gfx::hgrad(g, 0, 0, L.rightX - 24, 720, rgb(0x37151f), ui::BG);
+  if (vis && !videoMode) {  // barras que bailan bajo la columna de la portada
+    const float bx = rtl ? L.leftX - 24 : ui::RAIL, bw = rtl ? ui::W - L.leftX + 24 : L.rightX - 24 - ui::RAIL;
+    musicfun::drawBars(g, *vis, bx, 720 - 130, bw, 120, .16f, false, false);
+  }
 
   // Seletor Música | Vídeo
   {
@@ -120,8 +124,10 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
     gfx::videoQuad(g, cx, cy + (cs - vh) / 2, cs, vh);
     if (waiting) gfx::text(g, ui::F_KEY, tr(K::MusicVideoLoading), cx + cs / 2, cy + cs / 2 - 10, ui::MUTED, 1);
   } else {
-    gfx::shadow(g, cx, cy + 10, cs, cs, 14, 32, 0.55f);
-    artwork(g, thumbs, worker, nowImage, frame, cx, cy, cs, cs, true);
+    if (vis) musicfun::drawAura(g, *vis, cx, cy, cs, cs, 1);
+    const float pulse = vis ? cs * .022f * vis->beat : 0;  // la portada late con el ritmo
+    gfx::shadow(g, cx - pulse, cy + 10 - pulse, cs + 2 * pulse, cs + 2 * pulse, 14, 32, 0.55f);
+    artwork(g, thumbs, worker, nowImage, frame, cx - pulse, cy - pulse, cs + 2 * pulse, cs + 2 * pulse, true);
   }
   gfx::text(g, ui::F_BIG, nowTitle, cx, L.titleY, ui::TEXT);
   if (error != nowErrorKey) { nowErrorKey = error; nowError = error == K::None ? "" : gfx::ellipsize(g, ui::F_CHAN, tr(error), L.leftW); }
@@ -244,12 +250,25 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
         gfx::rect(g, L.rightX, ry, L.rightW, R.rowH - 8, current ? ui::SURFACE : on ? ui::SURFACE2 : ui::alpha(ui::SURFACE, 0.0f), 12);
         const float tx = rtl ? edge - 7 - (thumb - 6) : L.rightX + 7;
         artwork(g, thumbs, worker, item.image.empty() ? item.id : item.image, frame, tx, ry + 3, thumb - 6, thumb - 6, true);
+        if (current && vis) {  // la que suena: miniatura oscurecida con el ecualizador encima
+          gfx::rect(g, tx, ry + 3, thumb - 6, thumb - 6, ui::alpha(rgb(0x000000), .55f), 6);
+          musicfun::drawEq(g, *vis, tx + (thumb - 6) / 2 - 8, ry + 3 + (thumb - 6) / 2 - 9, 18, ui::A2, clock);
+        }
         const float textX = rtl ? tx - 14 : L.rightX + thumb + 14, dy = ry + 4 + (ui::large ? 32 : 27);
         Color tc = current ? ui::A2 : ui::TEXT;
         gfx::text(g, ui::F_KEY, rowTitle[(size_t)i], textX, ry + 4, tc, rtl ? 2 : 0);
         gfx::text(g, ui::F_CHAN, rowArtist[(size_t)i], textX, dy, ui::MUTED, rtl ? 2 : 0);
         if (item.members != yt::Membership::None) memberLine(g, item.members, lang, rtl ? textX - textW : textX, dy + g.fonts[ui::F_CHAN].lineH, textW);
         if (item.duration > 0) gfx::text(g, ui::F_DETAIL, fmtTime(item.duration), rtl ? L.rightX + 12 : edge - 12, ry + (R.rowH - 8 - g.fonts[ui::F_DETAIL].size) / 2, ui::MUTED, rtl ? 0 : 2);
+        if (requested && tab == 0) {  // modo fiesta: pastilla dorada con el nombre de quien la pidió
+          auto who = requested->find(item.id);
+          if (who != requested->end()) {
+            const std::string name = gfx::ellipsize(g, ui::F_TINY, who->second, 90);
+            const float pw = gfx::textWidth(g, ui::F_TINY, name) + 20, px = rtl ? L.rightX + 62 : edge - 62 - pw, py = ry + (R.rowH - 8) / 2 - 11;
+            gfx::rect(g, px, py, pw, 22, rgb(0xffd23f), 11);
+            gfx::text(g, ui::F_TINY, name, px + pw / 2, py + 4, rgb(0x18181b), 1);
+          }
+        }
       }
     } else {
       float ly = L.listY + 4, lh = ui::large ? 40 : 33;

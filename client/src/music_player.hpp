@@ -44,8 +44,10 @@ struct Player : player::Player {
     halt(!speaker);
     memberVideo = members || (video == id && memberVideo);
     playingAudio = audioOnly;
+    levelActive = false; leveler.reset(); musicdsp::analyzer().reset();
     serverAudio = !tryDirect || (speaker && !directSpeaker.configured());
     if (!playingAudio) { player::Player::start(server,video,at,name,length,height,speaker,tryDirect,renewing,mode,track,members); return; }
+    levelActive = true;
     if (mode >= 0) videoMode = mode;
     if (!track.empty()) audioSelection = track; else if (video != id) audioSelection = "original";
     audioTracks.clear(); selectedAudio.clear(); tracksReady = false; adapted = false;

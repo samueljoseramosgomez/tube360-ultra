@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60800,
+   "version": "6.0.0",
+   "notes": {
+    "en": "Music: visualizer, karaoke (Y), party mode from your phone (X), daily challenge, achievements and a YT Music tab in Settings.",
+    "pt": "Música: visualizador, karaokê (Y), modo festa pelo celular (X), desafio diário, conquistas e uma aba YT Music nas Configurações.",
+    "es": "Música: visualizador, karaoke (Y), modo fiesta desde el móvil (X), reto diario, logros y una pestaña YT Music en Configuración."
+   }
+  },
+  {
    "build": 60706,
    "version": "5.7.6",
    "notes": {

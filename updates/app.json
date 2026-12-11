@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60706,
-  "version": "5.7.6",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.7.6/tube360.xex",
-  "size": 16027648,
-  "sha256": "79012e24effc58ec108ff8d221a1213d5d36d65538f02e2a9a5988fd804e7286",
+  "build": 60800,
+  "version": "6.0.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.0/tube360.xex",
+  "size": 16150528,
+  "sha256": "b154bd086389b771c94ed652f144d6756884ddeaf26b81f632885c4f13ba0fce",
   "notes": {
-    "en": "Your year on Tube360: an animated recap of what you watched (Settings → Storage).",
-    "pt": "Seu ano no Tube360: um resumo animado do que você assistiu (Configurações → Armazenamento).",
-    "es": "Tu año en Tube360: un resumen animado de lo que viste (Configuración → Almacenamiento)."
+    "en": "Music: visualizer, karaoke (Y), party mode from your phone (X), daily challenge, achievements and a YT Music tab in Settings.",
+    "pt": "Música: visualizador, karaokê (Y), modo festa pelo celular (X), desafio diário, conquistas e uma aba YT Music nas Configurações.",
+    "es": "Música: visualizador, karaoke (Y), modo fiesta desde el móvil (X), reto diario, logros y una pestaña YT Music en Configuración."
   }
 }

@@ -1344,7 +1344,7 @@ static void dotRing(gfx::Gfx& g, float cx, float cy, float r, float from, float 
 struct RecapView {
   bool open = false, prompt = false; int year = 0, slide = 0; uint64_t slideAt = 0, openAt = 0;
   yearstats::Year::Summary s; std::vector<int> slides;  // telas que têm dados
-  enum { INTRO, WATCHED, CHANNELS, TOPVIDEO, MONTHS, HABITS, OUTRO, EMPTY };
+  enum { INTRO, WATCHED, CHANNELS, TOPVIDEO, MONTHS, HABITS, OUTRO, EMPTY, MUSIC };
   void begin(const yearstats::Year& y, uint64_t now) {
     s = y.summary(); year = y.year; slides.clear();
     if (y.total < 600) slides = {EMPTY};
@@ -1352,12 +1352,13 @@ struct RecapView {
       slides = {INTRO, WATCHED};
       if (!s.topChannels.empty()) slides.push_back(CHANNELS);
       if (s.topVideo.plays >= 1 && !s.topVideo.id.empty()) slides.push_back(TOPVIDEO);
+      if (y.musicTotal >= 600) slides.push_back(MUSIC);  // 5.7.7: tu música (10 min o más)
       if (s.bestMonth >= 0) slides.push_back(MONTHS);
       slides.push_back(HABITS); slides.push_back(OUTRO);
     }
     open = true; slide = 0; slideAt = openAt = now;
   }
-  static uint64_t duration(int kind) { return kind == INTRO ? 3600 : kind == CHANNELS ? 6000 : kind == OUTRO || kind == EMPTY ? 0 : 5200; }
+  static uint64_t duration(int kind) { return kind == INTRO ? 3600 : kind == CHANNELS || kind == MUSIC ? 6000 : kind == OUTRO || kind == EMPTY ? 0 : 5200; }
 };
 static const char* recapMonth(i18n::Lang l, int m) {
   static const char* const n[4][12] = {
@@ -1388,7 +1389,7 @@ static void drawRecap(gfx::Gfx& g, RecapView& v, const gfx::Tex* thumb, i18n::La
   auto rise = [&](float delay) { return (1 - pop(delay)) * 18; };
   auto ease3 = [&](float delay, float len) { const float k = calm ? 1.f : std::clamp((age - delay) / len, 0.f, 1.f); return 1 - (1 - k) * (1 - k) * (1 - k); };
   // fundo de cada tela
-  static const uint32_t bgs[][2] = {{0xd81b60, 0x5b2bd6}, {0x1d3d8f, 0x0b0b0d}, {0x0f5a4a, 0x0b0b0d}, {0x6a1f4f, 0x0b0b0d}, {0x5a4a10, 0x0b0b0d}, {0x22306b, 0x0b0b0d}, {0x5b2bd6, 0xd81b60}, {0x2a2a33, 0x0b0b0d}};
+  static const uint32_t bgs[][2] = {{0xd81b60, 0x5b2bd6}, {0x1d3d8f, 0x0b0b0d}, {0x0f5a4a, 0x0b0b0d}, {0x6a1f4f, 0x0b0b0d}, {0x5a4a10, 0x0b0b0d}, {0x22306b, 0x0b0b0d}, {0x5b2bd6, 0xd81b60}, {0x2a2a33, 0x0b0b0d}, {0x7a1fa2, 0x0b0b0d}};
   gfx::rect(g, 0, 0, ui::W, ui::H, ui::alpha(rgb(0x0b0b0d), open), 0);
   gfx::rectGrad(g, 0, 0, ui::W, ui::H, ui::alpha(rgb(bgs[kind][0]), open * fade), ui::alpha(rgb(0x0b0b0d), open * fade), ui::alpha(rgb(bgs[kind][1]), open * fade * .7f), ui::alpha(rgb(0x0b0b0d), open * fade));
   if (!calm) for (int i = 0; i < 18; ++i) {  // pontinhos subindo devagar
@@ -1452,6 +1453,40 @@ static void drawRecap(gfx::Gfx& g, RecapView& v, const gfx::Tex* thumb, i18n::La
       gfx::rect(g, rx, y + 60 + rise(1.f), pw, 46, ui::alpha(gold, pa), 23);
       gfx::triangle(g, rx + 20, y + 72 + rise(1.f), rx + 20, y + 94 + rise(1.f), rx + 38, y + 83 + rise(1.f), ui::alpha(rgb(0x18181b), pa));
       gfx::text(g, ui::F_H2, times, rx + 46, y + 68 + rise(1.f), ui::alpha(rgb(0x18181b), pa));
+      break;
+    }
+    case RecapView::MUSIC: {
+      // tu música: horas escuchadas en la Música, tus 3 artistas y la canción del año, con barras que bailan
+      eyebrow(K::RecapMusic, 130);
+      const bool small = v.s.musicHours < 1;
+      const double val = (small ? v.s.musicHours * 60 : v.s.musicHours) * ease3(.25f, 1.4f);
+      const std::string num = small ? std::to_string((int)std::round(val)) : recapHours(val);
+      gfx::text(g, ui::F_CODE, num, X, 166 + rise(.25f), ui::alpha(white, pop(.25f) * open));
+      gfx::text(g, ui::F_BIG, std::string(tr(small ? K::RecapMinutes : K::RecapHours)) + " " + tr(K::RecapMusicTime), X + gfx::textWidth(g, ui::F_CODE, num) + 18,
+                166 + g.fonts[ui::F_CODE].size - g.fonts[ui::F_BIG].size - 2 + rise(.25f), ui::alpha(white, pop(.25f) * open));
+      if (!calm) for (int i = 0; i < 28; ++i) {  // ecualizador decorativo a la derecha
+        const float h = 20 + 60 * (.5f + .5f * std::sin(age * (3.1f + i * .37f) + i)), bx = X + W - 28 * 13 + i * 13;
+        gfx::rect(g, bx, 236 - h, 8, h, ui::alpha(hsv(std::fmod(.8f + i * .012f, 1.f), .6f, 1, .55f), open * pop(.4f)), 4);
+      }
+      eyebrow(K::RecapTopArtists, 290);
+      static const uint32_t cols[3] = {0xffd23f, 0xf6a6ff, 0xa8c7fa};
+      for (size_t i = 0; i < v.s.topArtists.size(); ++i) {
+        const float d = .45f + i * .2f, a = pop(d) * open, y = 330 + i * 62 + rise(d);
+        gfx::rect(g, X, y, 44, 44, ui::alpha(rgb(cols[i]), a), 22);
+        gfx::text(g, ui::F_H2, std::to_string(i + 1), X + 22, y + 9, ui::alpha(rgb(0x18181b), a), 1);
+        gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, v.s.topArtists[i].first, 420), X + 62, y + 8, ui::alpha(white, a));
+      }
+      if (!v.s.topSong.id.empty()) {
+        const float rx = X + 560, rw = X + W - rx, a = pop(1.1f) * open, y0 = 300 + rise(1.1f);
+        gfx::rect(g, rx, y0, rw, 220, ui::alpha(white, .08f * a), 22);
+        gfx::text(g, ui::F_SMALL, tr(K::RecapTopSong), rx + 28, y0 + 24, ui::alpha(soft, a));
+        float yy = y0 + 56;
+        for (const auto& l : gfx::wrap(g, ui::F_BIG, v.s.topSong.title, rw - 56, 2)) { gfx::text(g, ui::F_BIG, l, rx + 28, yy, ui::alpha(white, a)); yy += g.fonts[ui::F_BIG].lineH; }
+        gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, v.s.topSong.channel, rw - 56), rx + 28, yy + 4, ui::alpha(soft, a));
+        const std::string times = std::to_string(v.s.topSong.plays) + " " + tr(K::RecapTimes);
+        gfx::rect(g, rx + 28, y0 + 220 - 58, gfx::textWidth(g, ui::F_SMALL, times) + 36, 36, ui::alpha(gold, a), 18);
+        gfx::text(g, ui::F_SMALL, times, rx + 46, y0 + 220 - 51, ui::alpha(rgb(0x18181b), a));
+      }
       break;
     }
     case RecapView::MONTHS: {
@@ -2967,6 +3002,7 @@ static void spinner(gfx::Gfx& g, float cx, float cy, float r, double t) {
   }
 }
 
+#include "music_fun.hpp"
 #include "music_navigation.hpp"
 #include "music_ui.hpp"
 #include "local_library_ui.hpp"
@@ -3384,9 +3420,9 @@ int run(int argc, char** argv) {
   // Configurações agrupadas (Configurações → Diseño): 7 grupos com os índices das linhas de sempre, então os
   // tratadores e as prévias por settingsRow continuam iguais. A linha "Cor da barra Android" (27) só existe com o
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
-  enum { SET_GROUPS = 7 };
+  enum { SET_GROUPS = 8 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17,37}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17,37},{40,38,39,41}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) if (i != 27 || settings.playerBar == barstyle::ANDROID) rows.push_back(i);
     return rows;
@@ -3461,6 +3497,17 @@ int run(int argc, char** argv) {
   // Progreso: EXP, racha, rangos, objetos e ranking compartilhado (progress.hpp, progress_ui.hpp, rank.hpp).
   // Só com sessão iniciada: cada conta tem o seu arquivo (progress-<hash>.txt) e aparece no ranking com o nome da conta.
   prog::Progress progress; progress.dir = assets;
+  // ---- Música 5.7.7: visualizador, karaoke, fiesta, reto del día y artistas
+  musicfun::Visual musicVis;
+  musicfun::LyricsWorker syncLyrics; syncLyrics.start();
+  musicfun::Artists musicArtists;
+  struct Karaoke { bool open = false, searching = false, counted = false; uint64_t openAt = 0; std::string id, plainSig;
+                   std::vector<musicfun::LyricLine> synced; std::vector<std::string> plain; double sung = 0; } kara;
+  struct Party { bool panel = false; uint64_t panelAt = 0, stateAt = 0, searchStamp = 0, searchAt = 0, serial = 0; size_t insertAt = 0; int total = 0;
+                 std::string who, query; std::deque<std::pair<std::string, std::string>> pending; std::map<std::string, std::string> by;
+                 std::vector<musicfun::PartyEntry> log; } party;
+  qr::Code partyQr; std::string partyQrUrl;
+  std::string songId; double songSec = 0; bool songCounted = false; uint64_t musicTick = 0;
   prog::Guest guest; guest.load(assets);  // EXP de quem ainda não entrou
   auto dayWide = [&](const Feed& f) {
     if (inResults || cat != 0 || !progress.active || !progress.welcomed) return -1;
@@ -4036,7 +4083,7 @@ int run(int argc, char** argv) {
     updater.tick(screen==HOME || screen==SETTINGS,frame>60 && now-runStart>=3000);
     {
       // Progreso: minutos de vídeo, guia, avisos de EXP, cor escolhida e envio ao ranking.
-      const bool watching = screen == PLAYER && pl.state == player::PLAYING && !pl.paused && !playing.id.empty();
+      const bool watching = (screen == PLAYER || pip.on) && pl.state == player::PLAYING && !pl.paused && !playing.id.empty();  // 5.7.7: la miniatura también suma
       if (watching && watchTick) progress.watch(int(now - watchTick), playing.id);
       if (watching && watchTick && !progress.active && !account.signedIn()) progressUI.guestGain(guest.watch(int(now - watchTick), playing.id));
       watchTick = watching ? now : 0;
@@ -4101,6 +4148,12 @@ int run(int argc, char** argv) {
     double sleepLeft = sleep.remaining(now, sleep.end && pl.paused);
     bool sleepWarning = sleep.active && sleepLeft >= 0 && sleepLeft <= 60 && !shutdownAt;
     double gain = sleepWarning ? std::clamp(sleepLeft / 60, 0.0, 1.0) : 1.0;
+    if (nav.musicNow && pl.audioOnly && settings.musicFade > 0 && pl.duration > 20 && !pl.live && pl.state == player::PLAYING) {
+      // Transición entre canciones: la canción baja en los últimos segundos y la siguiente entra suave.
+      const double F = settings.musicFade, pos = pl.position(), rest = pl.duration - pos;
+      double k = std::min(rest < F ? std::clamp(rest / F, 0.0, 1.0) : 1.0, std::clamp(pos / (F * .6), 0.0, 1.0));
+      gain *= k * k * (3 - 2 * k);
+    }
     pl.sleepGain((float)gain * phoneGain);
     pl.directSpeaker.fade(gain);
     if (!sleep.active || !sleep.end) endTimerPending = false;
@@ -4200,6 +4253,31 @@ int run(int argc, char** argv) {
       subsBadge.stamp = job.stamp; subsBadge.nextAt = now + 20 * 60 * 1000;
     }
     while (navWorker.pop(r)) {
+      if (party.searchStamp && r.stamp == party.searchStamp) {
+        party.searchStamp = 0;
+        NavPage page; const bool ok = r.feed.error == K::None && (r.feed.direct || Navigation::parse(r.feed.title, page));
+        if (r.feed.direct) for (const auto& v : r.feed.items) { NavItem it{"video",v.id,v.title,v.channel,v.id,"","",v.dur,v.members}; page.items.push_back(it); }
+        const NavItem* hit = nullptr;
+        if (ok) for (const auto& it : page.items) if (it.type == "video" && !it.shortForm && it.id.size() == 11) { hit = &it; break; }
+        if (!hit) { toast = tr(K::PartyNotFound) + party.query; toastUntil = now + 4000; LOG("fiesta: sin resultado"); continue; }
+        NavItem item = *hit; const std::string who = party.who;
+        party.by[item.id] = who; ++party.total; progress.musicParty();
+        party.log.push_back({who, item.title, item.id, now}); if (party.log.size() > 20) party.log.erase(party.log.begin());
+        toast = who + tr(K::PartyAsked) + item.title; toastUntil = now + 4500; uiSound.play(uisound::SUBMIT);
+        if (nav.musicSession && nav.localQueue && !nav.queue.empty()) {
+          size_t at = party.insertAt > nav.queueIndex ? party.insertAt : nav.queueIndex + 1;
+          at = std::min(at, nav.queue.size());
+          nav.queue.insert(nav.queue.begin() + (long)at, item); if (nav.shuffled) nav.queueSaved.push_back(item);
+          party.insertAt = at + 1; nav.queueChanged();
+          LOG("fiesta: pedido en la cola (posicion %zu)", at);
+        } else if (!nav.busy) {
+          nav.queueStart = item.id; nav.cancelQueue = false; nav.musicSession = true; party.insertAt = 0;
+          nav.queueTitle = std::string(tr(K::PartyMode)) + " \xC2\xB7 " + item.title;
+          nav.action(navWorker, "/api/nav/play?kind=radio&id=" + net::urlEncode(item.id) + "&lang=" + i18n::code(settings.lang));
+          LOG("fiesta: empieza con el pedido");
+        } else party.pending.push_front({who, party.query});
+        continue;
+      }
       if (subsBadge.stamp && r.stamp == subsBadge.stamp) { if (r.feed.error == K::None) subsBadge.arrived(r.feed.title); else subsBadge.stamp = 0; continue; }
       if (channelStamp && r.stamp == channelStamp) {
         channelLoading = false; channelStamp = 0; channelList.clear();
@@ -4296,8 +4374,94 @@ int run(int argc, char** argv) {
     {
       const bool watching = pl.state == player::PLAYING && !pl.paused && (screen == PLAYER || pip.on);
       if (pl.state == player::ENDED) yearRec.restart();
-      yearRec.tick(SDL_GetTicks(), watching, playing.id, playing.title.empty() ? pl.title : playing.title, playing.channel.empty() ? captions.channel : playing.channel,
-                   pl.actualHeight > 0 ? playback::labelHeight(videoTex.w, pl.actualHeight.load()) : 0);
+      const bool musicRec = nav.musicNow;
+      const std::string recChannel = playing.channel.empty() ? captions.channel : playing.channel;
+      yearRec.tick(SDL_GetTicks(), watching, playing.id, playing.title.empty() ? pl.title : playing.title, musicRec ? musicfun::cleanArtist(recChannel) : recChannel,
+                   pl.actualHeight > 0 ? playback::labelHeight(videoTex.w, pl.actualHeight.load()) : 0, musicRec);
+    }
+    {  // ---- Música 5.7.7 ----
+      const bool inMusic = nav.musicNow && (screen == PLAYER || pip.on);
+      const bool listening = inMusic && pl.state == player::PLAYING && !pl.paused && !playing.id.empty();
+      const int dms = musicTick ? int(std::min<uint64_t>(now - musicTick, 1000)) : 0; musicTick = now;
+      pl.leveler.on = settings.musicLevel;
+      const bool showVis = screen == PLAYER && nav.musicNow;
+      musicdsp::analyzer().enabled = showVis;
+      if (showVis) {
+        const uint64_t w = musicdsp::analyzer().written.load(), lag = uint64_t(std::max(0.0, pl.audioQueuedSec()) * 44100);
+        musicVis.update(w > lag ? w - lag : 0, listening, now, ui::dt60);
+        nav.vis = settings.musicVisual ? &musicVis : nullptr; nav.requested = &party.by;
+      } else nav.vis = nullptr;
+      nav.clock = now / 1000.0;
+      if (progress.active) { musicArtists.open(assets + "music-" + progress.file); progress.musicRoll(); }
+      if (listening) {
+        progress.musicListen(dms);
+        if (songId != playing.id) { songId = playing.id; songSec = 0; songCounted = false; }
+        songSec += dms / 1000.0;
+        if (!songCounted && songSec >= 30) {
+          songCounted = true; progress.musicSong();
+          if (!playing.channel.empty() && progress.date.valid) {
+            auto fresh = musicArtists.heard(playing.channel, progress.date.day);
+            progress.musicArtist(fresh.first, fresh.second); musicArtists.save();
+          }
+          LOG("musica: cancion contada (%d hoy)", progress.mDaySongs);
+        }
+      }
+      if (pl.state == player::ENDED) songId.clear();
+      // karaoke: letra sincronizada (LRCLIB) y, mientras tanto, la normal del YouTube Music
+      if (kara.open && !(screen == PLAYER && nav.musicNow)) kara.open = false;
+      if (kara.open && !playing.id.empty()) {
+        if (kara.id != playing.id) {
+          kara.id = playing.id; kara.synced.clear(); kara.plain.clear(); kara.plainSig.clear(); kara.searching = settings.musicSync; kara.sung = 0; kara.counted = false;
+          if (settings.musicSync) syncLyrics.add({playing.id, playing.title, playing.channel, pl.duration});
+        }
+        if (nav.lyricsId != playing.id && !nav.busy) {
+          nav.lyricsId = playing.id; nav.lyricsFailed = false; nav.lyrics.clear(); nav.lyricLines.clear(); nav.lyricWrapSig.clear(); nav.lyricScroll = 0;
+          nav.action(navWorker, "/api/nav/lyrics?id=" + playing.id);
+        }
+        const std::string sig = nav.lyricsId + "/" + std::to_string(nav.lyrics.size());
+        if (kara.plainSig != sig && nav.lyricsId == playing.id) {
+          kara.plainSig = sig; kara.plain.clear();
+          if (!nav.lyrics.empty()) for (const auto& l : gfx::wrap(g, ui::F_BIG, nav.lyrics, 690, 400)) if (!l.empty()) kara.plain.push_back(l);
+        }
+        if (listening && (!kara.synced.empty() || !kara.plain.empty())) {
+          kara.sung += dms / 1000.0;
+          if (!kara.counted && kara.sung >= 45) { kara.counted = true; progress.musicKaraoke(); LOG("karaoke: cancion cantada (%d)", progress.mKar); }
+        }
+      }
+      for (musicfun::LyricsResult lr; syncLyrics.pop(lr);)
+        if (lr.id == kara.id) { kara.searching = false; if (lr.ok) kara.synced = std::move(lr.lines); else kara.synced.clear(); }
+      // fiesta: pedidos del móvil → búsqueda de canciones → entran en la cola después de la que suena
+      { std::string who, q; while (phoneSearch.takeParty(who, q)) if (party.pending.size() < 16) party.pending.push_back({who, q}); }
+      if (party.searchStamp && now - party.searchAt > 20000) party.searchStamp = 0;
+      if (!party.searchStamp && !party.pending.empty()) {
+        party.who = party.pending.front().first; party.query = party.pending.front().second; party.pending.pop_front();
+        NavPage sp; sp.kind = "music_search"; sp.query = party.query; sp.tabSel = 1;
+        Job job{6, sp.path() + "&lang=" + i18n::code(settings.lang) + "&offset=0", (1ull << 41) + ++party.serial};
+        job.lang = settings.lang; navWorker.add(job);
+        party.searchStamp = job.stamp; party.searchAt = now;
+        LOG("fiesta: buscando pedido (%u bytes)", unsigned(party.query.size()));
+      }
+      if (now >= party.stateAt) {
+        party.stateAt = now + 2000;
+        std::string js = "{";
+        if (nav.musicSession && !playing.id.empty()) {
+          js += "\"now\":\"" + musicfun::jsonEsc(playing.title + (playing.channel.empty() ? std::string() : " \xE2\x80\x94 " + playing.channel)) + "\"";
+          auto b = party.by.find(playing.id); if (b != party.by.end()) js += ",\"nowBy\":\"" + musicfun::jsonEsc(b->second) + "\"";
+          js += ",";
+        }
+        js += "\"next\":[";
+        if (nav.musicSession && nav.localQueue)
+          for (size_t i = nav.queueIndex + 1, n = 0; i < nav.queue.size() && n < 6; ++i, ++n) {
+            if (n) js += ",";
+            js += "{\"t\":\"" + musicfun::jsonEsc(nav.queue[i].title) + "\"";
+            auto b = party.by.find(nav.queue[i].id); if (b != party.by.end()) js += ",\"by\":\"" + musicfun::jsonEsc(b->second) + "\"";
+            js += "}";
+          }
+        js += "]}";
+        phoneSearch.setPartyState(js);
+      }
+      if (party.panel) { const std::string u = phoneSearch.partyUrl(); if (u != partyQrUrl) { partyQrUrl = u; partyQr = u.empty() ? qr::Code{} : qr::encode(u); } }
+      if (party.panel && !(screen == PLAYER && nav.musicNow)) party.panel = false;
     }
     if (captions.chapters.empty() && !preview.chapters.empty() && preview.id == playing.id)  // capítulos do /next quando as legendas não trazem
       for (const auto& c : preview.chapters) captions.chapters.push_back({c.first, c.second});
@@ -4894,7 +5058,7 @@ int run(int argc, char** argv) {
       const bool listActive = layout == 0 || setInside;
       int direction = 0;
       if (!listActive) {
-        // Escolhendo o grupo: categorias numa coluna, mosaico numa grade 4 + 3 (o último cartão ocupa duas colunas).
+        // Escolhendo o grupo: categorias numa coluna, mosaico numa grade 4 + 4.
         int before = setGroup;
         if (layout == 1) {
           if (in.hit(Input::UP) && setGroup > 0) setGroup--;
@@ -4902,8 +5066,8 @@ int run(int argc, char** argv) {
         } else {
           if (in.hit(Input::RIGHT) && setGroup < SET_GROUPS - 1) setGroup++;
           if (in.hit(Input::LEFT) && setGroup > 0) setGroup--;
-          if (in.hit(Input::DOWN)) setGroup = setGroup < 2 ? 4 + setGroup : setGroup < 4 ? 6 : setGroup;
-          if (in.hit(Input::UP)) setGroup = setGroup == 4 ? 0 : setGroup == 5 ? 1 : setGroup == 6 ? 2 : setGroup;
+          if (in.hit(Input::DOWN) && setGroup < 4) setGroup += 4;
+          if (in.hit(Input::UP) && setGroup >= 4) setGroup -= 4;
         }
         if (setGroup != before) setDir = setGroup > before ? 1 : -1;
         if (in.hit(Input::A) || (layout == 1 && in.hit(Input::RIGHT))) { setInside = true; setIdx = 0; setEnterAt = setPressAt = now; }
@@ -4957,6 +5121,13 @@ int run(int argc, char** argv) {
       }
       if (settingsRow==34 && (direction || in.hit(Input::A))) { settings.seekPreview=!settings.seekPreview; preview.clear(previewWorker); playerBarAt=now; saveSettings(); }
       if (settingsRow==37 && in.hit(Input::A)) { openRecap(now); uiSound.play(uisound::SELECT); }
+      if (settingsRow==40 && (direction || in.hit(Input::A))) { settings.musicVisual=!settings.musicVisual; playerBarAt=now; saveSettings(); }
+      if (settingsRow==41 && (direction || in.hit(Input::A))) { settings.musicSync=!settings.musicSync; playerBarAt=now; saveSettings(); }
+      if (settingsRow==38 && (direction || in.hit(Input::A))) { settings.musicLevel=!settings.musicLevel; playerBarAt=now; saveSettings(); }
+      if (settingsRow==39 && (direction || in.hit(Input::A))) {
+        static const int fades[4] = {0, 3, 6, 10}; int i = 0; for (int k = 0; k < 4; ++k) if (fades[k] == settings.musicFade) i = k;
+        settings.musicFade = fades[(i + (direction < 0 ? 3 : 1)) % 4]; playerBarAt=now; saveSettings();
+      }
       if (settingsRow==36 && (direction || in.hit(Input::A))) { settings.hintStyle=(settings.hintStyle+(direction<0 ? HINTS_STYLES-1 : 1))%HINTS_STYLES; saveSettings(); LOG("pistas do controle: %d", settings.hintStyle); }
       if (settingsRow==35 && (direction || in.hit(Input::A))) { settings.mostWatched=!settings.mostWatched; preview.clear(previewWorker); playerBarAt=now; saveSettings(); }
       if (settingsRow==32 && (direction || in.hit(Input::A))) {  // formato da hora: 24 h / 12 h
@@ -5151,6 +5322,17 @@ int run(int argc, char** argv) {
       }
       if (!chosen.empty()) doSearch(chosen);
       if (in.hit(Input::B)) screen=searchBack;
+    } else if (screen == PLAYER && nav.musicNow && (kara.open || party.panel)) {
+      // Karaoke (Y) y panel de la fiesta (X): LB/RB canción, Start pausa, B cierra
+      size_t to = 0;
+      if (in.hit(Input::LB) && nav.skipPrevious(pl.position(), to)) {
+        if (to == nav.queueIndex) startVideo(playing, 0, false); else { nav.queueIndex = to; nav.queueSel = (int)to; startVideo(nav.queue[to].video(), 0, false); }
+      }
+      if (in.hit(Input::RB) && nav.skipNext(to)) { nav.queueIndex = to; nav.queueSel = (int)to; startVideo(nav.queue[to].video(), 0, false); }
+      if (in.hit(Input::START) || (kara.open && !party.panel && in.hit(Input::A))) { if (!pl.waiting() || pl.paused) pl.setPaused(!pl.paused); }
+      if (in.hit(Input::X)) { party.panel = !party.panel; party.panelAt = now; uiSound.play(party.panel ? uisound::SELECT : uisound::BACK); }
+      else if (in.hit(Input::Y)) { party.panel = false; kara.open = !kara.open; kara.openAt = now; uiSound.play(kara.open ? uisound::SELECT : uisound::BACK); }
+      else if (in.hit(Input::B) || in.hit(Input::BACK)) { if (party.panel) party.panel = false; else kara.open = false; uiSound.play(uisound::BACK); }
     } else if (screen == PLAYER && nav.musicNow) {
       if (pl.state == player::FAILED && pl.nestFailed && !nestSkip) {
         nestSkip = true; toast = tr(K::MusicSpeakerFallback); toastUntil = now + 5000;
@@ -5222,6 +5404,7 @@ int run(int argc, char** argv) {
       if (in.hit(Input::LT) && nav.tab > 0) { nav.tab--; nav.autoFocus = false; }
       if (in.hit(Input::RT) && nav.tab < 2) { nav.tab++; nav.autoFocus = false; }
       if (in.hit(Input::START)) togglePlay();
+      if (in.hit(Input::Y)) { kara.open = true; kara.openAt = now; uiSound.play(uisound::SELECT); LOG("karaoke: abierto"); }
       bool up = in.hit(Input::UP), down = in.hit(Input::DOWN), left = in.hit(Input::LEFT), right = in.hit(Input::RIGHT), a = in.hit(Input::A), x = in.hit(Input::X);
       bool menu = moveZone && view;
       std::vector<NavItem>& list = nav.tab == 2 ? nav.related : nav.queue;
@@ -5321,6 +5504,7 @@ int run(int argc, char** argv) {
       }
       if (nav.queueSel >= (int)nav.queue.size()) nav.queueSel = std::max(0, (int)nav.queue.size() - 1);
       if (nav.relatedSel >= (int)nav.related.size()) nav.relatedSel = std::max(0, (int)nav.related.size() - 1);
+      if (x && !(nav.nowZone == Zone::ZoneQueue && nav.tab == 2 && nav.localQueue && count)) { party.panel = true; party.panelAt = now; uiSound.play(uisound::SELECT); LOG("fiesta: panel"); }
       if (in.hit(Input::B)) { if (nav.moving) nav.moving = false; else leaveMusic(); }
     } else if (screen == PLAYER && playing.shortForm && !nav.musicNow && !nextAt) {
       // Shorts: ↑ ↓ (e LB RB) trocam de Short; → leva às ações ao lado (gostei, não gostei, comentários, canal), ← volta ao vídeo.
@@ -6069,9 +6253,9 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap};
-      static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage};
-      static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b)};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync};
+      static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage,K::GroupYtMusic};
+      static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b),rgb(0xff2d55)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
       const bool listActive = layout == 0 || setInside;
       const Color gc = groupColors[std::clamp(setGroup, 0, SET_GROUPS - 1)];
@@ -6099,6 +6283,10 @@ int run(int argc, char** argv) {
         if (i==34) return std::string(tr(settings.seekPreview ? K::SettingOn : K::SettingOff));
         if (i==35) return std::string(tr(settings.mostWatched ? K::SettingOn : K::SettingOff));
         if (i==37) return std::to_string(recapYear());
+        if (i==38) return std::string(tr(settings.musicLevel ? K::SettingOn : K::SettingOff));
+        if (i==39) return settings.musicFade ? std::to_string(settings.musicFade) + " s" : std::string(tr(K::SettingOff));
+        if (i==40) return std::string(tr(settings.musicVisual ? K::SettingOn : K::SettingOff));
+        if (i==41) return std::string(tr(settings.musicSync ? K::SettingOn : K::SettingOff));
         if (i==36) { static const K names[HINTS_STYLES] = {K::HintStyleClassic, K::HintStyleMini, K::HintStylePointer, K::HintStyleAnimated}; return std::string(tr(names[std::clamp(settings.hintStyle, 0, HINTS_STYLES - 1)])); }
         if (i==31) return settings.saver ? std::to_string(settings.saver) + " " + tr(K::SaverMinutes) : std::string(tr(K::SettingOff));
         if (i==29) return std::to_string(settings.fps) + (settings.fps == 75 ? " fps · beta" : " fps");
@@ -6151,6 +6339,14 @@ int run(int argc, char** argv) {
           }
           case 4: androidIcon(g, 3, cx, cy, s, c, focused, t, false, -1); break;
           case 5: androidIcon(g, 7, cx, cy, s, c, focused, t, false, -1); break;
+          case 7: {  // YT Music: círculo con una nota que salta
+            float hop = focused && !ui::reduced() ? std::max(0.f, std::sin(float(t) * 5)) * 1.8f * k : 0;
+            gfx::rect(g, cx - 10 * k, cy - 10 * k, 20 * k, 20 * k, c, 10 * k);
+            gfx::rect(g, cx - 4.5f * k, cy + 1 * k - hop, 6 * k, 5 * k, ui::alpha(ui::BG, .9f), 3 * k);
+            gfx::rect(g, cx + .5f * k, cy - 6 * k - hop, 2 * k, 10 * k, ui::alpha(ui::BG, .9f), 1 * k);
+            gfx::rect(g, cx + .5f * k, cy - 6 * k - hop, 5 * k, 2.2f * k, ui::alpha(ui::BG, .9f), 1 * k);
+            break;
+          }
           default: for (int j = 0; j < 3; ++j) {  // discos empilhados que "pulam" um de cada vez
             float lift = focused && !ui::reduced() ? std::max(0.f, std::sin(float(t) * 4 - j * .9f)) * 1.6f * k : 0;
             gfx::rect(g, cx - 9 * k, cy - 9 * k + j * 6.5f * k - lift, 18 * k, 5 * k, c, 2.5f * k);
@@ -6257,7 +6453,7 @@ int run(int argc, char** argv) {
           int gi = order[oi];
           approach(tileHot[gi], gi == setGroup ? 1.f : 0.f, .2f);
           int col = gi < 4 ? gi : gi - 4, row = gi < 4 ? 0 : 1;
-          float w = gi == 6 ? tw * 2 + gap : tw, x0 = ui::X0 + col * (tw + gap), y0 = gy0 + row * (th + gap);
+          float w = tw, x0 = ui::X0 + col * (tw + gap), y0 = gy0 + row * (th + gap);
           float e = since(setEnterAt, gi * 45.f, 340), hot = tileHot[gi];
           float sc = (.86f + .14f * e) * (1 + .055f * hot - (gi == setGroup ? .05f * press : 0));
           float W2 = w * sc, H2 = th * sc, x = x0 + (w - W2) / 2, y = y0 + (th - H2) / 2 + (1 - e) * 24;
@@ -6356,7 +6552,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -6376,8 +6572,8 @@ int run(int argc, char** argv) {
 
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
-      static const bool hasPreview[38] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0};
-      if (listActive && settingsRow >= 0 && settingsRow < 38 && !hasPreview[settingsRow]) {
+      static const bool hasPreview[42] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+      if (listActive && settingsRow >= 0 && settingsRow < 42 && !hasPreview[settingsRow]) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -6554,6 +6750,38 @@ int run(int argc, char** argv) {
             }
           }
           if (settingsRow != 36) gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
+        } else if (settingsRow == 38 || settingsRow == 39) {
+          // 38: tres canciones a volúmenes distintos; igualadas, quedan a la misma altura.
+          // 39: dos canciones seguidas; con transición, la primera baja y la siguiente entra suave.
+          const float sx = PX + 22, sy = py + 26, sw = PW - 44, sh = ph - 84, tt = float(t);
+          const Color white = rgb(0xffffff);
+          if (settingsRow == 38) {
+            static const float vol[3] = {.32f, 1.f, .58f}; static const uint32_t cols[3] = {0xa855f7, 0xff5a52, 0x22d3ee};
+            static float shown[3] = {.32f, 1.f, .58f};
+            const float cw = (sw - 24) / 3;
+            for (int c = 0; c < 3; ++c) {
+              const float target = settings.musicLevel ? .62f : vol[c];
+              shown[c] += (target - shown[c]) * std::min(1.f, .08f * ui::dt60);
+              for (int i = 0; i < 16; ++i) {
+                const float a = .5f + .5f * std::sin(tt * 6 + i * .9f + c * 2.1f), bh = std::max(4.f, sh * shown[c] * (.3f + .7f * a));
+                gfx::rect(g, sx + c * (cw + 12) + i * (cw / 16), sy + sh - bh, cw / 16 - 3, bh, ui::alpha(rgb(cols[c]), e), 2);
+              }
+            }
+            if (settings.musicLevel) gfx::rect(g, sx, sy + sh - sh * .62f - 2, sw, 2, ui::alpha(white, .55f * e), 1);
+          } else {
+            const float F = float(settings.musicFade), cut = sx + sw * .5f, ramp = sw * .045f * F;
+            auto volA = [&](float x) { return x < cut - ramp ? 1.f : x > cut ? 0.f : (cut - x) / std::max(1.f, ramp); };
+            auto volB = [&](float x) { return x < cut ? 0.f : x > cut + ramp * .6f ? 1.f : (x - cut) / std::max(1.f, ramp * .6f); };
+            const float play = sx + std::fmod(tt * .18f, 1.f) * sw;
+            for (float x = sx; x < sx + sw; x += 6) {
+              const float w1 = .55f + .45f * std::sin(x * .13f + tt * 4), a = volA(x), b = volB(x);
+              if (a > 0) gfx::rect(g, x, sy + sh / 2 - sh * .4f * a * w1, 4, sh * .8f * a * w1, ui::alpha(rgb(0xff5a52), (x < play ? 1.f : .45f) * e), 2);
+              if (b > 0) gfx::rect(g, x, sy + sh / 2 - sh * .4f * b * w1, 4, sh * .8f * b * w1, ui::alpha(rgb(0x22d3ee), (x < play ? 1.f : .45f) * e), 2);
+            }
+            gfx::rect(g, play - 1, sy - 6, 2, sh + 12, ui::alpha(white, .8f * e), 1);
+          }
+          gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
+          gfx::text(g, ui::F_SMALL, valueOf(settingsRow), PX + PW - 16, py + ph - 32, ui::alpha(ui::TEXT, e), 2);
         } else {
           groupIcon(setGroup, PX + PW / 2, py + 78, 56 * (1 + .06f * press), ui::alpha(gc, e), true);
           gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, tr(labels[settingsRow]), PW - 40), PX + PW / 2, py + 132, ui::alpha(ui::TEXT, e), 1);
@@ -6648,7 +6876,16 @@ int run(int argc, char** argv) {
 
     if (screen == SETTINGS && speakerPicker.open) { glow(); speakerPicker.draw(g,settings.lang,speakerChoice); }
 
-    if (screen == NAV) { nav.draw(g, thumbs, thumbsWorker, frame, now, settings.lang, !railFocus, settings.hideShorts); accountPhoto(); }
+    if (screen == NAV) {
+      nav.draw(g, thumbs, thumbsWorker, frame, now, settings.lang, !railFocus, settings.hideShorts); accountPhoto();
+      // Música: el mismo chip del Progreso de Inicio, entre el título y las pestañas
+      if (!nav.pages.empty() && nav.page().kind == "music" && !ui::narrow && !ui::large && introMode != 1) {
+        const auto& mp = nav.page();
+        const std::string mt = mp.displayTitle.empty() ? std::string(tr(K::Music)) : mp.displayTitle;
+        const float cx = 136 + std::max(gfx::textWidth(g, ui::F_BIG, mt), mp.musicLabel.empty() ? 0.f : gfx::textWidth(g, ui::F_TINY, mp.musicLabel)) + 28;
+        progressUI.drawChip(g, settings.lang, t, cx, 22, 650 - 24 - cx);
+      }
+    }
 
     if (screen == PLAYER && nav.musicNow) {
       nav.rating = likeState; nav.railHasFocus = railFocus;
@@ -6660,7 +6897,8 @@ int run(int argc, char** argv) {
       struct NowHint { const char* btn; Color c; std::string text; int priority; };
       std::vector<NowHint> row = {{"A", XA, tr(K::Open), 0}, {"B", XB, tr(K::Back), 0}, {"Start", XG, tr(pl.paused ? K::Resume : K::Pause), 0},
                                   {"LB RB", XG, tr(K::CtlPrevNext), 2}, {"LT RT", XG, tr(K::ShelfTabs), 3},
-                                  {"View", XG, tr(move ? K::MusicMoveTrack : K::CtlSongVideo), 1}};
+                                  {"View", XG, tr(move ? K::MusicMoveTrack : K::CtlSongVideo), 1}, {"Y", XY, tr(K::Karaoke), 1}};
+      if (!(queue && nav.tab == 2 && nav.localQueue)) row.push_back({"X", XX, tr(K::Party), 1});
       if (queue && nav.tab == 2 && nav.localQueue) row.push_back({"X", XX, tr(K::CtlAddQueue), 1});
       if (nav.nowZone == MusicNavigation::ZoneSeek) row.push_back({tr(K::BtnHorizontal), XG, tr(K::MusicSeekBar), 0});
       auto widthOf = [&]() { float w = 0; for (const auto& h : row) w += gfx::textWidth(g, ui::F_KEY, h.btn) + gfx::textWidth(g, ui::F_SMALL, h.text.c_str()) + 60; return w; };
@@ -6671,7 +6909,40 @@ int run(int argc, char** argv) {
       }
       float hx = ui::X0;
       for (const auto& h : row) hx = hint(g, hx, L.hintY, h.btn, h.c, h.text.c_str());
+      if (progress.active && progress.welcomed && !kara.open) {
+        // Reto musical del día, arriba a la derecha: anillo, qué falta y la EXP; al completarlo brilla en dorado
+        const int kind = progress.musicChalKind(), target = prog::Progress::musicChalTarget(kind), val = std::min(progress.musicChalValue(), target);
+        static const K keys[3] = {K::MusicChalMin, K::MusicChalSongs, K::MusicChalArtists};
+        char line[120]; std::snprintf(line, sizeof line, tr(keys[kind]), target);
+        const bool done = progress.mDayDone; const Color gold = rgb(0xffd23f);
+        const float w = 340, h = 52, x = ui::W - 40 - w, y = 12, fr = float(val) / float(std::max(1, target));
+        if (done) gfx::rect(g, x - 6, y - 6, w + 12, h + 12, ui::alpha(gold, .10f + .06f * float(std::sin(now / 300.0))), 22);
+        gfx::rect(g, x, y, w, h, ui::alpha(ui::SURFACE, .94f), 16);
+        const float cx = x + 28, cy = y + h / 2;
+        gfx::arc(g, cx, cy, 15, 5, 1, ui::SURFACE2, ui::SURFACE2);
+        gfx::arc(g, cx, cy, 15, 5, std::max(.02f, fr), done ? gold : ui::A1, done ? gold : ui::A2);
+        if (done) { gfx::strokeSegment(g, cx - 6, cy, cx - 1, cy + 5, 3, gold); gfx::strokeSegment(g, cx - 1, cy + 5, cx + 7, cy - 5, 3, gold); }
+        else gfx::text(g, ui::F_BADGE, std::to_string(val), cx, cy - g.fonts[ui::F_BADGE].size / 2 - 1, ui::TEXT, 1);
+        const std::string xp = done ? std::string(tr(K::MusicChalDone)) : "+" + std::to_string(progress.musicChalXp()) + " EXP";
+        const float xw = gfx::textWidth(g, ui::F_SMALL, xp);
+        gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(K::MusicChallenge), w - 80 - xw), x + 54, y + 7, gold);
+        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, done ? tr(K::MusicChalTomorrow) : line, w - 80 - xw), x + 54, y + 25, ui::TEXT);
+        gfx::text(g, ui::F_SMALL, xp, x + w - 14, y + 16, done ? gold : ui::A2, 2);
+      }
     }
+    if (screen == PLAYER && nav.musicNow && kara.open) {
+      musicfun::StageInfo st;
+      st.title = playing.title; st.artist = playing.channel; st.synced = &kara.synced; st.plain = &kara.plain; st.searching = kara.searching;
+      st.pos = pl.position(); st.duration = pl.duration; st.paused = pl.paused; st.sung = progress.mKar; st.lang = settings.lang; st.now = now; st.openAt = kara.openAt;
+      musicfun::drawStage(g, musicVis, st, [&](float cx, float cy, float cs) { Navigation::artwork(g, thumbs, thumbsWorker, nav.nowImage.empty() ? playing.id : nav.nowImage, frame, cx, cy, cs, cs, true); });
+      float hx = ui::W - 40;
+      const std::pair<const char*, std::pair<Color, K>> hs[4] = {{"B", {XB, K::Back}}, {"X", {XX, K::Party}}, {"LB RB", {XG, K::CtlPrevNext}}, {"Start", {XG, pl.paused ? K::Resume : K::Pause}}};
+      float tw = 0; for (const auto& h : hs) tw += gfx::textWidth(g, ui::F_KEY, h.first) + gfx::textWidth(g, ui::F_SMALL, tr(h.second.second)) + 60;
+      hx = ui::W - 40 - tw;
+      for (const auto& h : hs) hx = hint(g, hx, 30, h.first, h.second.first, tr(h.second.second));
+    }
+    if (screen == PLAYER && nav.musicNow && party.panel)
+      musicfun::drawParty(g, musicVis, partyQr, partyQrUrl, party.log, party.total, settings.lang, now, party.panelAt);
 
     if (screen == HOME && !progressUI.open && !ui::fxOff()) {
       // Partículas da Home: a data comemorativa (se ligada) ou o efeito escolhido em Progreso → Objetos.
@@ -6681,7 +6952,7 @@ int run(int argc, char** argv) {
       progui::particles(g, fx, fest ? rgb(si.c1) : ui::A1, fest ? rgb(si.c2) : ui::A2, t, 0.55f, ui::reduced() ? 10 : 22, ui::RAIL, 0, ui::W - ui::RAIL, ui::H);
     }
     if (screen == HOME) progressUI.draw(g, settings.lang, t);
-    if (screen == HOME || screen == SEARCH || screen == SETTINGS || screen == NAV || (screen == PLAYER && nav.musicNow)) {
+    if (screen == HOME || screen == SEARCH || screen == SETTINGS || screen == NAV || (screen == PLAYER && nav.musicNow && !kara.open)) {
       // barra lateral: ícones; com foco, abre com os nomes
       float railExtra=ui::large ? 270 : 200;
       float rw = ui::RAIL + railExtra * railOpen;
@@ -7880,6 +8151,7 @@ int run(int argc, char** argv) {
   gfx::videoDestroy(g,videoTex);
   LOG("miniaturas: %u bytes GPU, pico de RGBA aguardando upload %u bytes", (unsigned)(thumbs.slots.size() * thumbs.slotBytes + thumbs.bannerBytes), (unsigned)thumbs.peakPending);
   progress.tick(SDL_GetTicks(), true);
+  musicArtists.save(); syncLyrics.close();
   rankNet.shutdown();
   yearRec.flush();
   LOG("%s saindo", brandName.c_str());
