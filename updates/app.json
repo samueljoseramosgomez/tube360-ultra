@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61100,
-  "version": "6.3.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.3/tube360.xex",
-  "size": 16207872,
-  "sha256": "2dd47a3196f77018b8855292636d40bdb6c2e62d9a635a3532a392e488740b70",
+  "build": 61101,
+  "version": "6.3.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.3.1/tube360.xex",
+  "size": 16211968,
+  "sha256": "132a7293532ffa1879391f83d146ee8c848570016f223a07222b3eee5abfbf15",
   "notes": {
-    "en": "Animated menu icons in four styles (Gamer by default) and the welcome gift band on Music home.",
-    "pt": "Ícones do menu animados em quatro estilos (Gamer por padrão) e a faixa do presente de boas-vindas no início da Música.",
-    "es": "Iconos del menú animados en cuatro estilos (Gamer por defecto) y la franja del regalo de bienvenida en el inicio de Música."
+    "en": "Fix: the new menu icons now draw completely on the console.",
+    "pt": "Correção: os ícones novos do menu agora aparecem completos no console.",
+    "es": "Corrección: los iconos nuevos del menú ahora se ven completos en la consola."
   }
 }

@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61101,
+   "version": "6.3.1",
+   "notes": {
+    "en": "Fix: the new menu icons now draw completely on the console.",
+    "pt": "Correção: os ícones novos do menu agora aparecem completos no console.",
+    "es": "Corrección: los iconos nuevos del menú ahora se ven completos en la consola."
+   }
+  },
+  {
    "build": 61100,
    "version": "6.3.0",
    "notes": {

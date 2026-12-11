@@ -42,7 +42,8 @@ void main() {
   float endAngle = span * 6.28318548;
   vec2 capA = vec2(0.0, -radius), capB = vec2(sin(endAngle), -cos(endAngle)) * radius;
   float cap = min(length(pr - capA), length(pr - capB)) - thick * 0.5;
-  float inArc = step(turn, span);
+  // anel completo (span 1): dentro sempre, sem depender do ângulo (no Xbox o teste turn <= 1 falhava e só as pontas apareciam)
+  float inArc = max(step(turn, span), step(0.999, span));
   float arcD = mix(cap, min(ring, cap), inArc);
   float ringInside = clamp(0.5 - arcD, 0.0, 1.0) * step(0.001, span);
 

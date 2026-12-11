@@ -3023,13 +3023,14 @@ static void railGlyph(gfx::Gfx& g, int id, float cx, float cy, Color c, Color bg
   };
   auto D = [&](float x, float y, float r, Color col) { if (col.a <= 0.01f) return; auto a = P(x, y); const float rr = r * sc; gfx::rect(g, a.first - rr, a.second - rr, 2 * rr, 2 * rr, col, rr); };
   auto A = [&](float x, float y, float r, float a0, float a1, Color col, float w) {
-    const int n = std::max(3, int(std::abs(a1 - a0) * r / 3.5f));
+    const int n = std::max(std::abs(a1 - a0) > 6 ? 10 : 3, int(std::abs(a1 - a0) * r / 3.f));
     for (int i = 0; i < n; ++i) {
       const float u0 = a0 + (a1 - a0) * i / n, u1 = a0 + (a1 - a0) * (i + 1) / n;
       Sw(x + std::cos(u0) * r, y + std::sin(u0) * r, x + std::cos(u1) * r, y + std::sin(u1) * r, w, col);
     }
   };
-  auto R = [&](float x, float y, float r, Color col, float w) { if (col.a <= 0.01f) return; auto a = P(x, y); gfx::arc(g, a.first, a.second, r * sc, w * sc, 1, col, col); };
+  // Anel como polígono de traços: o modo anel do sombreador (gfx::arc) some nos anéis pequenos no Xbox (vira um ponto).
+  auto R = [&](float x, float y, float r, Color col, float w) { if (col.a <= 0.01f) return; A(x, y, r, 0, TAU, col, w); };
   auto T = [&](float x0, float y0, float x1, float y1, float x2, float y2, Color col) {
     auto a = P(x0, y0), b = P(x1, y1), d = P(x2, y2); gfx::triangle(g, a.first, a.second, b.first, b.second, d.first, d.second, col);
   };
