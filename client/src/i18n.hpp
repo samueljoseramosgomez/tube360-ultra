@@ -727,6 +727,12 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SettingMusicSync, "Synced lyrics (karaoke)", "Letra sincronizada (karaokê)", "Letra sincronizada (karaoke)") \
   X(MusicSyncHelp, "Karaoke looks up the song title and artist on lrclib.net to get lyrics with timing.", "O karaokê procura o título e o artista em lrclib.net para ter a letra com tempo.", "El karaoke busca el título y el artista en lrclib.net para tener la letra con tiempos.") \
   X(SettingMusicButtons, "Song buttons", "Botões da música", "Botones de la canción") \
+  X(SettingMenuIcons, "Menu icons", "Ícones do menu", "Iconos del menú") \
+  X(MenuIconsClassic, "Classic", "Clássico", "Clásico") \
+  X(MenuIconsMedia, "Media", "Multimídia", "Multimedia") \
+  X(MenuIconsGamer, "Gamer", "Gamer", "Gamer") \
+  X(MenuIconsTiles, "Color tiles", "Mosaicos de cor", "Mosaicos de color") \
+  X(MenuIconsHelp, "Icons of the side menu. Each one moves when the selector reaches it.", "Ícones do menu lateral. Cada um se mexe quando o seletor chega nele.", "Iconos del menú lateral. Cada uno se mueve cuando el selector llega a él.") \
   X(MusicButtonsClassic, "Classic", "Clássico", "Clásico") \
   X(MusicButtonsA, "Two rows", "Duas fileiras", "Dos filas") \
   X(MusicButtonsB, "Compact", "Compacto", "Compacta") \

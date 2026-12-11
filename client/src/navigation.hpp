@@ -72,6 +72,11 @@ static MusicShelfStyle musicShelfStyle(const NavPage& p, int row) {
   return mixes ? SHELF_WIDE : SHELF_CARDS;
 }
 
+// Inicio de la Música con la fila de categorías (Relax, Energía...) arriba de todo, como estante 0.
+static bool musicTopChips(const NavPage& p) {
+  return !p.shelves.empty() && !p.items.empty() && p.items[(size_t)p.shelves[0].first].pill() && p.items[(size_t)p.shelves[0].first].section == "chips";
+}
+
 // Estantes del inicio: izquierda/derecha andan por la estante, arriba/abajo cambian de estante (arriba de la primera sube a las pestañas).
 // En las filas compactas (2 filas por columna) arriba/abajo andan entre las dos filas e izquierda/derecha saltan de columna.
 static void musicHomeMove(NavPage& p, bool left, bool right, bool up, bool down) {
@@ -179,6 +184,10 @@ struct Navigation {
   const NavPage* animPage = nullptr; std::string animId; uint64_t pageAt = 0, shelfAt = 0; int animFirst = -1, shelfDir = 0;
   // 6.2: anillo RGB que corre hasta la tarjeta enfocada (como en el Inicio de vídeos) y filas que se deslizan de lado
   float ring[4] = {-1, 0, 0, 0}, ringT[4] = {}, ringR = 12; bool ringSeen = false; std::map<int, float> shelfScroll, pillScroll;
+  // 6.3: sin sesión, la franja del regalo de bienvenida (la misma del Inicio) bajo las categorías del inicio de la
+  // Música; zona 4 de la página. main.cpp pone el dibujo y la altura en cada cuadro (0 = no se muestra).
+  std::function<void(gfx::Gfx&, float, float, float, bool)> guestBand; float guestBandH = 0;
+  bool bandHere(const NavPage& p) const { return guestBand && guestBandH > 0 && p.kind == "music" && p.query.empty() && !p.shelves.empty(); }
   SlidePill tabPill; std::map<int, SlidePill> chipPills;  // abas e chips no estilo do Início de vídeos
   void ringTarget(float x, float y, float w, float h, float r) { ringT[0] = x; ringT[1] = y; ringT[2] = w; ringT[3] = h; ringR = r; ringSeen = true; }
   void drawRing(gfx::Gfx& g, float clipTop, float clipBottom) {  // desenhado antes dos cartões, com o alvo do quadro anterior
@@ -492,6 +501,12 @@ struct Navigation {
       };
       float top0 = ui::narrow ? 150 : 96;
       if (topChips) { drawPills(0, top0 - 4); top0 += pillH + 30; }
+      if (bandHere(p)) {  // franja del regalo de bienvenida; entra deslizando junto con la página
+        const float eb = ui::fxOff() ? 1.f : std::clamp(float(now - pageAt) / 380.f, 0.f, 1.f), ebs = eb * eb * (3 - 2 * eb);
+        gfx::Shift bandIn(g, 0, (1 - ebs) * 24, ebs);
+        guestBand(g, 136, top0 - 6, availW, contentFocus && p.zone == 4);
+        top0 += guestBandH + 22;
+      }
       const int base = topChips ? 1 : 0, count = (int)p.shelves.size();
       const float rowPitch = std::max(60.f, 10 + g.fonts[ui::F_SMALL].lineH + 2 * g.fonts[ui::F_TINY].lineH), wideH = std::max(76.f, 20 + g.fonts[ui::F_SMALL].lineH + 2 * g.fonts[ui::F_TINY].lineH);
       const float rowsRow = head + 2 * rowPitch + 14, wideRow = head + wideH + 18;

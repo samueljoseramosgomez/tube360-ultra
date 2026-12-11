@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61000,
-  "version": "6.2.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.2/tube360.xex",
-  "size": 16187392,
-  "sha256": "840df201b6481ab082b7dedbbb1df20ad575d9948c48e5942767e85079b1c0ea",
+  "build": 61100,
+  "version": "6.3.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.3/tube360.xex",
+  "size": 16207872,
+  "sha256": "2dd47a3196f77018b8855292636d40bdb6c2e62d9a635a3532a392e488740b70",
   "notes": {
-    "en": "Music moves like Home: sliding RGB ring, smooth shelves, animated chips, tabs and song screen.",
-    "pt": "A Música se move como o Início: anel RGB deslizante, fileiras suaves, chips, abas e tela da música animados.",
-    "es": "Música se mueve como el Inicio: anillo RGB que corre, filas suaves, categorías, pestañas y pantalla de canción animadas."
+    "en": "Animated menu icons in four styles (Gamer by default) and the welcome gift band on Music home.",
+    "pt": "Ícones do menu animados em quatro estilos (Gamer por padrão) e a faixa do presente de boas-vindas no início da Música.",
+    "es": "Iconos del menú animados en cuatro estilos (Gamer por defecto) y la franja del regalo de bienvenida en el inicio de Música."
   }
 }

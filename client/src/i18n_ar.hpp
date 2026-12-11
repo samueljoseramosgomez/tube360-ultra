@@ -231,6 +231,12 @@ inline const char* arabic(Key key) {
     case Key::SettingMusicSync: return "كلمات متزامنة (كاريوكي)";
     case Key::MusicSyncHelp: return "يبحث الكاريوكي عن عنوان الأغنية والفنان في lrclib.net للحصول على كلمات متزامنة.";
     case Key::SettingMusicButtons: return "أزرار الأغنية";
+    case Key::SettingMenuIcons: return "أيقونات القائمة";
+    case Key::MenuIconsClassic: return "كلاسيكي";
+    case Key::MenuIconsMedia: return "وسائط";
+    case Key::MenuIconsGamer: return "ألعاب";
+    case Key::MenuIconsTiles: return "مربعات ملونة";
+    case Key::MenuIconsHelp: return "أيقونات القائمة الجانبية. كل أيقونة تتحرك عندما يصل إليها المؤشر.";
     case Key::MusicButtonsClassic: return "كلاسيكي";
     case Key::MusicButtonsA: return "صفان";
     case Key::MusicButtonsB: return "مضغوط";

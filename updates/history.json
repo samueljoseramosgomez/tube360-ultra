@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61100,
+   "version": "6.3.0",
+   "notes": {
+    "en": "Animated menu icons in four styles (Gamer by default) and the welcome gift band on Music home.",
+    "pt": "Ícones do menu animados em quatro estilos (Gamer por padrão) e a faixa do presente de boas-vindas no início da Música.",
+    "es": "Iconos del menú animados en cuatro estilos (Gamer por defecto) y la franja del regalo de bienvenida en el inicio de Música."
+   }
+  },
+  {
    "build": 61000,
    "version": "6.2.0",
    "notes": {
