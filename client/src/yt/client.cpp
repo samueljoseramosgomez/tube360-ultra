@@ -6,6 +6,7 @@
 #include "update/rules.hpp"
 #include "picojson.h"
 #include <algorithm>
+#include <map>
 #include <cctype>
 #include <climits>
 #include <cstdlib>
@@ -191,12 +192,30 @@ Page Client::home() { return page("browse",member("browseId",updates::rules()->s
 Page Client::search(const string& query) { return page("search",member("query",query)); }
 Page Client::next(const string& id) { return page("next",member("videoId",id),id); }
 // O /next tem ~500 KB: em vez de montar o JSON inteiro, acha a lista do mapa de calor e só ela é lida.
-bool Client::heatmap(const string& id, std::vector<float>& out) {
-    bindRules(); out.clear();
+bool Client::heatmap(const string& id, std::vector<float>& out, std::vector<std::pair<double,string>>* chapters) {
+    bindRules(); out.clear(); if (chapters) chapters->clear();
     if (id.size()!=11) return false;
     const string body="{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20251201.01.00\","+member("hl",language)+"}},"+member("videoId",id)+"}";
     auto r=net.request(policy->api("next"),body);
     if (!r.error.empty() || r.status!=200) return false;
+    if (chapters) {  // capítulos: "chapterRenderer":{"title":{"simpleText":"…"},"timeRangeStartMillis":N
+        std::map<long long,string> found;
+        for (size_t at=r.body.find("\"chapterRenderer\":{"); at!=string::npos && found.size()<128; at=r.body.find("\"chapterRenderer\":{",at+18)) {
+            const size_t t=r.body.find("\"simpleText\":",at), m=r.body.find("\"timeRangeStartMillis\":",at);
+            if (t==string::npos || m==string::npos || t-at>400 || m-at>3000) continue;
+            const size_t q=r.body.find('"',t+13); if (q==string::npos) continue;
+            size_t e=q+1; bool esc=false;
+            for (; e<r.body.size() && e-q<1200; ++e) { const char c=r.body[e]; if (esc) esc=false; else if (c=='\\') esc=true; else if (c=='"') break; }
+            if (e>=r.body.size() || r.body[e]!='"') continue;
+            J s; string err;
+            try { picojson::parse(s,r.body.begin()+q,r.body.begin()+e+1,&err); } catch (const std::exception&) { continue; }
+            if (!err.empty() || !s.is<string>()) continue;
+            const long long ms=std::atoll(r.body.c_str()+m+23);
+            if (ms>=0 && !found.count(ms)) found[ms]=s.get<string>();
+        }
+        for (const auto& f : found) chapters->push_back({f.first/1000.0,f.second});
+        if (chapters->size()<2) chapters->clear();
+    }
     auto at=r.body.find("\"MARKER_TYPE_HEATMAP\"");
     if (at==string::npos) return false;
     auto list=r.body.find("\"markers\":[",at);

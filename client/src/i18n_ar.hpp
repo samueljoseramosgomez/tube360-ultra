@@ -158,6 +158,10 @@ inline const char* arabic(Key key) {
     case Key::SeekPreviewHelp: return "اضغط مع الاستمرار على LT أو RT لرؤية صورة المكان الذي ستنتقل إليه.";
     case Key::MostWatchedHelp: return "منحنى فوق الشريط يُظهر الأجزاء الأكثر إعادة. L3 ينقلك إلى القمة، وY يفعل ذلك أثناء التقديم.";
     case Key::MostWatched: return "الأكثر مشاهدة";
+    case Key::Chapter: return "الفصل";
+    case Key::Chapters: return "الفصول";
+    case Key::ChapterOf: return "من";
+    case Key::ChapterJump: return "انتقل إلى هنا";
     case Key::MostWatchedJump: return "انتقلت إلى الجزء الأكثر مشاهدة";
     case Key::SettingHintStyle: return "تلميحات وحدة التحكم";
     case Key::HintStyleClassic: return "كلاسيكية";

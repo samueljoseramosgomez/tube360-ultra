@@ -58,7 +58,7 @@ inline std::string sheetUrl(const Level& L, int sheet) {
 
 struct Worker {
   struct Job { int kind = 0; std::string id, url, lang; int sheet = 0, w = 0, h = 0; uint64_t ticket = 0; };  // kind 0 calor, 1 folha
-  struct Result { int kind = 0; int sheet = 0, w = 0, h = 0; uint64_t ticket = 0; bool ok = false; std::vector<float> heat; std::vector<uint8_t> rgba; };
+  struct Result { int kind = 0; int sheet = 0, w = 0, h = 0; uint64_t ticket = 0; bool ok = false; std::vector<float> heat; std::vector<uint8_t> rgba; std::vector<std::pair<double, std::string>> chapters; };
   SDL_Mutex* mu = SDL_CreateMutex(); SDL_Condition* cv = SDL_CreateCondition(); SDL_Thread* thread = nullptr;
   std::deque<Job> jobs; std::deque<Result> results; bool quit = false;
   void add(Job j) {
@@ -94,8 +94,8 @@ struct Worker {
       Result r; r.kind = j.kind; r.sheet = j.sheet; r.ticket = j.ticket;
       if (j.kind == 0) {
         youtube->setLanguage(j.lang);
-        r.ok = youtube->heatmap(j.id, r.heat);
-        LOG("lo mas visto: %s %s (%u pontos)", j.id.c_str(), r.ok ? "ok" : "sem dados", (unsigned)r.heat.size());
+        r.ok = youtube->heatmap(j.id, r.heat, &r.chapters);
+        LOG("lo mas visto: %s %s (%u pontos, %u capitulos)", j.id.c_str(), r.ok ? "ok" : "sem dados", (unsigned)r.heat.size(), (unsigned)r.chapters.size());
       } else {
         auto img = https->request(j.url);
         int w = 0, h = 0, n = 0;
@@ -123,20 +123,47 @@ struct State {
   static constexpr int SHEETS = 4;
   struct Sheet { gfx::Tex tex; int index = -1, w = 0, h = 0; uint64_t used = 0; bool made = false; };
   std::string id; Level level; bool hasLevel = false; double dur = 0;
-  std::vector<float> heat;
+  std::vector<float> heat; bool keepHeat = false;
+  std::vector<std::pair<double, std::string>> chapters;  // capítulos do /next (o caminho direto não traz pelas legendas)
   Sheet sheets[SHEETS];
+  // Miniaturas próprias dos capítulos: recortadas da folha quando ela chega. A lista mostra até 6 capítulos de folhas
+  // diferentes e só há 4 vagas de folha; sem isto elas se substituíam em ciclo (piscava e baixava sem parar).
+  struct Thumb { gfx::Tex tex; bool made = false; };
+  static constexpr size_t MAX_THUMBS = 64;
+  std::vector<double> thumbStarts; Thumb thumbs[MAX_THUMBS]; int thumbW = 0, thumbH = 0; std::string thumbFor;
+  void wantThumbs(const std::vector<double>& starts) { if (starts != thumbStarts) { thumbStarts = starts; for (auto& t : thumbs) t.made = false; } }
+  const gfx::Tex* chapterThumb(size_t i) const { return i < MAX_THUMBS && thumbs[i].made && thumbFor == id ? &thumbs[i].tex : nullptr; }
+  void cutThumbs(gfx::Gfx& g, int sheet, const std::vector<uint8_t>& rgba) {
+    if (!hasLevel || thumbStarts.empty()) return;
+    if (thumbW != level.w || thumbH != level.h || thumbFor != id) {  // vídeo ou tamanho novo: refaz as vagas
+      bool any = false; for (auto& t : thumbs) any = any || t.tex.img;
+      if (any) gfx::quiesce(g, "capitulos");
+      for (auto& t : thumbs) { if (t.tex.img) release(g, t.tex); t.tex = gfx::Tex{}; t.made = false; }
+      thumbW = level.w; thumbH = level.h; thumbFor = id;
+    }
+    std::vector<uint8_t> px(size_t(thumbW) * thumbH * 4);
+    for (size_t i = 0; i < thumbStarts.size() && i < MAX_THUMBS; ++i) {
+      if (thumbs[i].made) continue;
+      const int f = frameAt(level, thumbStarts[i] + 1, dur);
+      if (f / perSheet(level) != sheet) continue;
+      const int cell = f % perSheet(level), cx = (cell % level.cols) * level.w, cy = (cell / level.cols) * level.h;
+      for (int y = 0; y < thumbH; ++y) std::memcpy(px.data() + size_t(y) * thumbW * 4, rgba.data() + (size_t(cy + y) * sheetW + cx) * 4, size_t(thumbW) * 4);
+      if (!thumbs[i].tex.img) thumbs[i].tex = gfx::makeImage(g, thumbW, thumbH, VK_FORMAT_R8G8B8A8_UNORM, true);
+      gfx::upload(g, thumbs[i].tex, px.data(), px.size()); thumbs[i].made = true;
+    }
+  }
   std::set<int> pending; std::map<int, uint64_t> retryAt;
   uint64_t ticket = 0;
   int sheetW = 0, sheetH = 0;
 
   void start(Worker& w, const std::string& vid, const std::string& spec, double duration, const std::string& lang, bool wantHeat, bool live) {
     if (vid == id) { if (duration > 0) dur = duration; return; }
-    id = vid; ++ticket; heat.clear(); pending.clear(); retryAt.clear(); w.drop();
+    id = vid; ++ticket; heat.clear(); chapters.clear(); keepHeat = wantHeat; pending.clear(); retryAt.clear(); w.drop();
     for (auto& s : sheets) s.index = -1;
     hasLevel = !live && parseSpec(spec, level); dur = duration;
     LOG("busca previa: %s %s (spec %u bytes)", vid.c_str(), hasLevel ? "miniaturas ok" : live ? "ao vivo" : "sem miniaturas", (unsigned)spec.size());
     sheetW = hasLevel ? level.w * level.cols : 0; sheetH = hasLevel ? level.h * level.rows : 0;
-    if (wantHeat && !live) { Worker::Job j; j.kind = 0; j.id = vid; j.lang = lang; j.ticket = ticket; w.add(j); }
+    if (!live) { Worker::Job j; j.kind = 0; j.id = vid; j.lang = lang; j.ticket = ticket; w.add(j); }
   }
   void clear(Worker& w) { if (id.empty()) return; id.clear(); ++ticket; heat.clear(); hasLevel = false; pending.clear(); w.drop(); for (auto& s : sheets) s.index = -1; }
   bool hasHeat() const { return heat.size() >= 10 && dur > 0; }
@@ -176,7 +203,7 @@ struct State {
     Worker::Result r;
     while (w.pop(r)) {
       if (r.ticket != ticket) continue;
-      if (r.kind == 0) { if (r.ok) heat = std::move(r.heat); continue; }
+      if (r.kind == 0) { if (r.ok && keepHeat) heat = std::move(r.heat); chapters = std::move(r.chapters); continue; }
       pending.erase(r.sheet);
       if (!r.ok || r.w != sheetW || r.h != sheetH || r.rgba.size() != size_t(sheetW) * sheetH * 4) { retryAt[r.sheet] = now + 20000; continue; }
       Sheet* s = &sheets[0];
@@ -184,6 +211,7 @@ struct State {
       if (s->made && (s->w != sheetW || s->h != sheetH)) { gfx::quiesce(g, "busca previa"); release(g, s->tex); s->made = false; }
       if (!s->made) { s->tex = gfx::makeImage(g, sheetW, sheetH, VK_FORMAT_R8G8B8A8_UNORM, true); s->made = true; s->w = sheetW; s->h = sheetH; }
       gfx::upload(g, s->tex, r.rgba.data(), r.rgba.size());
+      cutThumbs(g, r.sheet, r.rgba);
       s->index = r.sheet; s->used = now;
     }
   }

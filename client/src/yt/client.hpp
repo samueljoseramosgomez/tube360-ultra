@@ -144,7 +144,7 @@ public:
     Video player(const string& id, int height = 720, MediaOffers* offers = nullptr, int mode = 0, const string& audio = "original", const string& accountPlayer = {});
     bool captions(const Track&, std::vector<Cue>&, string& error);
     // "Lo más visto" (5.7.2): intensidades 0..1 em partes iguais do vídeo, do /next do WEB. false se não tem.
-    bool heatmap(const string& id, std::vector<float>& out);
+    bool heatmap(const string& id, std::vector<float>& out, std::vector<std::pair<double,string>>* chapters = nullptr);
     // signatureTimestamp do player TV (para o /player da conta), 0 se o serviço `n` não carregou.
     int nsigTimestamp();
 };

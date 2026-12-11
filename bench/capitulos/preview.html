@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Tube360 · Capítulos con salto</title>
+<style>
+:root{--bg:#0b0b0d;--panel:#141418;--line:#26262c;--text:#f1f1f3;--muted:#9a9aa6;--blue:#a8c7fa;--gold:#ffd23f}
+*{box-sizing:border-box}body{margin:0;background:#050506;color:var(--text);font:15px/1.45 "Segoe UI",Roboto,system-ui,sans-serif;padding:28px}
+h1{font-size:24px;margin:0 0 4px}p.sub{color:var(--muted);margin:0 0 22px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(560px,100%),1fr));gap:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}
+.card h2{font-size:17px;margin:0 0 2px}.card .d{color:var(--muted);font-size:13px;margin:0 0 12px}
+.tag{display:inline-block;background:var(--blue);color:#0b0b0d;border-radius:9px;padding:1px 8px;font-size:11px;font-weight:700;margin-left:6px;vertical-align:2px}
+.screen{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,#41609f,#1a2142 55%,#090b18)}
+.screen:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 34px,transparent 34px 80px)}
+.shade{position:absolute;left:0;right:0;bottom:0;height:52%;background:linear-gradient(transparent,rgba(0,0,0,.82))}
+.bar{position:absolute;left:4%;right:4%;bottom:15%;height:5px}
+.seg{position:absolute;top:0;height:5px;background:rgba(255,255,255,.25);border-radius:3px;overflow:hidden;transition:height .15s,top .15s}
+.seg i{position:absolute;inset:0;width:0;background:var(--blue)}
+.seg.cur{height:9px;top:-2px}
+.thumb{position:absolute;top:-6px;width:6px;height:17px;border-radius:3px;background:var(--blue);margin-left:-3px;box-shadow:0 0 10px rgba(168,199,250,.6)}
+.clock{position:absolute;left:4%;bottom:5%;font-size:13px;font-weight:600}
+.clock b{font-weight:400;color:#d5d9e6;margin-left:12px}
+.glyph{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 6px;border-radius:11px;background:#1e1e24;border:1.5px solid #4a4a55;font-size:11px;font-weight:700;transition:.15s}
+.glyph.on{background:var(--blue);color:#0b0b0d;border-color:var(--blue);box-shadow:0 0 14px rgba(168,199,250,.8)}
+.hints{position:absolute;right:4%;bottom:4.2%;display:flex;gap:14px;font-size:12px;color:#d5d9e6;align-items:center}
+.hints span{display:flex;gap:6px;align-items:center}
+.toast{position:absolute;left:50%;top:9%;transform:translate(-50%,-8px);opacity:0;background:rgba(24,24,27,.94);border-radius:14px;padding:8px 16px;display:flex;gap:12px;align-items:center;transition:.25s;white-space:nowrap}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast small{color:var(--muted);display:block;font-size:11px}.toast strong{font-size:14px}
+.toast .n{font-size:20px;font-weight:700;color:var(--blue);min-width:34px;text-align:center}
+.prev{position:absolute;bottom:22%;width:30%;transform:translateX(-50%);opacity:0;transition:opacity .2s}
+.prev.show{opacity:1}
+.prev .img{aspect-ratio:16/9;border:2px solid #fff;border-radius:8px}
+.prev .t{position:absolute;right:6px;bottom:30px;background:rgba(0,0,0,.8);font-size:11px;padding:1px 6px;border-radius:4px}
+.prev .ch{margin-top:5px;text-align:center;font-size:12px;font-weight:600;text-shadow:0 1px 3px #000}
+.list{position:absolute;right:0;top:0;bottom:0;width:44%;background:rgba(12,12,15,.95);border-left:1px solid #2a2a30;padding:14px 12px;transform:translateX(100%);transition:transform .3s}
+.list.show{transform:none}
+.list h3{margin:0 0 10px;font-size:14px}
+.row{display:flex;gap:9px;align-items:center;padding:6px;border-radius:10px;margin-bottom:4px;border:2px solid transparent}
+.row .im{width:64px;aspect-ratio:16/9;border-radius:5px;flex:none}
+.row .tt{font-size:12px;font-weight:600;line-height:1.25}.row .tm{font-size:11px;color:var(--muted)}
+.row.sel{border-color:#ff4b55;background:#1c1c22}.row.now .tm{color:var(--blue)}
+.cap{margin-top:10px;font-size:13px;color:var(--muted)}
+.cap b{color:var(--text)}
+.note{margin-top:24px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 18px;color:var(--muted);font-size:13.5px}
+.note b{color:var(--text)}
+</style></head><body>
+<h1>Capítulos con salto</h1>
+<p class="sub">Hoy los capítulos solo se ven como marcas en la barra. Tres formas de aprovecharlos; se pueden combinar.</p>
+<div class="opts">
+
+<div class="card"><h2>A · LB / RB saltan de capítulo <span class="tag">Recomendada</span></h2>
+<p class="d">Si el vídeo tiene capítulos, LB/RB van al anterior/siguiente en vez de ±60 s. La barra se divide en tramos y el actual se ve más grueso.</p>
+<div class="screen" id="A"><div class="shade"></div>
+<div class="toast"><span class="n"></span><div><small></small><strong></strong></div></div>
+<div class="bar"></div>
+<div class="clock"><span class="tc"></span><b class="cn"></b></div>
+<div class="hints"><span><i class="glyph" data-k="LB">LB</i><i class="glyph" data-k="RB">RB</i> Capítulo</span></div>
+</div>
+<div class="cap">Al saltar sale <b>«Capítulo 4 de 7 · título»</b> 2 s. Sin capítulos, LB/RB siguen siendo ±60 s.</div></div>
+
+<div class="card"><h2>B · El título en la miniatura al adelantar</h2>
+<p class="d">Al mantener RT/LT, debajo de la miniatura aparece el capítulo al que llegarías. Encaja con la vista previa de la 5.7.2.</p>
+<div class="screen" id="B"><div class="shade"></div>
+<div class="bar"></div>
+<div class="prev"><div class="img"></div><div class="t"></div><div class="ch"></div></div>
+<div class="clock"><span class="tc"></span><b class="cn"></b></div>
+<div class="hints"><span><i class="glyph" data-k="RT">RT</i> Mantener</span></div>
+</div>
+<div class="cap">El nombre cambia en cuanto cruzas el borde de un tramo.</div></div>
+
+<div class="card"><h2>C · Lista de capítulos</h2>
+<p class="d">Un botón abre un panel lateral con todos los capítulos y su miniatura. Arriba/abajo para elegir, A para saltar.</p>
+<div class="screen" id="C"><div class="shade"></div>
+<div class="bar"></div>
+<div class="clock"><span class="tc"></span><b class="cn"></b></div>
+<div class="hints"><span><i class="glyph" data-k="X">X</i> Capítulos</span></div>
+<div class="list"><h3>Capítulos · 7</h3><div class="rows"></div></div>
+</div>
+<div class="cap">El capítulo que suena va en azul; el elegido, con el borde rojo de la app.</div></div>
+
+</div>
+<div class="note"><b>De dónde salen:</b> la app ya lee los capítulos (de la descripción del vídeo) para dibujar las marcas y el nombre junto al reloj, así que no hace falta descargar nada nuevo. Las miniaturas de la opción C salen de las mismas tiras de la vista previa al adelantar.</div>
+
+<script>
+const DUR=754, CH=[[0,"Intro"],[48,"Qué necesitas"],[131,"Montaje del soporte"],[262,"Cableado"],[401,"Primera prueba"],[540,"Problemas comunes"],[688,"Resultado final"]];
+const fmt=s=>{s=Math.round(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+const hue=i=>`linear-gradient(150deg,hsl(${200+i*23},45%,48%),hsl(${230+i*19},45%,16%))`;
+const chAt=p=>{let k=0;CH.forEach((c,i)=>{if(c[0]<=p)k=i});return k};
+function build(id){
+  const s=document.getElementById(id),bar=s.querySelector(".bar");
+  CH.forEach((c,i)=>{const e=(CH[i+1]?CH[i+1][0]:DUR),d=document.createElement("div");d.className="seg";
+    d.style.left=`calc(${c[0]/DUR*100}% + ${i?2:0}px)`;d.style.width=`calc(${(e-c[0])/DUR*100}% - ${i?2:0}px)`;d.innerHTML="<i></i>";bar.appendChild(d)});
+  const th=document.createElement("div");th.className="thumb";bar.appendChild(th);
+  return {s,bar,th,segs:[...bar.querySelectorAll(".seg")]};
+}
+function paint(o,pos){
+  const k=chAt(pos);
+  o.segs.forEach((g,i)=>{const a=CH[i][0],b=CH[i+1]?CH[i+1][0]:DUR;g.querySelector("i").style.width=Math.max(0,Math.min(1,(pos-a)/(b-a)))*100+"%";g.classList.toggle("cur",i===k)});
+  o.th.style.left=pos/DUR*100+"%";
+  o.s.querySelector(".tc").textContent=fmt(pos)+" / "+fmt(DUR);
+  o.s.querySelector(".cn").textContent=CH[k][1];
+}
+const glow=(o,k,on)=>o.s.querySelector(`[data-k="${k}"]`).classList.toggle("on",on);
+// A
+const A=build("A");let aPos=150,aT=0;const plan=["RB","RB","RB","LB","RB","LB","LB"];let aI=0;
+function aStep(){const k=plan[aI++%plan.length];glow(A,k,true);setTimeout(()=>glow(A,k,false),260);
+  let c=chAt(aPos);if(k==="RB")c=Math.min(CH.length-1,c+1);else c=(aPos-CH[c][0]>3)?c:Math.max(0,c-1);
+  aPos=CH[c][0];const t=A.s.querySelector(".toast");t.querySelector(".n").textContent=c+1;t.querySelector("small").textContent="Capítulo "+(c+1)+" de "+CH.length;t.querySelector("strong").textContent=CH[c][1];
+  t.classList.add("show");clearTimeout(aT);aT=setTimeout(()=>t.classList.remove("show"),1900)}
+setInterval(()=>{aPos=Math.min(DUR,aPos+.25);paint(A,aPos)},250/1);setInterval(aStep,2600);paint(A,aPos);
+// B
+const B=build("B");let bStart=performance.now();
+function bLoop(now){const p=((now-bStart)/1000)%5.6,base=90;let pos=base;const pr=B.s.querySelector(".prev");
+  const hold=p>.6&&p<4.2;glow(B,"RT",hold);
+  if(hold){const k=Math.min(1,(p-.6)/3.2),e=k*k*(3-2*k);pos=base+e*560}
+  else if(p>=4.2)pos=base+560;
+  pr.classList.toggle("show",hold);
+  if(hold){const x=Math.max(15,Math.min(85,4+pos/DUR*92));pr.style.left=x+"%";const c=chAt(pos);pr.querySelector(".img").style.background=hue(c);
+    pr.querySelector(".t").textContent=fmt(pos);pr.querySelector(".ch").textContent=CH[c][1];paint(B,base);B.th.style.left=pos/DUR*100+"%"}
+  else paint(B,pos);
+  requestAnimationFrame(bLoop)}
+requestAnimationFrame(bLoop);
+// C
+const C=build("C");const rows=C.s.querySelector(".rows");
+CH.forEach((c,i)=>{rows.insertAdjacentHTML("beforeend",`<div class="row"><div class="im" style="background:${hue(i)}"></div><div><div class="tt">${c[1]}</div><div class="tm">${fmt(c[0])}</div></div></div>`)});
+const R=[...rows.children];let cPos=300,cSel=0;const list=C.s.querySelector(".list");
+const seq=[[0,"open"],[700,"down"],[1300,"down"],[1900,"down"],[2600,"A"],[3200,"close"]];
+function cRun(){seq.forEach(([t,a])=>setTimeout(()=>{
+  if(a==="open"){glow(C,"X",true);setTimeout(()=>glow(C,"X",false),250);cSel=chAt(cPos);list.classList.add("show")}
+  if(a==="down")cSel=Math.min(CH.length-1,cSel+1);
+  if(a==="A"){cPos=CH[cSel][0]}
+  if(a==="close")list.classList.remove("show");
+  R.forEach((r,i)=>{r.classList.toggle("sel",i===cSel);r.classList.toggle("now",i===chAt(cPos))});paint(C,cPos)},t))}
+setInterval(()=>{if(cPos>=CH[6][0])cPos=60;cRun()},6000);cRun();
+setInterval(()=>{if(!list.classList.contains("show")){cPos=Math.min(DUR,cPos+.5);paint(C,cPos)}},500);paint(C,cPos);
+</script></body></html>

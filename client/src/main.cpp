@@ -3216,7 +3216,8 @@ int run(int argc, char** argv) {
   SearchUI searchUI; searchUI.worker.init();
   playback::SeekHold seekHold;
   seekprev::Worker previewWorker; seekprev::State preview;  // 5.7.2: miniatura ao adiantar e "lo más visto"
-  double jumpShowTo = 0, jumpShowFrom = 0; uint64_t jumpShowUntil = 0;  // miniatura por 1,5 s depois de ←/→/LB/RB
+  double jumpShowTo = 0, jumpShowFrom = 0; uint64_t jumpShowUntil = 0;
+  int chapterToast = -1; uint64_t chapterToastAt = 0, chapterMoveAt = 0, chapterOpenAt = 0;  // capítulos: aviso do salto e lista  // miniatura por 1,5 s depois de ←/→/LB/RB
   PlayerUI playerUI; uint64_t& overlayUntil = playerUI.until;
   playback::QualityChoices offeredQualities(1),defaultQualities;
   bool qualityKnown=false;
@@ -4102,6 +4103,8 @@ int run(int argc, char** argv) {
     }
     thumbs.upload(g, frame, 2);
     preview.poll(g, previewWorker, SDL_GetTicks());
+    if (captions.chapters.empty() && !preview.chapters.empty() && preview.id == playing.id)  // capítulos do /next quando as legendas não trazem
+      for (const auto& c : preview.chapters) captions.chapters.push_back({c.first, c.second});
     loadPadTex(g);
 
     // ---------------------------------------------------------------- comandos do celular
@@ -4389,6 +4392,22 @@ int run(int argc, char** argv) {
             else if (extras.repliesFor==cm.id) { extras.repliesFor.clear(); extras.replies={}; extras.repliesLoading=false; uiSound.play(uisound::OFF); }
             else { extras.requestReplies(cm); uiSound.play(uisound::SELECT); }
           } else if (!extras.loading) { extras.request(count>0 && !extras.page.continuation.empty()); uiSound.play(uisound::SELECT); }
+        }
+      } else if (playerUI.panel == PlayerUI::CHAPTERS_PANEL) {
+        // Lista de capítulos: ↑↓ escolhem, A salta para o início do capítulo escolhido.
+        const int n = (int)captions.chapters.size();
+        int mv = in.hit(Input::DOWN) ? 1 : in.hit(Input::UP) ? -1 : 0;
+        if (in.hit(Input::RB)) mv = 4; else if (in.hit(Input::LB)) mv = -4;
+        in.hit(Input::LEFT); in.hit(Input::RIGHT);
+        if (mv && n) {
+          const int to = std::clamp(playerUI.panelSel + mv, 0, n - 1);
+          uiSound.play(to != playerUI.panelSel ? uisound::MOVE : uisound::BUMP); playerUI.panelSel = to; chapterMoveAt = now;
+        }
+        if (in.hit(Input::A) && n && pl.state != player::CONNECTING && pl.state != player::FAILED && !pl.live) {
+          const int c = std::clamp(playerUI.panelSel, 0, n - 1); const double to = captions.chapters[(size_t)c].start; const bool paused = pl.paused;
+          LOG("capitulos: lista, salto para %d (%.1f)", c + 1, to); uiSound.play(uisound::SELECT);
+          startVideo(playing, to, playerFromRemote); pl.setPaused(paused);
+          chapterToast = c; chapterToastAt = now; playerUI.panel = PlayerUI::NONE; playerUI.touch(now);
         }
       } else if (playerUI.panel == PlayerUI::SPEED_PANEL) {
         bool back=in.hit(Input::UP) | in.hit(Input::LEFT), fwd=in.hit(Input::DOWN) | in.hit(Input::RIGHT);
@@ -5178,11 +5197,27 @@ int run(int argc, char** argv) {
       // Na opção 1 aprovada os ícones ficam ABAIXO da barra: ↓ leva aos ícones, ↑ volta para a trilha.
       int vertical = in.hit(Input::DOWN) ? 1 : in.hit(Input::UP) ? -1 : 0;
       double jump = 0;
+      const bool hasChapters = !pl.live && captions.chapters.size() >= 2 && pl.duration > 0;
+      if (hasChapters && vertical < 0 && !horizontal && !playerUI.options && !playerUI.download && !playerUI.shelf) {
+        // ↑ na barra: abre a lista de capítulos já no capítulo que está tocando
+        vertical = 0; playerUI.panel = PlayerUI::CHAPTERS_PANEL; chapterMoveAt = now; chapterOpenAt = now;
+        playerUI.panelSel = 0; for (size_t i = 0; i < captions.chapters.size(); ++i) if (captions.chapters[i].start <= pl.position() + .5) playerUI.panelSel = (int)i;
+        uiSound.play(uisound::SELECT); any = true;
+      }
       int selBefore = playerUI.selected; bool optionsBefore = playerUI.options;
       if (horizontal || vertical) { jump = playerUI.direction(now, horizontal, vertical, optionCount) * 10; any = true; }
       if (horizontal && optionsBefore && playerUI.options && playerUI.selected == selBefore) barBumpAt = now;
-      if (in.hit(Input::LB)) jump = -60;
-      if (in.hit(Input::RB)) jump = 60;
+      double chapterTo = -1;
+      const bool lbHit = in.hit(Input::LB), rbHit = in.hit(Input::RB);
+      if ((lbHit || rbHit) && hasChapters && pl.state != player::CONNECTING && pl.state != player::FAILED) {
+        // Com capítulos, LB/RB vão ao anterior/seguinte (LB volta ao início do atual se já passaram 3 s).
+        const auto& ch = captions.chapters; const double pos = now < jumpShowUntil ? jumpShowTo : pl.position();
+        int cur = 0; for (size_t i = 0; i < ch.size(); ++i) if (ch[i].start <= pos + .5) cur = (int)i;
+        int to = rbHit ? cur + 1 : (pos - ch[(size_t)cur].start > 3 ? cur : cur - 1);
+        if (to < 0 || to >= (int)ch.size()) { uiSound.play(uisound::BUMP); any = true; }
+        else { chapterTo = std::max(0.0, ch[(size_t)to].start); chapterToast = to; chapterToastAt = now; jump = chapterTo - pl.position(); if (jump == 0) jump = 1e-3; }
+      } else if (lbHit) jump = -60;
+      else if (rbHit) jump = 60;
       if (jump != 0) {
         if (pl.state == player::CONNECTING) {
           LOG("player: seek ignored: live status unknown (CONNECTING)");
@@ -5191,7 +5226,8 @@ int run(int argc, char** argv) {
           LOG("player: seek ignored: live");
           toast = tr(K::PlayerLiveSeek); toastUntil = now + 2500;
         } else if (pl.state != player::FAILED) {
-          double to = std::clamp(pl.position() + jump, 0.0, pl.duration > 0 ? std::max(0.0, pl.duration - 3) : 1e9);
+          double to = chapterTo >= 0 ? chapterTo : std::clamp(pl.position() + jump, 0.0, pl.duration > 0 ? std::max(0.0, pl.duration - 3) : 1e9);
+          if (chapterTo >= 0) LOG("capitulos: salto para %d (%.1f)", chapterToast + 1, to);
           jumpShowFrom = now < jumpShowUntil ? jumpShowFrom : pl.position(); jumpShowTo = to; jumpShowUntil = now + 1500;
           startVideo(playing, to, playerFromRemote);
         }
@@ -5332,8 +5368,7 @@ int run(int argc, char** argv) {
       if (pl.direct && pl.mediaReady.exchange(false)) {
         if (pl.title.empty()) pl.title = pl.media.title;
         pl.duration = pl.media.duration;
-        if (settings.seekPreview || settings.mostWatched)
-          preview.start(previewWorker, playing.id, settings.seekPreview ? pl.media.storyboard : std::string(), pl.media.duration, i18n::code(settings.lang), settings.mostWatched, pl.media.live || pl.live);
+        preview.start(previewWorker, playing.id, settings.seekPreview ? pl.media.storyboard : std::string(), pl.media.duration, i18n::code(settings.lang), settings.mostWatched, pl.media.live || pl.live);
         if (!pl.playingAudio && (captionVideo != playing.id || captionInterface != i18n::code(settings.lang) || !captionLoader.native)) {
           captionVideo = playing.id; captionInterface = i18n::code(settings.lang);
           captions = {}; captionIndex = -1; captionLines.clear();
@@ -6677,10 +6712,18 @@ int run(int argc, char** argv) {
         if (!live) sponsorUI.timeline(g,sponsors,settings.sponsorBlock,dur,bx,by,bw);
         const cc::Chapter* currentChapter = nullptr;
         if (!live && dur > 0) {
+          size_t ci = 0;
+          for (size_t i = 0; i < captions.chapters.size(); ++i) if (captions.chapters[i].start <= pos) { currentChapter = &captions.chapters[i]; ci = i; }
+          if (captions.chapters.size() >= 2) {  // barra em tramos: cortes entre capítulos e o tramo atual mais grosso
+            const double a = captions.chapters[ci].start, b = ci + 1 < captions.chapters.size() ? captions.chapters[ci + 1].start : dur;
+            const float x0 = bx + bw * (float)std::clamp(a / dur, 0.0, 1.0), x1 = bx + bw * (float)std::clamp(b / dur, 0.0, 1.0);
+            const float xf = std::clamp(bx + bw * frac, x0, x1);
+            (void)xf;
+            if (x1 - x0 > 6) gfx::rect(g, x0 + 1, by - 4, x1 - x0 - 2, 12, ui::alpha(rgb(0xffffff), .16f), 6);
+          }
           for (const auto& chapter : captions.chapters) {
             float x = bx + bw * (float)(chapter.start / dur);
-            if (x > bx && x < bx + bw) gfx::rect(g, x - 1, by, 2, 4, island);
-            if (chapter.start <= pos) currentChapter = &chapter;
+            if (x > bx && x < bx + bw) gfx::rect(g, x - 1.5f, by - 3, 3, 10, island);
           }
         }
         if (!live && dur > 0 && settings.mostWatched && preview.id == playing.id && preview.hasHeat() && !seekHold.active) {
@@ -6787,8 +6830,14 @@ int run(int argc, char** argv) {
               gfx::text(g, ui::F_CLOCK, liveLabel, 106 + shake, 657, status);
             } else gfx::text(g, ui::F_CLOCK, clockLabel, 92 + shake, 657, barTheme.clock);
             if (currentChapter && !options && !panelOpen) {
-              overlayChapter.update(g, ui::F_META, currentChapter->title.c_str(), 430);
-              gfx::text(g, ui::F_META, overlayChapter.text, 46 + leftW + shake + dlShift, 658, ui::TEXT);
+              overlayChapter.update(g, ui::F_META, currentChapter->title.c_str(), 400);
+              const float chx = 46 + leftW + shake + dlShift;
+              gfx::text(g, ui::F_META, overlayChapter.text, chx, 658, ui::TEXT);
+              if (captions.chapters.size() >= 2) {  // ↑ abre a lista
+                const float ax = chx + gfx::textWidth(g, ui::F_META, overlayChapter.text) + 12;
+                gfx::rect(g, ax, 657, 22, 22, ui::alpha(rgb(0xffffff), .16f), 11);
+                gfx::triangle(g, ax + 6, 672, ax + 16, 672, ax + 11, 662, ui::TEXT);
+              }
             }
           } else {
           if (aPlayRing > .01f) {
@@ -6808,8 +6857,14 @@ int run(int argc, char** argv) {
             gfx::text(g, ui::F_CARD, liveLabel, timeX + 30, 656, status);
           } else gfx::text(g, ui::F_CARD, clockLabel, timeX + 16, 656, pal.iconBase);
           if (currentChapter && !options && !panelOpen) {
-            overlayChapter.update(g, ui::F_META, currentChapter->title.c_str(), 430);
-            gfx::text(g, ui::F_META, overlayChapter.text, timeX + timeW + 14 + dlShift, 658, ui::TEXT);
+            overlayChapter.update(g, ui::F_META, currentChapter->title.c_str(), 400);
+            const float chx = timeX + timeW + 14 + dlShift;
+            gfx::text(g, ui::F_META, overlayChapter.text, chx, 658, ui::TEXT);
+            if (captions.chapters.size() >= 2) {  // ↑ abre a lista
+              const float ax = chx + gfx::textWidth(g, ui::F_META, overlayChapter.text) + 12;
+              gfx::rect(g, ax, 657, 22, 22, ui::alpha(rgb(0xffffff), .16f), 11);
+              gfx::triangle(g, ax + 6, 672, ax + 16, 672, ax + 11, 662, ui::TEXT);
+            }
           }
           }  // fim do lado esquerdo do Android
           if (playerUI.downloadSlot) {
@@ -7047,6 +7102,57 @@ int run(int argc, char** argv) {
         }
       }
       drawComments(g,commentsView,extras,playerUI.panel==PlayerUI::COMMENTS_PANEL,settings.lang,now);
+      if (chapterToast >= 0 && chapterToast < (int)captions.chapters.size() && now < chapterToastAt + 2200 && playerUI.panel == PlayerUI::NONE) {
+        // aviso do salto de capítulo: número grande + "Capítulo 4 de 7" + título
+        const float k = std::min(1.f, (now - chapterToastAt) / 220.f), out = now > chapterToastAt + 1900 ? 1 - (now - chapterToastAt - 1900) / 300.f : 1, a = k * out;
+        const std::string num = std::to_string(chapterToast + 1);
+        const std::string sub = std::string(tr(K::Chapter)) + " " + num + " " + tr(K::ChapterOf) + " " + std::to_string(captions.chapters.size());
+        const std::string title = gfx::ellipsize(g, ui::F_H2, captions.chapters[(size_t)chapterToast].title, 560);
+        const float nw = std::max(36.f, gfx::textWidth(g, ui::F_BIG, num)), tw = std::max(gfx::textWidth(g, ui::F_SMALL, sub), gfx::textWidth(g, ui::F_H2, title));
+        const float w = nw + tw + 66, x = (ui::W - w) / 2, y = 56 - 10 * (1 - k);
+        gfx::shadow(g, x, y + 6, w, 74, 20, 24, .5f * a);
+        gfx::rect(g, x, y, w, 74, ui::alpha(rgb(0x18181b), .95f * a), 20);
+        gfx::text(g, ui::F_BIG, num, x + 22 + nw / 2, y + 37 - g.fonts[ui::F_BIG].size * .62f, ui::alpha(rgb(0xa8c7fa), a), 1);
+        gfx::text(g, ui::F_SMALL, sub, x + nw + 44, y + 12, ui::alpha(ui::MUTED, a));
+        gfx::text(g, ui::F_H2, title, x + nw + 44, y + 34, ui::alpha(ui::TEXT, a));
+      }
+      if (playerUI.panel == PlayerUI::CHAPTERS_PANEL) {
+        // painel lateral com os capítulos e a miniatura de cada um (das mesmas tiras da prévia ao adiantar)
+        const auto& ch = captions.chapters; const int n = (int)ch.size();
+        const float k = ui::fxOff() ? 1.f : std::min(1.f, (now - chapterOpenAt) / 260.f), e = 1 - (1 - k) * (1 - k) * (1 - k);
+        const float w = 500, x = ui::W - w * e, rowH = 86, top = 108;
+        gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, .35f * e});
+        gfx::rect(g, x, 0, w, ui::H, ui::alpha(rgb(0x0c0c0f), .96f), 0);
+        gfx::rect(g, x, 0, 1, ui::H, ui::alpha(rgb(0xffffff), .1f), 0);
+        gfx::text(g, ui::F_BIG, std::string(tr(K::Chapters)) + " \xC2\xB7 " + std::to_string(n), x + 32, 44, ui::TEXT);
+        const int visible = 6, sel = std::clamp(playerUI.panelSel, 0, std::max(0, n - 1));
+        const int first = std::clamp(sel - visible / 2, 0, std::max(0, n - visible));
+        int playingNow = 0; for (int i = 0; i < n; ++i) if (ch[(size_t)i].start <= pl.position() + .5) playingNow = i;
+        if (preview.id == playing.id) { std::vector<double> starts; starts.reserve(ch.size()); for (const auto& c : ch) starts.push_back(c.start); preview.wantThumbs(starts); }
+        for (int i = first; i < std::min(n, first + visible); ++i) {
+          const float ry = top + (i - first) * rowH; const bool focused = i == sel, cur = i == playingNow;
+          if (focused) { gfx::rect(g, x + 20, ry, w - 40, rowH - 8, ui::TEXT, 14); }
+          const float iw = 112, ih = 63, ix = x + 30, iy = ry + (rowH - 8 - ih) / 2;
+          gfx::rect(g, ix, iy, iw, ih, rgb(0x1c1c22), 8);
+          int cell = 0; const gfx::Tex* own = preview.id == playing.id ? preview.chapterThumb((size_t)i) : nullptr;
+          if (own) gfx::imagePart(g, *own, ix, iy, iw, ih, 0, 0, 1, 1, {1, 1, 1, 1});
+          else if (const auto* sh = preview.id == playing.id ? preview.frame(previewWorker, ch[(size_t)i].start + 1, cell, now) : nullptr) preview.draw(g, *sh, cell, ix, iy, iw, ih, 8, {1, 1, 1, 1});
+          else gfx::rect(g, ix, iy, iw, ih, rgb(0x1c1c22), 8);
+          const Color tc = focused ? ui::INK : ui::TEXT, mc = focused ? ui::alpha(ui::INK, .7f) : cur ? rgb(0xa8c7fa) : ui::MUTED;
+          const auto lines = gfx::wrap(g, ui::F_BODY, ch[(size_t)i].title, w - 220, 2);
+          float ty = iy + 2;
+          for (const auto& l : lines) { gfx::text(g, ui::F_BODY, l, ix + iw + 18, ty, tc); ty += g.fonts[ui::F_BODY].lineH; }
+          const std::string meta = fmtTime(ch[(size_t)i].start);
+          gfx::text(g, ui::F_SMALL, meta, ix + iw + 18, ty + 2, mc);
+          if (cur) {  // o que está tocando: triângulo de play depois do tempo
+            const float tx = ix + iw + 18 + gfx::textWidth(g, ui::F_SMALL, meta) + 10, tyc = ty + 2 + g.fonts[ui::F_SMALL].size * .62f;
+            gfx::triangle(g, tx, tyc - 6, tx, tyc + 6, tx + 10, tyc, mc);
+          }
+        }
+        float hx = hint(g, x + 32, ui::H - 56, tr(K::BtnVertical), XG, tr(K::ChooseRow));
+        hx = hint(g, hx, ui::H - 56, "A", XA, tr(K::ChapterJump));
+        hint(g, hx, ui::H - 56, "B", XB, tr(K::Back));
+      }
       if (playerUI.panel!=PlayerUI::SPEED_PANEL) speedView = SpeedView{};
       if (playerUI.panel!=PlayerUI::QUALITY) qualityView = QualityView{};
       if (playerUI.panel==PlayerUI::SPEED_PANEL) {
@@ -7064,7 +7170,7 @@ int run(int argc, char** argv) {
         if (helpW!=sideW || helpLang!=settings.lang) { help=gfx::wrap(g,ui::F_TINY,tr(K::ManualQualityHelp),sideW,3); helpW=sideW; helpLang=settings.lang; }
         drawQuality(g,qualityView,offeredQualities,playerUI.panelSel,settings.videoMode,live,pl.actualHeight>0 ? playback::labelHeight(videoTex.w,pl.actualHeight.load()) : 0,
                     ts ? &ts->tex : nullptr,help,settings.lang,now);
-      } else if (playerUI.panel != PlayerUI::NONE && playerUI.panel != PlayerUI::COMMENTS_PANEL) {
+      } else if (playerUI.panel != PlayerUI::NONE && playerUI.panel != PlayerUI::COMMENTS_PANEL && playerUI.panel != PlayerUI::CHAPTERS_PANEL) {
         bool list=playerUI.panel==PlayerUI::TRACKS || playerUI.panel==PlayerUI::QUALITY;
         float w = 720, h = playerUI.panel==PlayerUI::QUALITY?490:list?430:330, x = (ui::W - w) / 2, y = playerUI.panel==PlayerUI::QUALITY?100:list?140:190;
         gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.55f});

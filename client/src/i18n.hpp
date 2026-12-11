@@ -654,6 +654,8 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(HintWhereY, "Y button", "botão Y", "botón Y") \
   X(HintWhereRS, "press the right stick", "aperte o analógico direito", "pulsa el stick derecho") \
   X(HintWhereLS, "press the left stick", "aperte o analógico esquerdo", "pulsa el stick izquierdo") \
+  X(Chapter, "Chapter", "Capítulo", "Capítulo") X(Chapters, "Chapters", "Capítulos", "Capítulos") \
+  X(ChapterOf, "of", "de", "de") X(ChapterJump, "Jump here", "Ir para aqui", "Ir aquí") \
   X(MostWatchedJump, "Jumped to the most watched part", "Pulou para a parte mais vista", "Saltaste a lo más visto") \
   X(ProgGiveHeart, "Give a heart", "Dar coração", "Dar corazón") \
   X(ProgHeartSent, "Heart sent!", "Coração enviado!", "¡Corazón enviado!") \
