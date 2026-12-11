@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60702,
-  "version": "5.7.2",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.7.2/tube360.xex",
-  "size": 15892480,
-  "sha256": "b473ea01fae22ac2ca9f89e28c6bcad37f2dcb0f7e92813e28d41a144174db78",
+  "build": 60703,
+  "version": "5.7.3",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.7.3/tube360.xex",
+  "size": 15929344,
+  "sha256": "e1fe22aad3e124ba2e957a77354af479d66b1c1a5e5d1315ee3edc377ad152bc",
   "notes": {
-    "en": "Thumbnail preview while seeking and a 'most watched' curve on the bar (L3 jumps to the peak).",
-    "pt": "Miniatura ao avançar e uma curva de 'mais vistos' na barra (L3 pula para o pico).",
-    "es": "Miniatura al adelantar y una curva de 'lo más visto' en la barra (L3 salta al pico)."
+    "en": "Animated controller hints in the player, and the seek thumbnail also on quick jumps.",
+    "pt": "Dicas do controle animadas no reprodutor e a miniatura também nos saltos rápidos.",
+    "es": "Pistas del mando animadas en el reproductor y la miniatura también en los saltos rápidos."
   }
 }

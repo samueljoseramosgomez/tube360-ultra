@@ -645,6 +645,15 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SeekPreviewHelp, "Hold LT or RT on a video to see a thumbnail of where you will jump.", "Segure LT ou RT num vídeo para ver uma miniatura de onde vai parar.", "Mantén LT o RT en un vídeo para ver una miniatura de adónde vas a saltar.") \
   X(MostWatchedHelp, "A curve over the bar shows the parts people replay most. L3 jumps to the peak; Y does it while seeking.", "Uma curva sobre a barra mostra as partes que as pessoas mais repetem. L3 pula para o pico; Y faz isso enquanto avança.", "Una curva sobre la barra muestra las partes que más repite la gente. L3 salta al pico; Y lo hace mientras adelantas.") \
   X(MostWatched, "Most watched", "Mais visto", "Lo más visto") \
+  X(SettingHintStyle, "Controller hints", "Dicas do controle", "Pistas del mando") \
+  X(HintStyleClassic, "Classic", "Clássicas", "Clásicas") \
+  X(HintStyleMini, "Mini controller", "Mini controle", "Mini mando") \
+  X(HintStylePointer, "Controller that points", "Controle que aponta", "Mando que señala") \
+  X(HintStyleAnimated, "Animated button", "Botão animado", "Botón animado") \
+  X(HintStyleHelp, "How the player shows which button does what: a small controller on each hint, a controller that points to each one, or the button itself pressing.", "Como o reprodutor mostra o que cada botão faz: um controle pequeno em cada dica, um controle que aponta para cada uma ou o próprio botão sendo apertado.", "Cómo muestra el reproductor qué hace cada botón: un mando pequeño en cada pista, un mando que señala cada una o el propio botón pulsándose.") \
+  X(HintWhereY, "Y button", "botão Y", "botón Y") \
+  X(HintWhereRS, "press the right stick", "aperte o analógico direito", "pulsa el stick derecho") \
+  X(HintWhereLS, "press the left stick", "aperte o analógico esquerdo", "pulsa el stick izquierdo") \
   X(MostWatchedJump, "Jumped to the most watched part", "Pulou para a parte mais vista", "Saltaste a lo más visto") \
   X(ProgGiveHeart, "Give a heart", "Dar coração", "Dar corazón") \
   X(ProgHeartSent, "Heart sent!", "Coração enviado!", "¡Corazón enviado!") \

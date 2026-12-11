@@ -159,6 +159,15 @@ inline const char* arabic(Key key) {
     case Key::MostWatchedHelp: return "منحنى فوق الشريط يُظهر الأجزاء الأكثر إعادة. L3 ينقلك إلى القمة، وY يفعل ذلك أثناء التقديم.";
     case Key::MostWatched: return "الأكثر مشاهدة";
     case Key::MostWatchedJump: return "انتقلت إلى الجزء الأكثر مشاهدة";
+    case Key::SettingHintStyle: return "تلميحات وحدة التحكم";
+    case Key::HintStyleClassic: return "كلاسيكية";
+    case Key::HintStyleMini: return "وحدة تحكم صغيرة";
+    case Key::HintStylePointer: return "وحدة تحكم تشير";
+    case Key::HintStyleAnimated: return "زر متحرك";
+    case Key::HintStyleHelp: return "كيف يوضح المشغل وظيفة كل زر: وحدة تحكم صغيرة في كل تلميح، أو وحدة تحكم تشير إلى كل واحد، أو الزر نفسه وهو يُضغط.";
+    case Key::HintWhereY: return "الزر Y";
+    case Key::HintWhereRS: return "اضغط العصا اليمنى";
+    case Key::HintWhereLS: return "اضغط العصا اليسرى";
     case Key::ProgGiveHeart: return "أرسل قلبًا";
     case Key::ProgHeartSent: return "تم إرسال القلب!";
     case Key::ProgHearts: return "القلوب";

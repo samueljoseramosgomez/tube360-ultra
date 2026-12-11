@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tube360 Ultra · Pistas del mando animadas</title>
+<style>
+  :root { --bg: #0b0b0d; --surface: #18181b; --surface2: #232328; --text: #f4f4f5; --muted: #a1a1aa; --a1: #ff1744; --gold: #ffd23f;
+          --y: #f5c518; --g: #9ca3af; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 Inter, "Segoe UI", system-ui, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 24px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .opt { margin: 0 0 34px; }
+  .opt h2 { font-size: 19px; margin: 0 0 2px; display: flex; gap: 10px; align-items: center; }
+  .opt h2 .tag { background: var(--a1); color: #fff; font-size: 12px; border-radius: 99px; padding: 2px 10px; }
+  .opt p { color: var(--muted); margin: 0 0 10px; max-width: 900px; }
+  .replay { margin-left: auto; background: var(--surface2); color: var(--text); border: 0; border-radius: 99px; padding: 5px 14px; font: 600 13px Inter, system-ui; cursor: pointer; }
+
+  /* Parte de baixo do reprodutor (1280 de largura, como na TV) */
+  .stage { width: 100%; aspect-ratio: 1280 / 300; position: relative; border-radius: 16px; overflow: hidden; background: #000; }
+  .tv { position: absolute; left: 0; top: 0; width: 1280px; height: 300px; transform-origin: 0 0; }
+  .scene { position: absolute; inset: 0; background:
+      radial-gradient(70% 120% at 70% 0%, #3b4f8f 0%, #1c2547 45%, #070812 100%); }
+  .scene::before { content: ""; position: absolute; left: 160px; right: 160px; top: 0; bottom: 0;
+      background: repeating-linear-gradient(0deg, #ffffff07 0 22px, #0000 22px 44px), linear-gradient(180deg, #4a63b2 0%, #233166 70%, #10152c 100%); }
+  .scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #0000 0%, #0009 55%, #000d 100%); }
+  .ui { position: absolute; inset: 0; }
+  .title { position: absolute; left: 40px; top: 160px; font-size: 20px; font-weight: 600; }
+  .chan { position: absolute; left: 40px; top: 186px; font-size: 14px; color: #d4d4d8; }
+  .bar { position: absolute; left: 40px; right: 40px; top: 222px; height: 4px; border-radius: 4px; background: #ffffff33; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 46%; border-radius: 4px; background: #a8c7fa; }
+  .bar b { position: absolute; left: 46%; top: -6px; width: 6px; height: 16px; margin-left: -3px; border-radius: 3px; background: #a8c7fa; }
+  .ctrls { position: absolute; left: 32px; top: 240px; display: flex; gap: 10px; align-items: center; }
+  .play { width: 60px; height: 52px; border-radius: 16px; background: #a8c7fa; display: grid; place-items: center; }
+  .play::after { content: ""; border-left: 16px solid #0b1b33; border-top: 10px solid #0000; border-bottom: 10px solid #0000; margin-left: 4px; }
+  .time { background: #18181bcc; border-radius: 14px; padding: 8px 16px; font-weight: 600; font-size: 15px; }
+
+  /* Pistas (como hoje) */
+  .hints { position: absolute; left: 40px; top: 118px; display: flex; gap: 22px; align-items: center; }
+  .hint { display: flex; align-items: center; gap: 9px; color: #d4d4d8; font-size: 15px; white-space: nowrap; }
+  .btn { width: 25px; height: 25px; border-radius: 50%; background: #27272a; border: 1px solid #3f3f46; display: grid; place-items: center; font: 700 12px Inter, system-ui; }
+  .btn.y { color: var(--y); }
+  .btn.stick { width: 32px; border-radius: 13px; color: #fff; font-size: 11px; }
+
+  /* ---------- mini mando (SVG) ---------- */
+  .pad { display: block; overflow: visible; }
+  .pad .body { fill: #2a2a30; stroke: #52525b; stroke-width: 1.5; }
+  .pad .part { fill: #3f3f46; transition: fill .25s, filter .25s; }
+  .pad .lit { fill: var(--lit, #fff); filter: drop-shadow(0 0 4px var(--lit, #fff)); }
+  .pad .ring { fill: none; stroke: var(--lit, #fff); stroke-width: 2; opacity: 0; }
+  .pad .ring.on { animation: ring 1.2s ease-out infinite; }
+  @keyframes ring { 0% { opacity: .9; r: 4; } 100% { opacity: 0; r: 13; } }
+
+  /* Opção A: mini mando dentro de cada pista */
+  .a .hint { background: #18181bcc; border: 1px solid #ffffff14; border-radius: 99px; padding: 4px 14px 4px 6px; opacity: 0; transform: translateY(10px); animation: chipIn .45s cubic-bezier(.2,.9,.3,1.2) forwards; }
+  .a .hint:nth-child(2) { animation-delay: .12s; } .a .hint:nth-child(3) { animation-delay: .24s; }
+  @keyframes chipIn { to { opacity: 1; transform: none; } }
+  .a .pad .lit { animation: blink 1.6s ease-in-out infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+  /* Opção B: um mando que aponta, pista por pista */
+  .b .padbox { position: absolute; left: 40px; top: 74px; width: 120px; }
+  .b .hints { left: 180px; }
+  .b .hint { opacity: .45; transition: opacity .3s, transform .3s; }
+  .b .hint.on { opacity: 1; transform: translateY(-2px); }
+  .b .hint.on .btn { box-shadow: 0 0 0 3px var(--lit), 0 0 14px var(--lit); }
+  .b svg.link { position: absolute; left: 0; top: 0; width: 1280px; height: 300px; pointer-events: none; overflow: visible; }
+  .b svg.link path { fill: none; stroke: var(--lit, #fff); stroke-width: 2; stroke-dasharray: 5 6; animation: dash .8s linear infinite; opacity: .85; transition: d .35s; }
+  @keyframes dash { to { stroke-dashoffset: -11; } }
+
+  /* Opção C: o próprio botão animado (apertar / clicar o analógico) */
+  .c .btn { position: relative; }
+  .c .btn.y { animation: press 1.8s ease-in-out infinite; }
+  @keyframes press { 0%, 60%, 100% { transform: scale(1); box-shadow: 0 3px 0 #111; } 70% { transform: scale(.82) translateY(2px); box-shadow: 0 0 0 #111, 0 0 14px var(--y); } 80% { transform: scale(1); } }
+  .c .stk { width: 34px; height: 34px; position: relative; }
+  .c .stk .base { position: absolute; inset: 0; border-radius: 50%; background: #18181b; border: 1px solid #3f3f46; }
+  .c .stk .cap { position: absolute; inset: 5px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #52525b, #27272a 70%); border: 1px solid #63636b; display: grid; place-items: center; font: 700 10px Inter, system-ui; color: #fff; animation: click 1.8s ease-in-out infinite; }
+  .c .hint:nth-child(3) .cap { animation-delay: .9s; }
+  .c .stk .arrow { position: absolute; left: 50%; top: -17px; margin-left: -5px; width: 0; height: 0; border-left: 5px solid #0000; border-right: 5px solid #0000; border-top: 7px solid #fff; animation: arrow 1.8s ease-in-out infinite; }
+  .c .hint:nth-child(3) .arrow { animation-delay: .9s; }
+  @keyframes click { 0%, 55%, 100% { transform: scale(1); } 65% { transform: scale(.78); box-shadow: 0 0 12px #fff8; } 75% { transform: scale(1); } }
+  @keyframes arrow { 0%, 40% { opacity: 0; transform: translateY(-5px); } 55% { opacity: 1; transform: none; } 75% { opacity: 1; } 90%, 100% { opacity: 0; } }
+  .c .hint .lbl { display: inline-block; }
+  .c .hint .lbl small { display: block; font-size: 11px; color: var(--muted); margin-top: -2px; }
+
+  /* Opção D: apresentação quando a barra aparece */
+  .d .big { position: absolute; left: 40px; top: 6px; width: 190px; opacity: 0; transform: scale(.7); transform-origin: 20% 80%; }
+  .d.run .big { animation: bigIn 4.6s ease forwards; }
+  @keyframes bigIn { 0% { opacity: 0; transform: scale(.7); } 10%, 70% { opacity: 1; transform: scale(1); } 85% { opacity: 1; transform: translate(-6px, 92px) scale(.18); } 100% { opacity: 0; transform: translate(-6px, 92px) scale(.18); } }
+  .d .rays { position: absolute; left: 0; top: 0; width: 1280px; height: 300px; overflow: visible; pointer-events: none; }
+  .d .rays path { fill: none; stroke-width: 2; stroke-dasharray: 400; stroke-dashoffset: 400; opacity: 0; }
+  .d.run .rays path { animation: ray 4.6s ease forwards; }
+  .d.run .rays path:nth-child(2) { animation-delay: .25s; } .d.run .rays path:nth-child(3) { animation-delay: .5s; }
+  @keyframes ray { 0%, 12% { stroke-dashoffset: 400; opacity: 1; } 30%, 62% { stroke-dashoffset: 0; opacity: 1; } 72%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+  .d .hints { left: 78px; }
+  .d .mini { position: absolute; left: 40px; top: 113px; width: 30px; opacity: 0; }
+  .d.run .mini { animation: miniIn 4.6s ease forwards; }
+  @keyframes miniIn { 0%, 84% { opacity: 0; } 100% { opacity: 1; } }
+  .d.run .hint { animation: glow 4.6s ease; }
+  .d.run .hint:nth-child(2) { animation-delay: .25s; } .d.run .hint:nth-child(3) { animation-delay: .5s; }
+  @keyframes glow { 0%, 25% { text-shadow: none; } 35%, 60% { text-shadow: 0 0 10px #fff9; color: #fff; } 75%, 100% { text-shadow: none; } }
+
+  .notes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 10px; }
+  .notes div { background: var(--surface); border-radius: 14px; padding: 12px 14px; font-size: 13.5px; color: var(--muted); }
+  .notes b { color: var(--text); display: block; margin-bottom: 4px; font-size: 14.5px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } .a .hint, .d .big, .d .mini { opacity: 1 !important; transform: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Pistas del mando, animadas</h1>
+  <p class="sub">La fila «Y Calidad · R3 Miniatura · L3 Lo más visto» del reproductor. Cuatro maneras de enseñar dónde está cada botón en el mando. Todo lo dibuja la app con formas simples, sin imágenes.</p>
+
+  <section class="opt">
+    <h2>A · Mini mando en cada pista <span class="tag">la más simple</span></h2>
+    <p>Cada pista lleva un mando pequeñito con su botón encendido y parpadeando. Las tres entran una tras otra cuando aparece la barra.</p>
+    <div class="stage"><div class="tv" id="tvA"></div></div>
+  </section>
+
+  <section class="opt">
+    <h2>B · Un mando que señala <span class="tag">recomendada</span></h2>
+    <p>Un mando a la izquierda recorre las pistas: enciende el botón, una línea punteada lo une con su pista y esta se ilumina. Cambia cada 1,6 s; a los pocos segundos se queda quieto para no distraer.</p>
+    <div class="stage"><div class="tv" id="tvB"></div></div>
+  </section>
+
+  <section class="opt">
+    <h2>C · El propio botón se anima</h2>
+    <p>Sin mando: «Y» se hunde como si lo pulsaras y R3 / L3 se dibujan como un stick visto desde arriba que se hunde con una flecha «pulsar». Debajo, una línea pequeña dice en qué stick está.</p>
+    <div class="stage"><div class="tv" id="tvC"></div></div>
+  </section>
+
+  <section class="opt">
+    <h2>D · Presentación al aparecer <button class="replay" onclick="replayD()">↻ Repetir</button></h2>
+    <p>La primera vez que se abre la barra en un vídeo, sale un mando grande, unas líneas van de cada botón a su pista y luego se encoge a un icono junto a la fila. Las siguientes veces solo queda el icono.</p>
+    <div class="stage"><div class="tv" id="tvD"></div></div>
+  </section>
+
+  <div class="notes">
+    <div><b>A</b>Fácil de leer de un vistazo. Ocupa un poco más de ancho (≈ +30 px por pista).</div>
+    <div><b>B</b>La más clara para quien no conoce el mando; la línea deja claro qué botón es qué.</div>
+    <div><b>C</b>La más discreta; no añade espacio. Explica el «pulsar el stick», que es lo que más confunde.</div>
+    <div><b>D</b>La más vistosa, pero solo se ve una vez; luego queda como la de hoy.</div>
+  </div>
+</div>
+
+<script>
+// Mando genérico visto de frente (viewBox 0 0 120 80). lit = {y, ls, rs} y cor.
+const HINTS = [
+  { id: 'y',  btn: 'Y',  cls: 'y',     label: 'Calidad',      col: '#f5c518', where: 'botón Y' },
+  { id: 'rs', btn: 'R3', cls: 'stick', label: 'Miniatura',    col: '#a8c7fa', where: 'pulsar el stick derecho' },
+  { id: 'ls', btn: 'L3', cls: 'stick', label: 'Lo más visto', col: '#ffd23f', where: 'pulsar el stick izquierdo' },
+];
+const POS = { ls: [34, 30], rs: [76, 50], y: [90, 20], x: [82, 28], b: [98, 28], a: [90, 36], dpad: [44, 50] };
+function pad(lit, w, opts = {}) {
+  const col = opts.col || '#fff';
+  const cls = (k) => 'part' + (lit === k ? ' lit' : '');
+  const ring = (k) => lit === k && opts.ring ? `<circle class="ring on" cx="${POS[k][0]}" cy="${POS[k][1]}" r="4"/>` : '';
+  return `<svg class="pad" viewBox="0 0 120 80" width="${w}" style="--lit:${col}">
+    <path class="body" d="M22 14 Q32 6 46 10 L74 10 Q88 6 98 14 Q114 26 117 58 Q118 74 104 74 Q94 74 86 62 L80 56 L40 56 L34 62 Q26 74 16 74 Q2 74 3 58 Q6 26 22 14 Z"/>
+    <circle class="${cls('ls')}" cx="34" cy="30" r="8"/>${ring('ls')}
+    <circle class="${cls('rs')}" cx="76" cy="50" r="7"/>${ring('rs')}
+    <path class="part" d="M41 47 h6 v-6 h6 v6 h6 v6 h-6 v6 h-6 v-6 h-6 z" transform="translate(-6 -3) scale(.95)"/>
+    <circle class="${cls('y')}" cx="90" cy="20" r="4.6"/>${ring('y')}
+    <circle class="part" cx="82" cy="28" r="4.6"/><circle class="part" cx="98" cy="28" r="4.6"/><circle class="part" cx="90" cy="36" r="4.6"/>
+    <circle class="part" cx="60" cy="24" r="4" style="fill:#52525b"/>
+  </svg>`;
+}
+function base(hintsHtml, extra = '') {
+  return `<div class="scene"></div><div class="ui">${extra}<div class="hints">${hintsHtml}</div>
+    <div class="title">Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)</div><div class="chan">Rick Astley</div>
+    <div class="bar"><i></i><b></b></div><div class="ctrls"><div class="play"></div><div class="time">1:35 / 3:33</div></div></div>`;
+}
+const btn = (h) => `<span class="btn ${h.cls}">${h.btn}</span>`;
+
+// A
+document.getElementById('tvA').innerHTML = base(HINTS.map(h => `<span class="hint">${pad(h.id, 34, { col: h.col })}${btn(h)}${h.label}</span>`).join(''));
+
+// B
+document.getElementById('tvB').innerHTML = base(HINTS.map((h, i) => `<span class="hint" data-i="${i}" style="--lit:${h.col}">${btn(h)}${h.label}</span>`).join(''),
+  `<div class="padbox"></div><svg class="link"><path/></svg>`);
+(function () {
+  const tv = document.getElementById('tvB'), box = tv.querySelector('.padbox'), path = tv.querySelector('.link path');
+  const chips = [...tv.querySelectorAll('.hint')];
+  let i = 0, steps = 0;
+  function step() {
+    const h = HINTS[i];
+    box.innerHTML = pad(h.id, 120, { col: h.col, ring: true });
+    chips.forEach((c, k) => c.classList.toggle('on', k === i));
+    const p = POS[h.id], sx = 40 + p[0], sy = 74 + p[1] * (120 / 120);
+    const c = chips[i], ex = c.offsetLeft + 180 + 12, ey = 118 + 12;
+    path.setAttribute('d', `M${sx} ${sy} C ${sx + 40} ${sy - 50}, ${ex - 40} ${ey - 70}, ${ex} ${ey - 14}`);
+    path.style.stroke = h.col;
+    i = (i + 1) % HINTS.length;
+    if (++steps < 9) setTimeout(step, 1600);
+    else setTimeout(() => { chips.forEach(c => c.classList.add('on')); path.style.opacity = 0; box.innerHTML = pad(null, 120); setTimeout(() => { steps = 0; i = 0; path.style.opacity = ''; step(); }, 3500); }, 1600);
+  }
+  requestAnimationFrame(step);
+})();
+
+// C
+document.getElementById('tvC').innerHTML = base(HINTS.map(h => h.cls === 'y'
+  ? `<span class="hint">${btn(h)}<span class="lbl">${h.label}<small>${h.where}</small></span></span>`
+  : `<span class="hint"><span class="stk"><span class="arrow"></span><span class="base"></span><span class="cap">${h.btn}</span></span><span class="lbl">${h.label}<small>${h.where}</small></span></span>`).join(''));
+
+// D
+function buildD() {
+  const tv = document.getElementById('tvD');
+  tv.innerHTML = base(HINTS.map(h => `<span class="hint">${btn(h)}${h.label}</span>`).join(''),
+    `<div class="big"></div><svg class="rays"></svg><div class="mini"></div>`);
+  tv.querySelector('.mini').innerHTML = pad(null, 30);
+  // mando grande com os 3 botões acesos ao mesmo tempo
+  const big = tv.querySelector('.big');
+  big.innerHTML = pad('y', 190, { col: '#f5c518' });
+  const svg = big.querySelector('svg');
+  [['rs', '#a8c7fa'], ['ls', '#ffd23f']].forEach(([k, c]) => { const el = [...svg.querySelectorAll('circle')].find(e => +e.getAttribute('cx') === POS[k][0] && +e.getAttribute('cy') === POS[k][1]); el.classList.add('lit'); el.style.setProperty('--lit', c); el.style.fill = c; el.style.filter = `drop-shadow(0 0 4px ${c})`; });
+  requestAnimationFrame(() => {
+    const chips = [...tv.querySelectorAll('.hint')], rays = tv.querySelector('.rays'), k = 190 / 120;
+    rays.innerHTML = HINTS.map((h, i) => {
+      const p = POS[h.id], sx = 40 + p[0] * k, sy = 6 + p[1] * k, ex = 78 + chips[i].offsetLeft + 12, ey = 118;
+      const mx = 250 + i * 14;  // sai para a direita do mando e desce até a pista, sem cruzar
+      return `<path stroke="${h.col}" d="M${sx} ${sy} H ${mx} Q ${ex} ${sy} ${ex} ${ey - 4}"/>`;
+    }).join('');
+    tv.closest('.tv').parentElement; document.getElementById('tvD').parentElement.classList.add('d'); document.getElementById('tvD').classList.add('d', 'run');
+  });
+}
+function replayD() { buildD(); }
+buildD(); setInterval(buildD, 7000);
+document.getElementById('tvA').classList.add('a'); document.getElementById('tvB').classList.add('b'); document.getElementById('tvC').classList.add('c');
+
+// Escala do palco de 1280 px
+function fit() { document.querySelectorAll('.stage').forEach(s => s.querySelector('.tv').style.transform = `scale(${s.clientWidth / 1280})`); }
+addEventListener('resize', fit); fit();
+</script>
+</body>
+</html>

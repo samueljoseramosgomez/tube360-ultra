@@ -34,6 +34,7 @@ struct Settings {
   int uiSounds = 2;  // 0 desligado, 1 clássico, 2 bolha (uisound::Theme)
   bool rgbSelector = true;  // seletor de cartões/categorias: RGB animado ou branco clássico
   bool seekPreview = true, mostWatched = true;  // 5.7.2: miniatura ao adiantar e curva "lo más visto" na barra
+  int hintStyle = 2;  // pistas do reprodutor: 0 clássicas, 1 mini controle, 2 controle que aponta, 3 botão animado
   int playerBar = 1;  // estilo da barra do player: 0 clássico, 1 android, 2 vidro, 3 mínimo, 4 x360, 5 neon
   int androidColor = 1;  // cor do estilo Android: 0 rosado, 1 vermelho, 2 azul, 3 roxo, 4 rgb
   int ultraStyle = 3;  // selo ULTRA ao lado do nome: 0 arco-íris, 1 vermelho, 2 máquina, 3 dourado, 4 Xbox, 5 ola, 6 glitch
@@ -79,6 +80,7 @@ struct Settings {
         else if (key == "selector") rgbSelector = val != "classic";
         else if (key == "seek_preview") seekPreview = val != "off";
         else if (key == "most_watched") mostWatched = val != "off";
+        else if (key == "hint_style") hintStyle = val == "classic" ? 0 : val == "mini" ? 1 : val == "animated" ? 3 : 2;
         else if (key == "settings_layout") settingsLayout = val == "tabs" ? 0 : val == "categories" ? 1 : 2;
         else if (key == "audio_channels") surround = val == "5.1" ? 3 : val == "3d" ? 2 : val == "wide" ? 1 : 0;
         else if (key == "intro") {
@@ -163,7 +165,8 @@ struct Settings {
     ok = ok && (saver ? std::fprintf(f,"screensaver=%d\n",saver) : std::fprintf(f,"screensaver=off\n")) > 0;
     ok = ok && std::fprintf(f,"clock=%s\n",clock12 ? "12h" : "24h") > 0;
     ok = ok && std::fprintf(f,"animations=%s\n",animations == 0 ? "always" : animations == 2 ? "reduced" : animations == 3 ? "off" : "auto") > 0;
-    ok = ok && std::fprintf(f,"seek_preview=%s\nmost_watched=%s\n",seekPreview ? "on" : "off",mostWatched ? "on" : "off") > 0;
+    ok = ok && std::fprintf(f,"seek_preview=%s\nmost_watched=%s\nhint_style=%s\n",seekPreview ? "on" : "off",mostWatched ? "on" : "off",
+                            hintStyle == 0 ? "classic" : hintStyle == 1 ? "mini" : hintStyle == 3 ? "animated" : "pointer") > 0;
     ok = ok && std::fprintf(f,"shorts=%s\nerror_reports=%s\nui_sounds=%s\nselector=%s\nplayer_bar=%s\nandroid_color=%s\n",hideShorts ? "hide" : "row",errorReports ? "on" : "off",uiSounds == 0 ? "off" : uiSounds == 2 ? "bubble" : "classic",rgbSelector ? "rgb" : "classic",barNames[std::clamp(playerBar,0,5)],colorNames[std::clamp(androidColor,0,4)]) > 0;
     if (std::fclose(f) != 0) ok = false;
     if (ok) ok = std::rename(tmp.c_str(), dest.c_str()) == 0;

@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60703,
+   "version": "5.7.3",
+   "notes": {
+    "en": "Animated controller hints in the player, and the seek thumbnail also on quick jumps.",
+    "pt": "Dicas do controle animadas no reprodutor e a miniatura também nos saltos rápidos.",
+    "es": "Pistas del mando animadas en el reproductor y la miniatura también en los saltos rápidos."
+   }
+  },
+  {
    "build": 60702,
    "version": "5.7.2",
    "notes": {

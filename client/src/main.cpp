@@ -46,6 +46,7 @@
 #include "player_text.hpp"
 #include "captions.hpp"
 #include "seek_preview.hpp"
+#include "pad_image.hpp"
 #include "settings.hpp"
 #include "audio_track_label.hpp"
 #include "account.hpp"
@@ -620,6 +621,145 @@ static float buttonGlyph(gfx::Gfx& g, float x, float y, const char* label, Color
 static float hint(gfx::Gfx& g, float x, float y, const char* btn, Color bc, const char* label) {
   float w = buttonGlyph(g, x, y, btn, bc);
   return x + w + 8 + gfx::text(g, ui::F_SMALL, label, x + w + 8, y + 2, ui::MUTED) + 26;
+}
+
+// ---- Pistas do reprodutor com um mini controle (Configurações → Reprodução → Pistas do controle).
+// estilo 0 clássico, 1 mini controle em cada pista, 2 um controle que aponta pista por pista (padrão), 3 o botão animado.
+enum { HINTS_CLASSIC, HINTS_MINI, HINTS_POINTER, HINTS_ANIMATED, HINTS_STYLES };
+struct PadHint { const char* btn; Color col; const char* label; int part; const char* where; };  // part: 0 Y, 1 analógico dir., 2 analógico esq.
+// Controle (desenho do usuário, PNG transparente embutido em pad_image.hpp) escalado para a largura w.
+// lit = parte acesa (-1 nenhuma); pulse 0..1 desenha uma onda saindo dela (-1 sem onda). Centros medidos no PNG.
+static gfx::Tex padTex; static bool padTexTried = false, padTexOk = false;
+static void loadPadTex(gfx::Gfx& g) {  // no começo do quadro, como as outras subidas de textura
+  if (padTexTried) return;
+  padTexTried = true;
+  int w = 0, h = 0, n = 0;
+  unsigned char* px = stbi_load_from_memory(padimg::PNG, int(sizeof padimg::PNG), &w, &h, &n, 4);
+  if (!px) { LOG("pistas: imagem do controle invalida"); return; }
+  padTex = gfx::makeImage(g, w, h, VK_FORMAT_R8G8B8A8_UNORM, true);
+  gfx::upload(g, padTex, px, size_t(w) * h * 4); stbi_image_free(px); padTexOk = true;
+}
+struct PadSpot { float cx, cy, r, hole; };  // em pixels do PNG (256 de largura); hole = raio do furo do anel (0 = botão cheio)
+static const PadSpot PAD_SPOTS[3] = {{197.4f, 33.0f, 10.3f, 0}, {156.1f, 90.1f, 18.3f, 11.6f}, {56.4f, 46.4f, 18.3f, 11.6f}};  // Y, RS, LS
+static float padHeight(float w) { return w * padimg::H / padimg::W; }
+static void miniPad(gfx::Gfx& g, float x, float y, float w, int lit, Color litCol, float a, float pulse) {
+  if (!padTexOk) return;
+  const float k = w / padimg::W;
+  gfx::image(g, padTex, x, y, w, padHeight(w), 0, {1, 1, 1, a});
+  if (lit < 0 || lit > 2) return;
+  const PadSpot& p = PAD_SPOTS[lit];
+  const float cx = x + p.cx * k, cy = y + p.cy * k, r = std::max(2.5f, p.r * k);
+  auto circle = [&](float rr, Color c) { gfx::rect(g, cx - rr, cy - rr, 2 * rr, 2 * rr, ui::alpha(c, a), rr); };
+  if (pulse >= 0) circle(r + 2 + pulse * 11, ui::alpha(litCol, .55f * (1 - pulse)));
+  circle(r + 3.5f, ui::alpha(litCol, .35f));
+  circle(r, litCol);
+  if (p.hole > 0) { circle(p.hole * k, rgb(0x24242a)); circle(p.hole * k, ui::alpha(litCol, .3f)); }
+}
+// Centro da parte `id` no controle desenhado em (x, y) com largura w.
+static void padPart(int id, float x, float y, float w, float& px, float& py) {
+  const PadSpot& p = PAD_SPOTS[std::clamp(id, 0, 2)];
+  px = x + p.cx * w / padimg::W; py = y + p.cy * w / padimg::W;
+}
+static float glyphWidth(gfx::Gfx& g, const char* l) {
+  const float d = ui::large ? std::max(36.f, g.fonts[ui::F_TINY].size + 10) : 24;
+  return std::strlen(l) == 1 ? d : gfx::textWidth(g, ui::F_TINY, l) + 18;
+}
+// Analógico visto de cima (estilo C): base escura e a tampa que afunda ao "clicar".
+static float stickGlyph(gfx::Gfx& g, float x, float y, const char* l, float press, float arrow) {
+  const float d = ui::large ? std::max(38.f, g.fonts[ui::F_TINY].size + 14) : 30, cy = y + 12 - d / 2 + (ui::large ? d / 2 - 12 : 0);
+  gfx::rect(g, x, cy, d, d, ui::alpha(rgb(0xffffff), .22f), d / 2);
+  gfx::rect(g, x + 1.2f, cy + 1.2f, d - 2.4f, d - 2.4f, rgb(0x18181b), d / 2 - 1.2f);
+  const float s = 1 - .22f * press, cd = (d - 8) * s;
+  if (press > 0) gfx::rect(g, x + d / 2 - cd / 2 - 3, cy + d / 2 - cd / 2 - 3, cd + 6, cd + 6, ui::alpha(rgb(0xffffff), .25f * press), cd / 2 + 3);
+  gfx::rect(g, x + d / 2 - cd / 2, cy + d / 2 - cd / 2, cd, cd, rgb(0x45454d), cd / 2);
+  gfx::rect(g, x + d / 2 - cd / 2 + 1, cy + d / 2 - cd / 2 + 1, cd - 2, cd - 2, rgb(0x303036), cd / 2 - 1);
+  gfx::text(g, ui::F_TINY, l, x + d / 2, cy + d / 2 - g.fonts[ui::F_TINY].lineH / 2, rgb(0xffffff), 1);
+  if (arrow > 0) {  // seta "aperte" descendo sobre o analógico
+    const float ax = x + d / 2, ay = cy - 9 + 4 * arrow;
+    gfx::triangle(g, ax - 5, ay - 6, ax + 5, ay - 6, ax, ay + 1, ui::alpha(rgb(0xffffff), std::min(1.f, arrow * 1.6f)));
+  }
+  return d;
+}
+static void padHints(gfx::Gfx& g, float x, float y, const PadHint* h, int n, int style, uint64_t now, uint64_t at) {
+  const bool calm = ui::reduced();
+  const float t = float(now - at);
+  if (style == HINTS_MINI) {
+    for (int i = 0; i < n; ++i) {
+      const float e = calm ? 1 : std::clamp((t - 120.f * i) / 380, 0.f, 1.f);
+      if (e <= 0) break;
+      const float ease = 1 - (1 - e) * (1 - e) * (1 - e), dy = (1 - ease) * 10;
+      const float pw = ui::large ? 50 : 42, gw = glyphWidth(g, h[i].btn), lw = gfx::textWidth(g, ui::F_SMALL, h[i].label);
+      const float w = 6 + pw + 7 + gw + 8 + lw + 14, d = ui::large ? std::max(36.f, g.fonts[ui::F_TINY].size + 10) : 24;
+      gfx::rect(g, x, y - 5 + dy, w, d + 10, ui::alpha(rgb(0x18181b), .8f * ease), (d + 10) / 2);
+      gfx::rect(g, x, y - 5 + dy, w, 1.2f, ui::alpha(rgb(0xffffff), 0), 0);
+      const float blink = calm ? 1 : .6f + .4f * std::cos(float(now % 1600) / 1600 * 6.2832f);
+      miniPad(g, x + 8, y + d / 2 - padHeight(pw) / 2 + dy, pw, h[i].part, ui::alpha(h[i].col, blink), ease, -1);
+      if (e >= .5f) buttonGlyph(g, x + 6 + pw + 7, y + dy, h[i].btn, h[i].col);
+      gfx::text(g, ui::F_SMALL, h[i].label, x + 6 + pw + 7 + gw + 8, y + 2 + dy, ui::alpha(ui::MUTED, ease));
+      x += w + 12;
+    }
+    return;
+  }
+  if (style == HINTS_POINTER) {
+    const float pw = ui::large ? 104 : 92, ph = padHeight(pw), px = x, py = y + 26 - ph;
+    const int steps = 3 * n, step = int(t / 1600);
+    const bool done = calm || step >= steps;
+    const int cur = done ? -1 : step % n;
+    const float pulse = done ? -1 : float(std::fmod(t / 1200.0, 1.0));
+    miniPad(g, px, py, pw, cur, cur >= 0 ? h[cur].col : rgb(0xffffff), 1, pulse);
+    float hx = x + pw + 18;
+    for (int i = 0; i < n; ++i) {
+      const float gw = glyphWidth(g, h[i].btn);
+      const bool on = cur == i;
+      if (on) {  // brilho atrás do botão e linha tracejada que anda do controle até ele
+        gfx::rect(g, hx - 4, y - 4, gw + 8, gw + 8 - (gw - 24 > 0 ? gw - 24 : 0), ui::alpha(h[i].col, .4f), (gw + 8) / 2);
+        float sx, sy; padPart(h[i].part, px, py, pw, sx, sy);
+        const float ex = hx + gw / 2, ey = y - 3, cx = (sx + ex) / 2, cy = std::min(sy, ey) - 34;
+        // Tracejado por comprimento (traço 7 px, espaço 6 px) andando devagar e contínuo, 16 px/s, como na maqueta.
+        constexpr int seg = 48; constexpr float dash = 7, gap = 6, period = dash + gap;
+        float ptx[seg + 1], pty[seg + 1], len[seg + 1];
+        for (int s2 = 0; s2 <= seg; ++s2) {
+          const float u = float(s2) / seg;
+          ptx[s2] = (1 - u) * (1 - u) * sx + 2 * (1 - u) * u * cx + u * u * ex; pty[s2] = (1 - u) * (1 - u) * sy + 2 * (1 - u) * u * cy + u * u * ey;
+          len[s2] = s2 ? len[s2 - 1] + std::hypot(ptx[s2] - ptx[s2 - 1], pty[s2] - pty[s2 - 1]) : 0;
+        }
+        const float shift = calm ? 0 : float(std::fmod(t * 0.016, double(period)));
+        auto at = [&](float d, float& ox, float& oy) {  // ponto a d px do começo da curva
+          int j = 1; while (j < seg && len[j] < d) ++j;
+          const float span = std::max(1e-3f, len[j] - len[j - 1]), u = std::clamp((d - len[j - 1]) / span, 0.f, 1.f);
+          ox = ptx[j - 1] + (ptx[j] - ptx[j - 1]) * u; oy = pty[j - 1] + (pty[j] - pty[j - 1]) * u;
+        };
+        for (float d0 = shift - period; d0 < len[seg]; d0 += period) {
+          const float a0 = std::max(0.f, d0), a1 = std::min(len[seg], d0 + dash);
+          if (a1 <= a0) continue;
+          float x0, y0, x1, y1, xm, ym; at(a0, x0, y0); at((a0 + a1) / 2, xm, ym); at(a1, x1, y1);
+          gfx::strokeSegment(g, x0, y0, xm, ym, 2, ui::alpha(h[i].col, .9f));
+          gfx::strokeSegment(g, xm, ym, x1, y1, 2, ui::alpha(h[i].col, .9f));
+        }
+      }
+      buttonGlyph(g, hx, y, h[i].btn, h[i].col);
+      const Color lc = done || on ? (on ? ui::TEXT : ui::MUTED) : ui::alpha(ui::MUTED, .55f);
+      hx += gw + 8 + gfx::text(g, ui::F_SMALL, h[i].label, hx + gw + 8, y + 2 - (on ? 2 : 0), lc) + 26;
+    }
+    return;
+  }
+  if (style == HINTS_ANIMATED) {
+    for (int i = 0; i < n; ++i) {
+      const float ph = calm ? 0 : float(std::fmod((t + 900.0 * i) / 1800.0, 1.0));
+      const float press = ph > .55f && ph < .8f ? std::sin((ph - .55f) / .25f * 3.14159f) : 0;
+      const float arrow = ph > .35f && ph < .9f ? std::sin((ph - .35f) / .55f * 3.14159f) : 0;
+      float w;
+      if (h[i].part == 0) {
+        if (press > 0) gfx::rect(g, x - 4, y - 4 + press * 2, 32, 32, ui::alpha(h[i].col, .35f * press), 16);
+        w = buttonGlyph(g, x, y + press * 2, h[i].btn, h[i].col);
+      } else w = stickGlyph(g, x, y, h[i].btn, press, arrow);
+      const float lw = gfx::text(g, ui::F_SMALL, h[i].label, x + w + 8, y - 5, ui::TEXT);
+      const float ww = gfx::text(g, ui::F_TINY, h[i].where, x + w + 8, y + 15, ui::MUTED);
+      x += w + 8 + std::max(lw, ww) + 26;
+    }
+    return;
+  }
+  for (int i = 0; i < n; ++i) x = hint(g, x, y, h[i].btn, h[i].col, h[i].label);
 }
 
 // Marca: o logo "Órbita" (anel fino em degradê em volta do play) com o nome ao lado; o "360" no fim sai em peso leve.
@@ -3064,7 +3204,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 7 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) if (i != 27 || settings.playerBar == barstyle::ANDROID) rows.push_back(i);
     return rows;
@@ -3076,6 +3216,7 @@ int run(int argc, char** argv) {
   SearchUI searchUI; searchUI.worker.init();
   playback::SeekHold seekHold;
   seekprev::Worker previewWorker; seekprev::State preview;  // 5.7.2: miniatura ao adiantar e "lo más visto"
+  double jumpShowTo = 0, jumpShowFrom = 0; uint64_t jumpShowUntil = 0;  // miniatura por 1,5 s depois de ←/→/LB/RB
   PlayerUI playerUI; uint64_t& overlayUntil = playerUI.until;
   playback::QualityChoices offeredQualities(1),defaultQualities;
   bool qualityKnown=false;
@@ -3961,6 +4102,7 @@ int run(int argc, char** argv) {
     }
     thumbs.upload(g, frame, 2);
     preview.poll(g, previewWorker, SDL_GetTicks());
+    loadPadTex(g);
 
     // ---------------------------------------------------------------- comandos do celular
     SDL_LockMutex(remote.mu);
@@ -4588,6 +4730,7 @@ int run(int argc, char** argv) {
         if (settings.fps == 75) { toast = tr(K::Fps75Toast); toastUntil = now + 5000; uiSound.play(uisound::UPD_ERROR); }
       }
       if (settingsRow==34 && (direction || in.hit(Input::A))) { settings.seekPreview=!settings.seekPreview; preview.clear(previewWorker); playerBarAt=now; saveSettings(); }
+      if (settingsRow==36 && (direction || in.hit(Input::A))) { settings.hintStyle=(settings.hintStyle+(direction<0 ? HINTS_STYLES-1 : 1))%HINTS_STYLES; saveSettings(); LOG("pistas do controle: %d", settings.hintStyle); }
       if (settingsRow==35 && (direction || in.hit(Input::A))) { settings.mostWatched=!settings.mostWatched; preview.clear(previewWorker); playerBarAt=now; saveSettings(); }
       if (settingsRow==32 && (direction || in.hit(Input::A))) {  // formato da hora: 24 h / 12 h
         settings.clock12 = !settings.clock12; saveSettings(); LOG("relogio: %s", settings.clock12 ? "12h" : "24h");
@@ -5049,6 +5192,7 @@ int run(int argc, char** argv) {
           toast = tr(K::PlayerLiveSeek); toastUntil = now + 2500;
         } else if (pl.state != player::FAILED) {
           double to = std::clamp(pl.position() + jump, 0.0, pl.duration > 0 ? std::max(0.0, pl.duration - 3) : 1e9);
+          jumpShowFrom = now < jumpShowUntil ? jumpShowFrom : pl.position(); jumpShowTo = to; jumpShowUntil = now + 1500;
           startVideo(playing, to, playerFromRemote);
         }
         any = true;
@@ -5682,7 +5826,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -5711,6 +5855,7 @@ int run(int argc, char** argv) {
         if (i==33) return std::string(tr(!progress.active ? K::LinkXboxSignIn : progress.linked ? K::LinkXboxOn : K::LinkXboxOff));
         if (i==34) return std::string(tr(settings.seekPreview ? K::SettingOn : K::SettingOff));
         if (i==35) return std::string(tr(settings.mostWatched ? K::SettingOn : K::SettingOff));
+        if (i==36) { static const K names[HINTS_STYLES] = {K::HintStyleClassic, K::HintStyleMini, K::HintStylePointer, K::HintStyleAnimated}; return std::string(tr(names[std::clamp(settings.hintStyle, 0, HINTS_STYLES - 1)])); }
         if (i==31) return settings.saver ? std::to_string(settings.saver) + " " + tr(K::SaverMinutes) : std::string(tr(K::SettingOff));
         if (i==29) return std::to_string(settings.fps) + (settings.fps == 75 ? " fps · beta" : " fps");
         if (i==0) value=accountFailed ? tr(K::AccountUnavailable) : !accountKnown && accountBusy ? tr(K::Loading) : account.signedIn() ? tr(K::SignedInAs)+account.name : account.state==Account::PENDING ? tr(K::Pending) : tr(K::SignInAction);
@@ -5967,7 +6112,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -5987,8 +6132,8 @@ int run(int argc, char** argv) {
 
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
-      static const bool hasPreview[36] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0};
-      if (listActive && settingsRow >= 0 && settingsRow < 36 && !hasPreview[settingsRow]) {
+      static const bool hasPreview[37] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0};
+      if (listActive && settingsRow >= 0 && settingsRow < 37 && !hasPreview[settingsRow]) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -6394,8 +6539,15 @@ int run(int argc, char** argv) {
           overlayMeta.update(g, ui::F_META, meta.c_str(), ui::W-80);
         }
         overlayTitle.update(g, ui::F_VIDEO_TITLE, title.c_str(), options && !transportFocus ? ui::W-520 : ui::W-80);
-        if(!panelOpen && pl.state!=player::FAILED){float hx=hint(g,40,ui::large?508:523,"Y",XY,tr(K::PlayerQuality));hx=hint(g,hx,ui::large?508:523,"R3",XG,tr(K::PipHint));
-          if(settings.mostWatched && !pl.live && preview.id==playing.id && preview.hasHeat())hint(g,hx,ui::large?508:523,"L3",XG,tr(K::MostWatched));}
+        if(!panelOpen && pl.state!=player::FAILED){
+          static uint64_t hintsAt = 0, hintsSeen = 0;  // a animação recomeça cada vez que a barra aparece
+          if (now - hintsSeen > 400) hintsAt = now;
+          hintsSeen = now;
+          PadHint ph[3] = {{"Y", XY, tr(K::PlayerQuality), 0, tr(K::HintWhereY)}, {"R3", rgb(0xa8c7fa), tr(K::PipHint), 1, tr(K::HintWhereRS)}};
+          int pn = 2;
+          if(settings.mostWatched && !pl.live && preview.id==playing.id && preview.hasHeat()) ph[pn++] = {"L3", rgb(0xffd23f), tr(K::MostWatched), 2, tr(K::HintWhereLS)};
+          padHints(g, 40, ui::large?508:523, ph, pn, settings.hintStyle, now, hintsAt);
+        }
         gfx::textBox(g, ui::F_VIDEO_TITLE, overlayTitle.text, 40, ui::large ? 548 : 563, ui::W-80, ui::TEXT);
         gfx::textBox(g, ui::F_META, overlayMeta.text, 40, 591, ui::W-80, rgb(0xd4d4d8));
 
@@ -6592,12 +6744,13 @@ int run(int argc, char** argv) {
               if (!has) gfx::strokeSegment(g, dcx - 9, dcy + 9, dcx + 9, dcy + 9, 2.4f, ink);
             }
           }
-          const bool thumbOn = seekHold.active && !live && dur > 0 && settings.seekPreview && preview.id == playing.id && preview.hasLevel;
+          const bool jumpShow = !seekHold.active && now < jumpShowUntil;  // salto de ←/→/LB/RB: mostra onde caiu
+          const bool thumbOn = (seekHold.active || jumpShow) && !live && dur > 0 && settings.seekPreview && preview.id == playing.id && preview.hasLevel;
           if (seekHold.active && !thumbOn) {  // destino ao segurar LT/RT
             if (seekSecond != int(seekHold.target)) { seekSecond = int(seekHold.target); seekLabel = std::string(tr(K::SeekTarget)) + fmtTime(seekHold.target); }
             gfx::text(g, ui::F_H2, seekLabel, ui::W / 2, 490, ui::TEXT, 1);
           } else if (thumbOn) {  // 5.7.2: miniatura do destino em cima da barra, com tempo, capítulo e quanto salta
-            const double to = seekHold.target, from = pl.position();
+            const double to = jumpShow ? jumpShowTo : seekHold.target, from = jumpShow ? jumpShowFrom : pl.position();
             const float tw = 288, th = 162, cx = std::clamp(bx + bw * float(to / dur), bx + tw / 2, bx + bw - tw / 2), ty = by - 50 - th;
             gfx::shadow(g, cx - tw / 2, ty + 10, tw, th, 14, 30, .7f);
             gfx::rect(g, cx - tw / 2 - 3, ty - 3, tw + 6, th + 6, rgb(0xffffff), 14);
@@ -6617,10 +6770,10 @@ int run(int argc, char** argv) {
             std::string chap;
             for (const auto& c : captions.chapters) if (c.start <= to) chap = c.title;
             const double d = to - from;
-            std::string line = (d >= 0 ? "+" : "\xE2\x88\x92") + fmtTime(std::abs(d));
+            std::string line = (d >= 0 ? "+" : "\xE2\x88\x92") + fmtTime(std::round(std::abs(d)));
             if (!chap.empty()) line = gfx::ellipsize(g, ui::F_META, chap, 320) + "  \xC2\xB7  " + line;
             gfx::text(g, ui::F_META, line, cx, ty - 30, ui::TEXT, 1);
-            if (pk >= 0) {
+            if (pk >= 0 && !jumpShow) {
               const std::string yh = std::string("Y  ") + tr(K::MostWatched); const float yw = gfx::textWidth(g, ui::F_BADGE, yh) + 16;
               gfx::rect(g, cx - yw / 2, ty - 56, yw, 20, ui::alpha(rgb(0x000000), .6f), 10);
               gfx::text(g, ui::F_BADGE, yh, cx, ty - 53, rgb(0xfde047), 1);

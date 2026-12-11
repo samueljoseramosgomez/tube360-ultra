@@ -134,6 +134,7 @@ struct State {
     id = vid; ++ticket; heat.clear(); pending.clear(); retryAt.clear(); w.drop();
     for (auto& s : sheets) s.index = -1;
     hasLevel = !live && parseSpec(spec, level); dur = duration;
+    LOG("busca previa: %s %s (spec %u bytes)", vid.c_str(), hasLevel ? "miniaturas ok" : live ? "ao vivo" : "sem miniaturas", (unsigned)spec.size());
     sheetW = hasLevel ? level.w * level.cols : 0; sheetH = hasLevel ? level.h * level.rows : 0;
     if (wantHeat && !live) { Worker::Job j; j.kind = 0; j.id = vid; j.lang = lang; j.ticket = ticket; w.add(j); }
   }
