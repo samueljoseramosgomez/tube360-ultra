@@ -46,6 +46,7 @@
 #include "player_text.hpp"
 #include "captions.hpp"
 #include "seek_preview.hpp"
+#include "year_stats.hpp"
 #include "pad_image.hpp"
 #include "settings.hpp"
 #include "audio_track_label.hpp"
@@ -1338,6 +1339,177 @@ static std::string clockIn(double seconds) {
 static void dotRing(gfx::Gfx& g, float cx, float cy, float r, float from, float span, float w, Color a, Color b) {
   (void)from;  // um só quad com a distância do arco (antes eram ~100 pontos por anel)
   gfx::arc(g, cx, cy, r, w, std::min(span, 1.f), a, b);
+}
+// ---------- "Tu año en Tube360": telas animadas com as estatísticas do ano (year_stats.hpp) ----------
+struct RecapView {
+  bool open = false, prompt = false; int year = 0, slide = 0; uint64_t slideAt = 0, openAt = 0;
+  yearstats::Year::Summary s; std::vector<int> slides;  // telas que têm dados
+  enum { INTRO, WATCHED, CHANNELS, TOPVIDEO, MONTHS, HABITS, OUTRO, EMPTY };
+  void begin(const yearstats::Year& y, uint64_t now) {
+    s = y.summary(); year = y.year; slides.clear();
+    if (y.total < 600) slides = {EMPTY};
+    else {
+      slides = {INTRO, WATCHED};
+      if (!s.topChannels.empty()) slides.push_back(CHANNELS);
+      if (s.topVideo.plays >= 1 && !s.topVideo.id.empty()) slides.push_back(TOPVIDEO);
+      if (s.bestMonth >= 0) slides.push_back(MONTHS);
+      slides.push_back(HABITS); slides.push_back(OUTRO);
+    }
+    open = true; slide = 0; slideAt = openAt = now;
+  }
+  static uint64_t duration(int kind) { return kind == INTRO ? 3600 : kind == CHANNELS ? 6000 : kind == OUTRO || kind == EMPTY ? 0 : 5200; }
+};
+static const char* recapMonth(i18n::Lang l, int m) {
+  static const char* const n[4][12] = {
+    {"January","February","March","April","May","June","July","August","September","October","November","December"},
+    {"Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"},
+    {"Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"},
+    {"يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"}};
+  return n[std::clamp((int)l, 0, 3)][std::clamp(m, 0, 11)];
+}
+static const char* recapWeekday(i18n::Lang l, int d) {
+  static const char* const n[4][7] = {
+    {"Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"},
+    {"Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"},
+    {"Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"},
+    {"الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","الأحد"}};
+  return n[std::clamp((int)l, 0, 3)][std::clamp(d, 0, 6)];
+}
+static std::string recapHours(double h) {
+  char b[32]; if (h >= 10) std::snprintf(b, sizeof b, "%.0f", h); else std::snprintf(b, sizeof b, "%.1f", h);
+  return b;
+}
+static void drawRecap(gfx::Gfx& g, RecapView& v, const gfx::Tex* thumb, i18n::Lang lang, uint64_t now) {
+  auto tr = [&](K k) { return i18n::get(lang, k); };
+  const bool calm = ui::reduced();
+  const int kind = v.slides[(size_t)std::clamp(v.slide, 0, (int)v.slides.size() - 1)];
+  const float age = (now - v.slideAt) / 1000.f, fade = calm ? 1.f : std::min(1.f, age / .45f), open = std::min(1.f, (now - v.openAt) / 300.f);
+  auto pop = [&](float delay) { const float k = calm ? 1.f : std::clamp((age - delay) / .5f, 0.f, 1.f); return k * k * (3 - 2 * k); };
+  auto rise = [&](float delay) { return (1 - pop(delay)) * 18; };
+  auto ease3 = [&](float delay, float len) { const float k = calm ? 1.f : std::clamp((age - delay) / len, 0.f, 1.f); return 1 - (1 - k) * (1 - k) * (1 - k); };
+  // fundo de cada tela
+  static const uint32_t bgs[][2] = {{0xd81b60, 0x5b2bd6}, {0x1d3d8f, 0x0b0b0d}, {0x0f5a4a, 0x0b0b0d}, {0x6a1f4f, 0x0b0b0d}, {0x5a4a10, 0x0b0b0d}, {0x22306b, 0x0b0b0d}, {0x5b2bd6, 0xd81b60}, {0x2a2a33, 0x0b0b0d}};
+  gfx::rect(g, 0, 0, ui::W, ui::H, ui::alpha(rgb(0x0b0b0d), open), 0);
+  gfx::rectGrad(g, 0, 0, ui::W, ui::H, ui::alpha(rgb(bgs[kind][0]), open * fade), ui::alpha(rgb(0x0b0b0d), open * fade), ui::alpha(rgb(bgs[kind][1]), open * fade * .7f), ui::alpha(rgb(0x0b0b0d), open * fade));
+  if (!calm) for (int i = 0; i < 18; ++i) {  // pontinhos subindo devagar
+    const float px = std::fmod(i * 173.f + 40, (float)ui::W), py = ui::H - std::fmod(age * (14 + i % 5 * 6) + i * 97.f, (float)ui::H + 40);
+    gfx::rect(g, px, py, 4 + i % 3 * 2, 4 + i % 3 * 2, ui::alpha(rgb(0xffffff), .06f * open), 4);
+  }
+  const float X = 120, W = ui::W - 240;
+  const Color white = rgb(0xffffff), soft = ui::alpha(rgb(0xffffff), .72f), gold = rgb(0xffd23f), blue = rgb(0xa8c7fa);
+  auto eyebrow = [&](K k, float y) { gfx::text(g, ui::F_SMALL, tr(k), X, y + rise(0), ui::alpha(soft, pop(0) * open)); };
+  const std::string yearS = std::to_string(v.year);
+  switch (kind) {
+    case RecapView::INTRO: case RecapView::EMPTY: {
+      gfx::text(g, ui::F_SMALL, "TUBE360 ULTRA", X, 200 + rise(0), ui::alpha(soft, pop(0) * open));
+      gfx::text(g, ui::F_CODE, std::string(tr(K::RecapYour)) + " " + yearS, X, 230 + rise(.2f), ui::alpha(white, pop(.2f) * open));
+      if (kind == RecapView::INTRO) gfx::text(g, ui::F_BIG, tr(K::RecapSubtitle), X, 340 + rise(.45f), ui::alpha(white, pop(.45f) * open));
+      else {
+        float y = 340; for (const auto& l : gfx::wrap(g, ui::F_H2, tr(K::RecapEmpty), W, 3)) { gfx::text(g, ui::F_H2, l, X, y + rise(.45f), ui::alpha(white, pop(.45f) * open)); y += g.fonts[ui::F_H2].lineH + 4; }
+      }
+      break;
+    }
+    case RecapView::WATCHED: {
+      eyebrow(K::RecapWatched, 190);
+      const bool small = v.s.hours < 1;
+      const double val = (small ? v.s.hours * 60 : v.s.hours) * ease3(.25f, 1.4f);
+      const std::string num = small ? std::to_string((int)std::round(val)) : recapHours(val);
+      gfx::text(g, ui::F_CODE, num, X, 226 + rise(.25f), ui::alpha(white, pop(.25f) * open));
+      gfx::text(g, ui::F_BIG, tr(small ? K::RecapMinutes : K::RecapHours), X + gfx::textWidth(g, ui::F_CODE, num) + 18,
+                226 + g.fonts[ui::F_CODE].size - g.fonts[ui::F_BIG].size - 2 + rise(.25f), ui::alpha(white, pop(.25f) * open));
+      const int plays = (int)std::round(v.s.plays * ease3(.6f, 1.2f));
+      gfx::text(g, ui::F_BIG, std::string(tr(K::RecapIn)) + " " + std::to_string(plays) + " " + tr(K::RecapVideos), X, 350 + rise(.6f), ui::alpha(white, pop(.6f) * open));
+      gfx::text(g, ui::F_H2, std::to_string(v.s.activeDays) + " " + tr(K::RecapActiveDays), X, 420 + rise(1.f), ui::alpha(soft, pop(1.f) * open));
+      break;
+    }
+    case RecapView::CHANNELS: {
+      eyebrow(K::RecapChannels, 130);
+      static const uint32_t cols[5] = {0xffd23f, 0xa8c7fa, 0x7ee2b8, 0xf6a6ff, 0xffb07a};
+      const double top = v.s.topChannels.empty() ? 1 : std::max(1.0, v.s.topChannels[0].second);
+      for (size_t i = 0; i < v.s.topChannels.size(); ++i) {
+        const float d = .25f + i * .22f, a = pop(d) * open, y = 180 + i * 76 + rise(d);
+        gfx::text(g, ui::F_BIG, std::to_string(i + 1), X, y, ui::alpha(soft, a));
+        gfx::rect(g, X + 50, y + 2, 44, 44, ui::alpha(rgb(cols[i]), a), 22);
+        gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, v.s.topChannels[i].first, 340), X + 110, y + 8, ui::alpha(white, a));
+        const float bx = X + 470, bw = W - 470 - 110, f = float(v.s.topChannels[i].second / top) * ease3(d + .3f, 1.1f);
+        gfx::rect(g, bx, y + 18, bw, 12, ui::alpha(white, .12f * a), 6);
+        if (f > 0) gfx::rect(g, bx, y + 18, std::max(12.f, bw * f), 12, ui::alpha(rgb(cols[i]), a), 6);
+        gfx::text(g, ui::F_SMALL, recapHours(v.s.topChannels[i].second / 3600) + " h", X + W, y + 12, ui::alpha(soft, a), 2);
+      }
+      break;
+    }
+    case RecapView::TOPVIDEO: {
+      eyebrow(K::RecapTopVideo, 170);
+      const float tw = 460, th = 259, tx = X, ty = 220 + rise(.25f), a = pop(.25f) * open;
+      gfx::shadow(g, tx, ty + 14, tw, th, 16, 40, .6f * a);
+      gfx::rect(g, tx - 4, ty - 4, tw + 8, th + 8, ui::alpha(white, a), 16);
+      if (thumb) gfx::imagePart(g, *thumb, tx, ty, tw, th, 0, 0, 1, 1, ui::alpha(white, a));
+      else gfx::rectGrad(g, tx, ty, tw, th, ui::alpha(rgb(0xe0567a), a), ui::alpha(rgb(0x5a2a8a), a), ui::alpha(rgb(0x5a2a8a), a), ui::alpha(rgb(0x1b1030), a), 12);
+      const float rx = tx + tw + 50, rw = X + W - rx; float y = 240;
+      for (const auto& l : gfx::wrap(g, ui::F_BIG, v.s.topVideo.title, rw, 3)) { gfx::text(g, ui::F_BIG, l, rx, y + rise(.5f), ui::alpha(white, pop(.5f) * open)); y += g.fonts[ui::F_BIG].lineH + 2; }
+      gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, v.s.topVideo.channel, rw), rx, y + 8 + rise(.7f), ui::alpha(soft, pop(.7f) * open));
+      const std::string times = std::to_string(v.s.topVideo.plays) + " " + tr(K::RecapTimes); const float pw = gfx::textWidth(g, ui::F_H2, times) + 62, pa = pop(1.f) * open;
+      gfx::rect(g, rx, y + 60 + rise(1.f), pw, 46, ui::alpha(gold, pa), 23);
+      gfx::triangle(g, rx + 20, y + 72 + rise(1.f), rx + 20, y + 94 + rise(1.f), rx + 38, y + 83 + rise(1.f), ui::alpha(rgb(0x18181b), pa));
+      gfx::text(g, ui::F_H2, times, rx + 46, y + 68 + rise(1.f), ui::alpha(rgb(0x18181b), pa));
+      break;
+    }
+    case RecapView::MONTHS: {
+      eyebrow(K::RecapBestMonth, 150);
+      gfx::text(g, ui::F_BIG, std::string(recapMonth(lang, v.s.bestMonth)) + " \xC2\xB7 " + recapHours(v.s.monthHours[v.s.bestMonth]) + " h", X, 186 + rise(.2f), ui::alpha(white, pop(.2f) * open));
+      double mx = 0.01; for (double h : v.s.monthHours) mx = std::max(mx, h);
+      const float base = 590, hh = 300, gap = 14, bw = (W - gap * 11) / 12;
+      for (int i = 0; i < 12; ++i) {
+        const float d = .5f + i * .06f, f = float(v.s.monthHours[i] / mx) * ease3(d, .9f), h = std::max(4.f, hh * f), x = X + i * (bw + gap);
+        gfx::rect(g, x, base - h, bw, h, ui::alpha(i == v.s.bestMonth ? gold : ui::alpha(white, .35f), open * pop(.4f)), 8);
+        gfx::text(g, ui::F_TINY, std::string(recapMonth(lang, i)).substr(0, lang == i18n::Lang::AR ? std::string::npos : 3), x + bw / 2, base + 10, ui::alpha(soft, open * pop(.4f)), 1);
+      }
+      break;
+    }
+    case RecapView::HABITS: {
+      eyebrow(K::RecapHabits, 130);
+      char hr[16]; std::snprintf(hr, sizeof hr, "%02d:00", std::max(0, v.s.bestHour));
+      const std::string vals[4] = {v.s.bestHour >= 0 ? hr : "-", v.s.bestWeekday >= 0 ? recapWeekday(lang, v.s.bestWeekday) : "-",
+                                   std::to_string(v.s.streak) + " " + tr(K::RecapDays), v.s.quality > 0 ? std::to_string(v.s.quality) + "p" : "-"};
+      const K labels[4] = {K::RecapFavHour, K::RecapFavDay, K::RecapStreak, K::RecapQuality};
+      const float tw = (W - 30) / 2, th = 170;
+      for (int i = 0; i < 4; ++i) {
+        const float d = .25f + i * .2f, a = pop(d) * open, x = X + (i % 2) * (tw + 30), y = 180 + (i / 2) * (th + 30) + rise(d);
+        gfx::rect(g, x, y, tw, th, ui::alpha(white, .08f * a), 20);
+        gfx::text(g, ui::F_HERO, vals[i], x + 32, y + 26, ui::alpha(white, a));
+        gfx::text(g, ui::F_H2, tr(labels[i]), x + 32, y + th - 50, ui::alpha(soft, a));
+      }
+      break;
+    }
+    case RecapView::OUTRO: {
+      gfx::text(g, ui::F_SMALL, tr(K::RecapThanks), X, 220 + rise(0), ui::alpha(soft, pop(0) * open));
+      gfx::text(g, ui::F_CODE, std::string(tr(K::RecapSeeYou)) + " " + std::to_string(v.year + 1), X, 252 + rise(.25f), ui::alpha(white, pop(.25f) * open));
+      gfx::text(g, ui::F_H2, tr(K::RecapAgain), X, 380 + rise(.55f), ui::alpha(soft, pop(.55f) * open));
+      break;
+    }
+  }
+  // barra de progresso das telas, em cima
+  const int n = (int)v.slides.size(); const float gx = X, gw = W, seg = (gw - (n - 1) * 8) / n;
+  for (int i = 0; i < n; ++i) {
+    const uint64_t dur = RecapView::duration(v.slides[(size_t)i]);
+    const float f = i < v.slide ? 1.f : i > v.slide ? 0.f : dur ? std::min(1.f, (now - v.slideAt) / float(dur)) : 1.f;
+    gfx::rect(g, gx + i * (seg + 8), 60, seg, 4, ui::alpha(white, .25f * open), 2);
+    if (f > 0) gfx::rect(g, gx + i * (seg + 8), 60, seg * f, 4, ui::alpha(white, open), 2);
+  }
+  if (v.slide + 1 < n) { const float hx = hint(g, X + W - 290, ui::H - 70, "A", XA, tr(K::RecapNext)); hint(g, hx, ui::H - 70, "B", XB, tr(K::RecapExit)); }
+  else hint(g, X + W - 150, ui::H - 70, "A", XA, tr(K::RecapExit));
+}
+static void drawRecapPrompt(gfx::Gfx& g, int year, i18n::Lang lang, uint64_t since, uint64_t now) {
+  auto tr = [&](K k) { return i18n::get(lang, k); };
+  const float k = std::min(1.f, (now - since) / 280.f), e = 1 - (1 - k) * (1 - k) * (1 - k);
+  const float w = 640, h = 250, x = (ui::W - w) / 2, y = (ui::H - h) / 2 + 24 * (1 - e);
+  gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, .6f * e});
+  gfx::shadow(g, x, y + 12, w, h, 26, 40, .6f * e);
+  gfx::rectGrad(g, x, y, w, h, ui::alpha(rgb(0xd81b60), e), ui::alpha(rgb(0x5b2bd6), e), ui::alpha(rgb(0x5b2bd6), e), ui::alpha(rgb(0x1c2a7a), e), 26);
+  gfx::text(g, ui::F_BIG, std::string(tr(K::RecapYour)) + " " + std::to_string(year) + " " + tr(K::RecapReady), x + 40, y + 40, ui::alpha(rgb(0xffffff), e));
+  gfx::textBox(g, ui::F_BODY, tr(K::RecapReadyBody), x + 40, y + 100, w - 80, ui::alpha(rgb(0xffffff), .85f * e));
+  float hx = hint(g, x + 40, y + h - 56, "A", XA, tr(K::RecapView));
+  hint(g, hx, y + h - 56, "B", XB, tr(K::RecapLater));
 }
 struct SleepInfo { bool active = false, end = false; double left = 0; int applied = 0; };
 
@@ -3038,6 +3210,16 @@ int run(int argc, char** argv) {
   SDL_Thread* nt = yt::worker(Worker::main, "navegação", &navWorker);
   MusicNavigation nav;
   LocalLibraryUI localUI(assets); nav.local=&localUI.library;
+  yearstats::Recorder yearRec; yearRec.dir = assets;  // tempo visto no ano, para "Tu año en Tube360"
+  RecapView recap; uint64_t recapPromptAt = 0;
+  auto recapYear = [&]() { const prog::Date d = prog::today(); return d.valid ? (d.m == 1 ? d.y - 1 : d.y) : 0; };
+  auto openRecap = [&](uint64_t at) {
+    const int y = recapYear(); if (!y) return;
+    yearRec.flush(); yearstats::Year data; data.load(yearRec.path(y), y);
+    recap.begin(data, at); LOG("tu ano: %d, %.0f s, %d telas", y, data.total, (int)recap.slides.size());
+  };
+  auto recapSeen = [&](int y) { FILE* f = std::fopen((assets + "year-recap-seen.txt").c_str(), "rb"); int v = 0; if (f) { if (std::fscanf(f, "%d", &v) != 1) v = 0; std::fclose(f); } return v >= y; };
+  auto markRecapSeen = [&](int y) { FILE* f = std::fopen((assets + "year-recap-seen.txt").c_str(), "wb"); if (f) { std::fprintf(f, "%d\n", y); std::fclose(f); } };
   Worker sleepWorker; sleepWorker.srv = srv; sleepWorker.hw = 5;
   SDL_Thread* st = yt::worker(Worker::main, "timer", &sleepWorker);
   // miniaturas numa fila própria, com 3 threads: não esperam atrás das buscas das categorias
@@ -3204,7 +3386,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 7 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17,37}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) if (i != 27 || settings.playerBar == barstyle::ANDROID) rows.push_back(i);
     return rows;
@@ -3832,9 +4014,17 @@ int run(int argc, char** argv) {
       // Ordem na Home livre: aviso do USB, depois o "obrigado" da atualização, depois o do cache cheio.
       const bool homeFree = introMode != 1 && screen == HOME && !updateUI.open && !loginPanel && !logoutPanel;
       if (usbNotice.pending && homeFree) usbNotice.show();
+      if (homeFree && !recap.open && !recap.prompt && !recapPromptAt && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && !progressUI.welcomePending && !progressUI.welcomeOpen && !progressUI.open) {
+        recapPromptAt = 1;  // uma vez por sessão: do 1 de dezembro ao 15 de janeiro, se houver dados e ainda não viu
+        const prog::Date d = prog::today(); const int y = recapYear();
+        if (y && (d.m == 12 || (d.m == 1 && d.d <= 15)) && !recapSeen(y)) {
+          yearRec.flush(); yearstats::Year data; data.load(yearRec.path(y), y);
+          if (data.total >= 600 || std::getenv("XT_RECAP")) { recap.prompt = true; recapPromptAt = now; }
+        }
+      }
       if (thanksUI.pending && introMode != 1 && screen == HOME && !updateUI.open && !usbNotice.pending && !usbNotice.open) thanksUI.show();
-      if (progressUI.welcomePending && homeFree && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open) progressUI.showWelcome();
-      if (homeFree && !saverOn && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && !cacheNotice.open && progressUI.chestDue()) progressUI.showChest();
+      if (progressUI.welcomePending && homeFree && !recap.prompt && !recap.open && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open) progressUI.showWelcome();
+      if (homeFree && !saverOn && !recap.prompt && !recap.open && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && !cacheNotice.open && progressUI.chestDue()) progressUI.showChest();
       if (homeFree && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && !progressUI.welcomePending && !progressUI.welcomeOpen && cacheNotice.due(now))
         cacheNotice.check(diskcache::thumbs.used() + diskcache::media.used(), thumbsCacheBytes + mediaCacheBytes);
       if (cacheNotice.clearRequested) {
@@ -4103,6 +4293,12 @@ int run(int argc, char** argv) {
     }
     thumbs.upload(g, frame, 2);
     preview.poll(g, previewWorker, SDL_GetTicks());
+    {
+      const bool watching = pl.state == player::PLAYING && !pl.paused && (screen == PLAYER || pip.on);
+      if (pl.state == player::ENDED) yearRec.restart();
+      yearRec.tick(SDL_GetTicks(), watching, playing.id, playing.title.empty() ? pl.title : playing.title, playing.channel.empty() ? captions.channel : playing.channel,
+                   pl.actualHeight > 0 ? playback::labelHeight(videoTex.w, pl.actualHeight.load()) : 0);
+    }
     if (captions.chapters.empty() && !preview.chapters.empty() && preview.id == playing.id)  // capítulos do /next quando as legendas não trazem
       for (const auto& c : preview.chapters) captions.chapters.push_back({c.first, c.second});
     loadPadTex(g);
@@ -4319,6 +4515,17 @@ int run(int argc, char** argv) {
         if (powerDownXbox()) quit = true;
         else { shutdownAt = 0; toast = tr(K::SleepError); toastUntil = now + 6000; }
       }
+    } else if (recap.open) {
+      const int n = (int)recap.slides.size();
+      if (in.hit(Input::B) || in.hit(Input::BACK)) { recap.open = false; uiSound.play(uisound::BACK); }
+      else if (in.hit(Input::A) || in.hit(Input::RIGHT) || in.hit(Input::RB)) {
+        if (recap.slide + 1 < n) { ++recap.slide; recap.slideAt = now; uiSound.play(uisound::MOVE); } else { recap.open = false; uiSound.play(uisound::BACK); }
+      } else if ((in.hit(Input::LEFT) || in.hit(Input::LB)) && recap.slide > 0) { --recap.slide; recap.slideAt = now; uiSound.play(uisound::MOVE); }
+      for (int b = 0; b < Input::N; ++b) in.fired[b] = false;
+    } else if (recap.prompt) {
+      if (in.hit(Input::A)) { recap.prompt = false; markRecapSeen(recapYear()); openRecap(now); uiSound.play(uisound::SELECT); }
+      else if (in.hit(Input::B) || in.hit(Input::BACK)) { recap.prompt = false; markRecapSeen(recapYear()); uiSound.play(uisound::BACK); }
+      for (int b = 0; b < Input::N; ++b) in.fired[b] = false;
     } else if (usbNotice.input(in)) {
     } else if (progressUI.welcomeInput(in)) {
     } else if (progressUI.chestInput(in)) {
@@ -4749,6 +4956,7 @@ int run(int argc, char** argv) {
         if (settings.fps == 75) { toast = tr(K::Fps75Toast); toastUntil = now + 5000; uiSound.play(uisound::UPD_ERROR); }
       }
       if (settingsRow==34 && (direction || in.hit(Input::A))) { settings.seekPreview=!settings.seekPreview; preview.clear(previewWorker); playerBarAt=now; saveSettings(); }
+      if (settingsRow==37 && in.hit(Input::A)) { openRecap(now); uiSound.play(uisound::SELECT); }
       if (settingsRow==36 && (direction || in.hit(Input::A))) { settings.hintStyle=(settings.hintStyle+(direction<0 ? HINTS_STYLES-1 : 1))%HINTS_STYLES; saveSettings(); LOG("pistas do controle: %d", settings.hintStyle); }
       if (settingsRow==35 && (direction || in.hit(Input::A))) { settings.mostWatched=!settings.mostWatched; preview.clear(previewWorker); playerBarAt=now; saveSettings(); }
       if (settingsRow==32 && (direction || in.hit(Input::A))) {  // formato da hora: 24 h / 12 h
@@ -5861,7 +6069,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -5890,6 +6098,7 @@ int run(int argc, char** argv) {
         if (i==33) return std::string(tr(!progress.active ? K::LinkXboxSignIn : progress.linked ? K::LinkXboxOn : K::LinkXboxOff));
         if (i==34) return std::string(tr(settings.seekPreview ? K::SettingOn : K::SettingOff));
         if (i==35) return std::string(tr(settings.mostWatched ? K::SettingOn : K::SettingOff));
+        if (i==37) return std::to_string(recapYear());
         if (i==36) { static const K names[HINTS_STYLES] = {K::HintStyleClassic, K::HintStyleMini, K::HintStylePointer, K::HintStyleAnimated}; return std::string(tr(names[std::clamp(settings.hintStyle, 0, HINTS_STYLES - 1)])); }
         if (i==31) return settings.saver ? std::to_string(settings.saver) + " " + tr(K::SaverMinutes) : std::string(tr(K::SettingOff));
         if (i==29) return std::to_string(settings.fps) + (settings.fps == 75 ? " fps · beta" : " fps");
@@ -6147,7 +6356,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -6167,8 +6376,8 @@ int run(int argc, char** argv) {
 
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
-      static const bool hasPreview[37] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0};
-      if (listActive && settingsRow >= 0 && settingsRow < 37 && !hasPreview[settingsRow]) {
+      static const bool hasPreview[38] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0};
+      if (listActive && settingsRow >= 0 && settingsRow < 38 && !hasPreview[settingsRow]) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -7495,6 +7704,14 @@ int run(int argc, char** argv) {
     progressUI.drawWelcome(g, settings.lang, t);
     progressUI.drawGuestToast(g, settings.lang, t);
     progressUI.drawChest(g, settings.lang, t);
+    if (recap.open && !recap.slides.empty()) {
+      const int kind = recap.slides[(size_t)std::clamp(recap.slide, 0, (int)recap.slides.size() - 1)];
+      const uint64_t dur = RecapView::duration(kind);
+      if (dur && now >= recap.slideAt + dur && recap.slide + 1 < (int)recap.slides.size()) { ++recap.slide; recap.slideAt = now; }
+      const gfx::Tex* rt = nullptr;
+      if (!recap.s.topVideo.id.empty()) if (const auto* slot = thumbs.get(thumbsWorker, recap.s.topVideo.id, frame)) rt = &slot->tex;
+      drawRecap(g, recap, rt, settings.lang, now);
+    } else if (recap.prompt) drawRecapPrompt(g, recapYear(), settings.lang, recapPromptAt, now);
     if (saverFade > 0) {
       saver::Info si;
       si.lang = settings.lang;
@@ -7664,6 +7881,7 @@ int run(int argc, char** argv) {
   LOG("miniaturas: %u bytes GPU, pico de RGBA aguardando upload %u bytes", (unsigned)(thumbs.slots.size() * thumbs.slotBytes + thumbs.bannerBytes), (unsigned)thumbs.peakPending);
   progress.tick(SDL_GetTicks(), true);
   rankNet.shutdown();
+  yearRec.flush();
   LOG("%s saindo", brandName.c_str());
   if (restartAfterExit) gfx::closeForEmergency();  // devolve a GPU ao XAM antes do relançamento
   boot_event("end","app.exit","normal shutdown frames=%llu run_ms=%llu simulated_frame_delay_ms=%u",(unsigned long long)frame,(unsigned long long)(SDL_GetTicks()-runStart),g.simFrameDelay);

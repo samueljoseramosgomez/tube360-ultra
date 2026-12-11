@@ -654,6 +654,36 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(HintWhereY, "Y button", "botão Y", "botón Y") \
   X(HintWhereRS, "press the right stick", "aperte o analógico direito", "pulsa el stick derecho") \
   X(HintWhereLS, "press the left stick", "aperte o analógico esquerdo", "pulsa el stick izquierdo") \
+  X(SettingRecap, "Your year on Tube360", "Seu ano no Tube360", "Tu año en Tube360") \
+  X(RecapHelp, "A summary of what you watched this year. Everything stays on the console. Counting started with version 5.7.6.", "Um resumo do que você assistiu neste ano. Tudo fica no console. A contagem começou na versão 5.7.6.", "Un resumen de lo que viste este año. Todo se queda en la consola. Empezó a contar en la versión 5.7.6.") \
+  X(RecapView, "View", "Ver", "Ver") \
+  X(RecapYour, "Your", "Seu", "Tu") \
+  X(RecapSubtitle, "This was your year on the Xbox 360", "Assim foi o seu ano no Xbox 360", "Así fue tu año en la Xbox 360") \
+  X(RecapWatched, "This year you watched", "Neste ano você assistiu", "Este año viste") \
+  X(RecapHours, "hours", "horas", "horas") \
+  X(RecapMinutes, "minutes", "minutos", "minutos") \
+  X(RecapIn, "in", "em", "en") \
+  X(RecapVideos, "videos", "vídeos", "vídeos") \
+  X(RecapActiveDays, "days with something on screen", "dias com algo na tela", "días con algo en pantalla") \
+  X(RecapChannels, "Your favorite channels", "Seus canais favoritos", "Tus canales favoritos") \
+  X(RecapTopVideo, "The one you watched most", "O que você mais assistiu", "El que más viste") \
+  X(RecapTimes, "times", "vezes", "veces") \
+  X(RecapBestMonth, "Your busiest month", "Seu mês mais intenso", "Tu mes más intenso") \
+  X(RecapHabits, "Your habits", "Seus costumes", "Tus costumbres") \
+  X(RecapFavHour, "Your favorite hour", "Seu horário favorito", "Tu hora favorita") \
+  X(RecapFavDay, "The day you watch most", "O dia em que mais assiste", "El día que más ves") \
+  X(RecapStreak, "Your longest streak", "Sua maior sequência", "Tu racha más larga") \
+  X(RecapDays, "days", "dias", "días") \
+  X(RecapQuality, "Your most used quality", "Sua qualidade mais usada", "Tu calidad más usada") \
+  X(RecapThanks, "Thanks for using Tube360", "Obrigado por usar o Tube360", "Gracias por usar Tube360") \
+  X(RecapSeeYou, "See you in", "Até", "Nos vemos en") \
+  X(RecapAgain, "Watch it again anytime from Settings.", "Veja de novo quando quiser em Configurações.", "Puedes volver a verlo cuando quieras desde Configuración.") \
+  X(RecapEmpty, "Not enough yet. Tube360 started counting with version 5.7.6: watch a few videos and come back.", "Ainda não há o suficiente. O Tube360 começou a contar na versão 5.7.6: assista alguns vídeos e volte.", "Aún no hay suficiente. Tube360 empezó a contar en la versión 5.7.6: mira algunos vídeos y vuelve.") \
+  X(RecapReady, "is ready", "está pronto", "ya está listo") \
+  X(RecapReadyBody, "A quick look back at what you watched this year.", "Uma volta rápida pelo que você assistiu neste ano.", "Un repaso rápido a lo que viste este año.") \
+  X(RecapLater, "Later", "Depois", "Luego") \
+  X(RecapNext, "Next", "Seguinte", "Siguiente") \
+  X(RecapExit, "Exit", "Sair", "Salir") \
   X(Chapter, "Chapter", "Capítulo", "Capítulo") X(Chapters, "Chapters", "Capítulos", "Capítulos") \
   X(ChapterOf, "of", "de", "de") X(ChapterJump, "Jump here", "Ir para aqui", "Ir aquí") \
   X(MostWatchedJump, "Jumped to the most watched part", "Pulou para a parte mais vista", "Saltaste a lo más visto") \

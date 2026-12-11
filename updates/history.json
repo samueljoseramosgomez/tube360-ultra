@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60706,
+   "version": "5.7.6",
+   "notes": {
+    "en": "Your year on Tube360: an animated recap of what you watched (Settings → Storage).",
+    "pt": "Seu ano no Tube360: um resumo animado do que você assistiu (Configurações → Armazenamento).",
+    "es": "Tu año en Tube360: un resumen animado de lo que viste (Configuración → Almacenamiento)."
+   }
+  },
+  {
    "build": 60705,
    "version": "5.7.5",
    "notes": {

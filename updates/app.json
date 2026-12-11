@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60705,
-  "version": "5.7.5",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.7.5/tube360.xex",
-  "size": 15958016,
-  "sha256": "7efd8d88d860e9fabb0625c81e7414712c388077f34268ace9bef33904898083",
+  "build": 60706,
+  "version": "5.7.6",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.7.6/tube360.xex",
+  "size": 16027648,
+  "sha256": "79012e24effc58ec108ff8d221a1213d5d36d65538f02e2a9a5988fd804e7286",
   "notes": {
-    "en": "Chapters: LB/RB jump between chapters and Up opens the chapter list.",
-    "pt": "Capítulos: LB/RB pulam entre capítulos e ↑ abre a lista de capítulos.",
-    "es": "Capítulos: LB/RB saltan entre capítulos y ↑ abre la lista de capítulos."
+    "en": "Your year on Tube360: an animated recap of what you watched (Settings → Storage).",
+    "pt": "Seu ano no Tube360: um resumo animado do que você assistiu (Configurações → Armazenamento).",
+    "es": "Tu año en Tube360: un resumen animado de lo que viste (Configuración → Almacenamiento)."
   }
 }
