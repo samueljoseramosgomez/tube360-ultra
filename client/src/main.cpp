@@ -3422,7 +3422,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 8 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17,37},{40,38,39,41}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,38,39,41}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) if (i != 27 || settings.playerBar == barstyle::ANDROID) rows.push_back(i);
     return rows;
@@ -4389,7 +4389,7 @@ int run(int argc, char** argv) {
       if (showVis) {
         const uint64_t w = musicdsp::analyzer().written.load(), lag = uint64_t(std::max(0.0, pl.audioQueuedSec()) * 44100);
         musicVis.update(w > lag ? w - lag : 0, listening, now, ui::dt60);
-        nav.vis = settings.musicVisual ? &musicVis : nullptr; nav.requested = &party.by;
+        nav.vis = settings.musicVisual ? &musicVis : nullptr; nav.visBars = settings.visBars; nav.visAura = settings.visAura; nav.visPulse = settings.visPulse; nav.visEq = settings.visEq; nav.requested = &party.by; nav.ctrlStyle = settings.musicButtons;
       } else nav.vis = nullptr;
       nav.clock = now / 1000.0;
       if (progress.active) { musicArtists.open(assets + "music-" + progress.file); progress.musicRoll(); }
@@ -5121,6 +5121,12 @@ int run(int argc, char** argv) {
       }
       if (settingsRow==34 && (direction || in.hit(Input::A))) { settings.seekPreview=!settings.seekPreview; preview.clear(previewWorker); playerBarAt=now; saveSettings(); }
       if (settingsRow==37 && in.hit(Input::A)) { openRecap(now); uiSound.play(uisound::SELECT); }
+      if (settingsRow>=43 && settingsRow<=46 && (direction || in.hit(Input::A))) {
+        bool& f = settingsRow==43 ? settings.visBars : settingsRow==44 ? settings.visAura : settingsRow==45 ? settings.visPulse : settings.visEq;
+        if (!settings.musicVisual) { settings.musicVisual = true; f = true; } else f = !f;  // con el visualizador apagado, encender una lo enciende
+        playerBarAt=now; saveSettings();
+      }
+      if (settingsRow==42 && (direction || in.hit(Input::A))) { settings.musicButtons=(settings.musicButtons+(direction<0?2:1))%3; playerBarAt=now; saveSettings(); }
       if (settingsRow==40 && (direction || in.hit(Input::A))) { settings.musicVisual=!settings.musicVisual; playerBarAt=now; saveSettings(); }
       if (settingsRow==41 && (direction || in.hit(Input::A))) { settings.musicSync=!settings.musicSync; playerBarAt=now; saveSettings(); }
       if (settingsRow==38 && (direction || in.hit(Input::A))) { settings.musicLevel=!settings.musicLevel; playerBarAt=now; saveSettings(); }
@@ -5414,12 +5420,39 @@ int run(int argc, char** argv) {
       const bool fromQueue = rtl ? right : left, tabNext = rtl ? left : right, tabPrev = rtl ? right : left;
       switch (nav.nowZone) {
         case Zone::ZoneButtons:
+          if (BtnSpot sp[Zone::BtnCount]; nowSpots(L, nav.ctrlStyle, rtl, sp)) {
+            // Disposiciones A y B: el mando va al botón más cercano en esa dirección.
+            if (!sp[nav.nowSel].on) nav.nowSel = Zone::BtnPlay;
+            auto pick = [&](float dx, float dy) {
+              int best = -1; float bestScore = 1e9f; const BtnSpot& c = sp[nav.nowSel];
+              for (int i = 0; i < Zone::BtnCount; ++i) {
+                if (!sp[i].on || i == nav.nowSel) continue;
+                const float vx = sp[i].x - c.x, vy = sp[i].y - c.y, along = dx ? vx * dx : vy * dy, perp = dx ? std::abs(vy) : std::abs(vx);
+                if (along <= 4 || (dx && perp > 30)) continue;  // a los lados solo dentro de la misma fila
+                const float sc = along + perp * 2.5f;
+                if (sc < bestScore) { bestScore = sc; best = i; }
+              }
+              return best;
+            };
+            const bool topRow = sp[nav.nowSel].y < L.barY;  // A: los pulgares junto al título, encima de la barra
+            if (left) { int t = pick(-1, 0); if (t >= 0) nav.nowSel = t; else if (!rtl) enterRail(); else if (count || nav.tab == 1) nav.nowZone = Zone::ZoneQueue; }
+            if (right) { int t = pick(1, 0); if (t >= 0) nav.nowSel = t; else if (!rtl && (count || nav.tab == 1)) nav.nowZone = Zone::ZoneQueue; }
+            if (up) {
+              if (topRow) nav.nowZone = Zone::ZoneMode;
+              else { int t = pick(0, -1); if (t >= 0 && sp[t].y > L.barY) nav.nowSel = t; else nav.nowZone = Zone::ZoneSeek; }
+            }
+            if (down) {
+              if (topRow) nav.nowZone = Zone::ZoneSeek;
+              else { int t = pick(0, 1); if (t >= 0) nav.nowSel = t; }
+            }
+          } else {
           if (left && nav.nowSel > 0) nav.nowSel--;
           else if (left && !rtl) enterRail();
           if (right && nav.nowSel + 1 < Zone::BtnCount) nav.nowSel++;
           if (L.stacked && down && nav.nowSel >= Zone::BtnBack10 && nav.nowSel < Zone::BtnLike) nav.nowSel = std::min(nav.nowSel + 4, (int)Zone::BtnCount - 1);
           else if (L.stacked && up && nav.nowSel >= Zone::BtnLike) nav.nowSel = std::max(nav.nowSel - 4, 0);
           else if (up) nav.nowZone = Zone::ZoneSeek;
+          }
           if (a) switch (nav.nowSel) {
             case Zone::BtnPrev: previous(); break;
             case Zone::BtnBack10: seekBy(-10); break;
@@ -5444,15 +5477,15 @@ int run(int argc, char** argv) {
         case Zone::ZoneSeek:
           if (left) seekBy(-10);
           if (right) seekBy(10);
-          if (down) nav.nowZone = Zone::ZoneButtons;
-          if (up) nav.nowZone = Zone::ZoneMode;
+          if (down) { nav.nowZone = Zone::ZoneButtons; if (BtnSpot sp[Zone::BtnCount]; nowSpots(L, nav.ctrlStyle, rtl, sp) && sp[nav.nowSel].y < L.barY) nav.nowSel = Zone::BtnPlay; }
+          if (up) { if (BtnSpot sp[Zone::BtnCount]; nowSpots(L, nav.ctrlStyle, rtl, sp) && sp[Zone::BtnLike].y < L.barY) { nav.nowZone = Zone::ZoneButtons; nav.nowSel = Zone::BtnLike; } else nav.nowZone = Zone::ZoneMode; }
           if (a) togglePlay();
           break;
         case Zone::ZoneMode:
           if (a) toggleVideo();
           if (left) { if (nav.videoMode) toggleVideo(); else if (rtl) { nav.nowZone = Zone::ZoneTabs; nav.autoFocus = false; } else enterRail(); }
           if (right) { if (!nav.videoMode) toggleVideo(); else if (!rtl) { nav.nowZone = Zone::ZoneTabs; nav.autoFocus = false; } }
-          if (down) nav.nowZone = Zone::ZoneSeek;
+          if (down) { if (BtnSpot sp[Zone::BtnCount]; nowSpots(L, nav.ctrlStyle, rtl, sp) && sp[Zone::BtnLike].y < L.barY) { nav.nowZone = Zone::ZoneButtons; nav.nowSel = Zone::BtnLike; } else nav.nowZone = Zone::ZoneSeek; }
           break;
         case Zone::ZoneTabs:
           if (tabPrev) { if (nav.autoFocus) nav.autoFocus = false; else if (nav.tab > 0) nav.tab--; else nav.nowZone = Zone::ZoneMode; }
@@ -5499,7 +5532,9 @@ int run(int argc, char** argv) {
       }
       // Al final de los botones, → lleva a la lista (← en el diseño espejado)
       if (nav.nowZone == Zone::ZoneButtons) {
-        if (!rtl && right && nav.nowSel + 1 == Zone::BtnCount && prevSel == Zone::BtnCount - 1 && (count || nav.tab == 1)) nav.nowZone = Zone::ZoneQueue;
+        if (BtnSpot sp[Zone::BtnCount]; nowSpots(L, nav.ctrlStyle, rtl, sp)) {}  // A y B ya lo resolvieron arriba
+        else if (!rtl && right && nav.nowSel + 1 == Zone::BtnCount && prevSel == Zone::BtnCount - 1 && (count || nav.tab == 1)) nav.nowZone = Zone::ZoneQueue;
+        else
         if (rtl && left && nav.nowSel == 0 && prevSel == 0 && (count || nav.tab == 1)) nav.nowZone = Zone::ZoneQueue;
       }
       if (nav.queueSel >= (int)nav.queue.size()) nav.queueSel = std::max(0, (int)nav.queue.size() - 1);
@@ -6253,7 +6288,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage,K::GroupYtMusic};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b),rgb(0xff2d55)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -6287,6 +6322,8 @@ int run(int argc, char** argv) {
         if (i==39) return settings.musicFade ? std::to_string(settings.musicFade) + " s" : std::string(tr(K::SettingOff));
         if (i==40) return std::string(tr(settings.musicVisual ? K::SettingOn : K::SettingOff));
         if (i==41) return std::string(tr(settings.musicSync ? K::SettingOn : K::SettingOff));
+        if (i>=43 && i<=46) { const bool on = i==43 ? settings.visBars : i==44 ? settings.visAura : i==45 ? settings.visPulse : settings.visEq; return std::string(tr(!settings.musicVisual ? K::SettingOff : on ? K::SettingOn : K::SettingOff)); }
+        if (i==42) return std::string(tr(settings.musicButtons == 0 ? K::MusicButtonsClassic : settings.musicButtons == 1 ? K::MusicButtonsA : K::MusicButtonsB));
         if (i==36) { static const K names[HINTS_STYLES] = {K::HintStyleClassic, K::HintStyleMini, K::HintStylePointer, K::HintStyleAnimated}; return std::string(tr(names[std::clamp(settings.hintStyle, 0, HINTS_STYLES - 1)])); }
         if (i==31) return settings.saver ? std::to_string(settings.saver) + " " + tr(K::SaverMinutes) : std::string(tr(K::SettingOff));
         if (i==29) return std::to_string(settings.fps) + (settings.fps == 75 ? " fps · beta" : " fps");
@@ -6552,7 +6589,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -6572,8 +6609,8 @@ int run(int argc, char** argv) {
 
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
-      static const bool hasPreview[42] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
-      if (listActive && settingsRow >= 0 && settingsRow < 42 && !hasPreview[settingsRow]) {
+      static const bool hasPreview[47] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+      if (listActive && settingsRow >= 0 && settingsRow < 47 && !hasPreview[settingsRow]) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -6750,7 +6787,7 @@ int run(int argc, char** argv) {
             }
           }
           if (settingsRow != 36) gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
-        } else if (settingsRow == 38 || settingsRow == 39) {
+        } else if (settingsRow == 38 || settingsRow == 39 || settingsRow == 40 || settingsRow == 41 || settingsRow == 42 || (settingsRow >= 43 && settingsRow <= 46)) {
           // 38: tres canciones a volúmenes distintos; igualadas, quedan a la misma altura.
           // 39: dos canciones seguidas; con transición, la primera baja y la siguiente entra suave.
           const float sx = PX + 22, sy = py + 26, sw = PW - 44, sh = ph - 84, tt = float(t);
@@ -6768,7 +6805,7 @@ int run(int argc, char** argv) {
               }
             }
             if (settings.musicLevel) gfx::rect(g, sx, sy + sh - sh * .62f - 2, sw, 2, ui::alpha(white, .55f * e), 1);
-          } else {
+          } else if (settingsRow == 39) {
             const float F = float(settings.musicFade), cut = sx + sw * .5f, ramp = sw * .045f * F;
             auto volA = [&](float x) { return x < cut - ramp ? 1.f : x > cut ? 0.f : (cut - x) / std::max(1.f, ramp); };
             auto volB = [&](float x) { return x < cut ? 0.f : x > cut + ramp * .6f ? 1.f : (x - cut) / std::max(1.f, ramp * .6f); };
@@ -6779,6 +6816,117 @@ int run(int argc, char** argv) {
               if (b > 0) gfx::rect(g, x, sy + sh / 2 - sh * .4f * b * w1, 4, sh * .8f * b * w1, ui::alpha(rgb(0x22d3ee), (x < play ? 1.f : .45f) * e), 2);
             }
             gfx::rect(g, play - 1, sy - 6, 2, sh + 12, ui::alpha(white, .8f * e), 1);
+          } else if (settingsRow == 42) {
+            // 42: las tres disposiciones en miniatura; la elegida se ve encendida y su foco salta de botón en botón.
+            const float cw = (sw - 24) / 3, ch = sh;
+            const int hop = int(tt * 1.6f);
+            for (int k = 0; k < 3; ++k) {
+              const bool selK = settings.musicButtons == k; const float x0 = sx + k * (cw + 12), a = selK ? 1.f : .4f;
+              gfx::rect(g, x0, sy, cw, ch, ui::alpha(selK ? rgb(0x26262c) : rgb(0x18181b), e), 12);
+              if (selK) { gfx::rect(g, x0 - 2, sy - 2, cw + 4, 3, ui::alpha(rgb(0xff2d55), e), 1); }
+              const float m = x0 + cw / 2, ty = sy + 16, by = sy + 42;
+              gfx::rect(g, x0 + 10, ty, cw * .5f, 7, ui::alpha(white, .8f * a * e), 3);
+              gfx::rect(g, x0 + 10, ty + 11, cw * .3f, 5, ui::alpha(ui::MUTED, a * e), 2);
+              gfx::rect(g, x0 + 10, by, cw - 20, 3, ui::alpha(rgb(0x3f3f46), e), 1);
+              gfx::rect(g, x0 + 10, by, (cw - 20) * .35f, 3, ui::alpha(rgb(0xff2d55), a * e), 1);
+              std::vector<std::pair<float, float>> dots; std::vector<float> sizes;
+              auto dot = [&](float x, float y, float r) { dots.push_back({x, y}); sizes.push_back(r); };
+              const float r1 = by + 30;
+              if (k == 0) { for (int i = 0; i < 10; ++i) dot(x0 + 14 + i * (cw - 28) / 9, r1, i == 2 ? 9 : 4); }
+              else if (k == 1) {
+                dot(x0 + cw - 30, ty + 6, 4); dot(x0 + cw - 16, ty + 6, 4);
+                for (int i = -2; i <= 2; ++i) dot(m + i * 22, r1, i == 0 ? 12 : 5);
+                for (int i = -1; i <= 1; ++i) dot(m + i * 20, r1 + 30, 4);
+              } else {
+                dot(x0 + 16, r1, 4); dot(x0 + 30, r1, 4);
+                for (int i = -1; i <= 1; ++i) dot(m + i * 22, r1, i == 0 ? 11 : 5);
+                dot(x0 + cw - 30, r1, 4); dot(x0 + cw - 16, r1, 4);
+              }
+              if (k == 1) gfx::rect(g, m - 32, r1 + 22, 64, 16, ui::alpha(rgb(0x2e2e35), a * e), 8);
+              const int focusI = selK ? hop % (int)dots.size() : -1;
+              for (size_t i = 0; i < dots.size(); ++i) {
+                const float r = sizes[i]; const bool play = r >= 9;
+                if ((int)i == focusI) gfx::rect(g, dots[i].first - r - 4, dots[i].second - r - 4, 2 * r + 8, 2 * r + 8, ui::alpha(white, .9f * e), r + 4);
+                gfx::rect(g, dots[i].first - r, dots[i].second - r, 2 * r, 2 * r, ui::alpha(play ? rgb(0xff2d55) : rgb(0xd4d4d8), a * e), r);
+              }
+              static const K names[3] = {K::MusicButtonsClassic, K::MusicButtonsA, K::MusicButtonsB};
+              gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(names[k]), cw - 12), m, sy + ch - 22, ui::alpha(selK ? white : ui::MUTED, e), 1);
+            }
+          } else if (settingsRow >= 43 && settingsRow <= 46) {
+            // 43-46: pantalla de canción en miniatura; solo la animación de esta fila se mueve (gris si está apagada).
+            const bool on = settings.musicVisual && (settingsRow==43 ? settings.visBars : settingsRow==44 ? settings.visAura : settingsRow==45 ? settings.visPulse : settings.visEq);
+            static float lit = 1; lit += ((on ? 1.f : 0.f) - lit) * std::min(1.f, .1f * ui::dt60);
+            const float beat = std::pow(.5f + .5f * std::sin(tt * 7.f), 6.f);
+            const Color hue = ui::mix(rgb(0xff2d55), rgb(0xa855f7), .5f + .5f * std::sin(tt * .7f));
+            const float cs0 = 104, ccx = sx + 70, ccy = sy + 62;
+            if (settingsRow == 43) {  // barras bajo la portada
+              const int N = 22; const float bw = 150.f / N, base = sy + sh;
+              for (int i = 0; i < N; ++i) {
+                const float lv = .5f + .5f * std::sin(tt * 5 + i * .6f) * std::sin(tt * 2.1f + i * .3f), bh = 6 + 46 * (lit * lv + (1 - lit) * .08f);
+                gfx::rect(g, sx + i * bw, base - bh, bw - 2, bh, ui::alpha(ui::mix(rgb(0x52525b), hue, lit), (.35f + .5f * lit) * e), 2);
+              }
+            }
+            if (settingsRow == 44) for (int r = 3; r >= 1; --r) {  // brillo alrededor
+              const float gr = (r * 9 + beat * 10) * lit;
+              gfx::rect(g, ccx - cs0 / 2 - gr, ccy - cs0 / 2 - gr, cs0 + 2 * gr, cs0 + 2 * gr, ui::alpha(hue, .13f * lit * e), 14 + gr);
+            }
+            const float cs = cs0 * (settingsRow == 45 ? 1 + .07f * beat * lit : 1.f);
+            gfx::rect(g, ccx - cs / 2, ccy - cs / 2, cs, cs, ui::alpha(rgb(0x3b3b44), e), 10);
+            gfx::rect(g, ccx - 8, ccy + 4, 12, 10, ui::alpha(white, .8f * e), 5);
+            gfx::rect(g, ccx + 2, ccy - 18, 4, 26, ui::alpha(white, .8f * e), 2);
+            gfx::rect(g, ccx + 2, ccy - 18, 12, 4, ui::alpha(white, .8f * e), 2);
+            gfx::rect(g, ccx - 46, ccy + 64, 92, 7, ui::alpha(white, .7f * e), 3);
+            const float qx = sx + 160, qw = sw - 160;
+            for (int r = 0; r < 4; ++r) {  // cola; la fila actual lleva el ecualizador
+              const float ry = sy + 8 + r * 38; const bool cur = r == 0;
+              if (cur) gfx::rect(g, qx - 6, ry - 4, qw + 6, 36, ui::alpha(rgb(0x26262c), e), 8);
+              gfx::rect(g, qx, ry, 28, 28, ui::alpha(rgb(0x3f3f46), e), 5);
+              gfx::rect(g, qx + 38, ry + 5, qw * (cur ? .55f : .45f), 7, ui::alpha(cur ? rgb(0xff5a52) : rgb(0xd4d4d8), .8f * e), 3);
+              gfx::rect(g, qx + 38, ry + 17, qw * .3f, 5, ui::alpha(ui::MUTED, e), 2);
+              if (cur && settingsRow == 46) for (int k = 0; k < 4; ++k) {
+                const float h = 4 + 16 * (lit * (.5f + .5f * std::sin(tt * 9 + k * 1.7f)) + (1 - lit) * .15f);
+                gfx::rect(g, qx + 4 + k * 6, ry + 24 - h, 4, h, ui::alpha(ui::mix(rgb(0x71717a), rgb(0xff2d55), lit), e), 1);
+              }
+            }
+          } else if (settingsRow == 40) {
+            // 40: carátula con brillo que late y barras que bailan; apagado, todo quieto y gris.
+            static float on40 = 1; on40 += ((settings.musicVisual ? 1.f : 0.f) - on40) * std::min(1.f, .1f * ui::dt60);
+            const float beat = std::pow(.5f + .5f * std::sin(tt * 7.f), 6.f) * on40, cs = 92 * (1 + .05f * beat);
+            const float ccx = sx + sw / 2, ccy = sy + 54;
+            const Color hue = ui::mix(rgb(0xff2d55), rgb(0xa855f7), .5f + .5f * std::sin(tt * .7f));
+            for (int r = 3; r >= 1; --r) gfx::rect(g, ccx - cs / 2 - r * 9 * on40 - beat * 8, ccy - cs / 2 - r * 9 * on40 - beat * 8, cs + 2 * (r * 9 * on40 + beat * 8), cs + 2 * (r * 9 * on40 + beat * 8), ui::alpha(hue, .10f * on40 * e), 18 + r * 9);
+            gfx::rect(g, ccx - cs / 2, ccy - cs / 2, cs, cs, ui::alpha(ui::mix(rgb(0x3f3f46), rgb(0xff2d55), .35f + .4f * on40), e), 12);
+            gfx::rect(g, ccx - 9, ccy + 4, 14, 11, ui::alpha(white, e), 6);
+            gfx::rect(g, ccx + 2, ccy - 20, 4, 30, ui::alpha(white, e), 2);
+            gfx::rect(g, ccx + 2, ccy - 20, 14, 5, ui::alpha(white, e), 2);
+            const int N = 28; const float bw = sw / N, base = sy + sh;
+            for (int i = 0; i < N; ++i) {
+              const float lv = .5f + .5f * std::sin(tt * 5 + i * .55f) * std::sin(tt * 2.3f + i * .21f);
+              const float bh = 6 + (sh * .34f) * (on40 * (lv * (1 - i / float(N) * .45f) + beat * .25f) + (1 - on40) * .08f);
+              gfx::rect(g, sx + i * bw, base - bh, bw - 3, bh, ui::alpha(ui::mix(rgb(0x52525b), ui::mix(rgb(0xff2d55), rgb(0xffd23f), i / float(N)), on40), e), 2);
+            }
+          } else {
+            // 41: letra estilo karaoke; activada, la línea actual se llena palabra por palabra; apagada, texto plano.
+            static const char* lines[4] = {"La la la, esta es la canci\xC3\xB3n", "que suena en tu Xbox", "canta conmigo esta noche", "hasta que salga el sol"};
+            const float cyc = std::fmod(tt / 2.6f, 4.f); const int cur = int(cyc); const float frac = cyc - cur;
+            const float cx2 = sx + sw / 2;
+            if (settings.musicSync) {
+              for (int k = -1; k <= 1; ++k) {
+                const int li = (cur + k + 4) % 4; const float y = sy + sh / 2 - 14 + k * 62;
+                if (k == 0) {
+                  musicfun::karaokeLine(g, ui::F_H2, lines[li], cx2, y - 6, std::min(1.f, frac * 1.15f), ui::alpha(rgb(0xff5aa0), e), ui::alpha(rgb(0xffffff), .4f * e));
+                } else gfx::text(g, ui::F_CHAN, lines[li], cx2, y + 10, ui::alpha(ui::MUTED, .75f * e), 1);
+              }
+              gfx::rect(g, PX + PW / 2 - 70, py + ph - 36, 140, 22, ui::alpha(rgb(0xff2d55), .9f * e), 11);
+              gfx::text(g, ui::F_TINY, "KARAOKE \xC2\xB7 LRCLIB", PX + PW / 2, py + ph - 33, ui::alpha(white, e), 1);
+            } else {
+              const float off = std::fmod(tt * 14.f, 56.f);
+              for (int k = 0; k < 5; ++k) {
+                const float y = sy + 6 + k * 40 - off * .7f;
+                if (y < sy - 4 || y > sy + sh - 16) continue;
+                gfx::text(g, ui::F_CHAN, lines[(k + int(tt * 14.f / 56.f)) % 4], cx2, y, ui::alpha(ui::MUTED, e), 1);
+              }
+            }
           }
           gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
           gfx::text(g, ui::F_SMALL, valueOf(settingsRow), PX + PW - 16, py + ph - 32, ui::alpha(ui::TEXT, e), 2);

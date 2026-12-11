@@ -4,7 +4,8 @@
 
 struct MusicNavigation : Navigation {
   bool localQueue = false;
-  const musicfun::Visual* vis = nullptr;      // 5.7.7: visualizador (aura da capa, barras do fundo, equalizador da faixa atual)
+  const musicfun::Visual* vis = nullptr; bool visBars = true, visAura = true, visPulse = true, visEq = true;  // 6.0.1: cada animación se elige aparte
+       // 5.7.7: visualizador (aura da capa, barras do fundo, equalizador da faixa atual)
   double clock = 0;
   const std::map<std::string, std::string>* requested = nullptr;  // modo fiesta: quién pidió cada canción
   size_t queueIndex = 0;
@@ -29,6 +30,7 @@ struct MusicNavigation : Navigation {
   std::vector<std::string> lyricWrap; std::string lyricWrapSig;  // letra quebrada na largura da coluna
   std::vector<std::string> rowTitle, rowArtist; // textos já cortados da janela da fila
   int rowsFor = -1; float rowsWidth = 0; uint64_t rowsRev = 0, queueRev = 1;
+  int ctrlStyle = 1, builtStyle = -1;  // 6.0.1: botones de la canción: 0 clásico (una fila), 1 A (dos filas, recomendada), 2 B (compacta)
   float builtWidth = -1; bool builtLarge = false;  // layout para o qual título e artista foram cortados
 
   void clearLocalQueue() { localQueue = false; ownsQueue = false; queue.clear(); queueStart.clear(); queueTitle.clear(); radioFor.clear(); continuing = false; resetNow(); }

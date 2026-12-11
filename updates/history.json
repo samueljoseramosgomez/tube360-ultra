@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60900,
+   "version": "6.1.0",
+   "notes": {
+    "en": "Music settings: choose the song button layout and which visualizer animations you want (Settings → YT Music).",
+    "pt": "Ajustes de música: escolha a disposição dos botões e quais animações do visualizador quer (Configurações → YT Music).",
+    "es": "Ajustes de música: elige cómo van los botones de la canción y qué animaciones del visualizador quieres (Configuración → YT Music)."
+   }
+  },
+  {
    "build": 60800,
    "version": "6.0.0",
    "notes": {

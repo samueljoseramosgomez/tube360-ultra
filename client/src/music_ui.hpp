@@ -31,6 +31,33 @@ static NowLayout nowLayout(bool rtl = false) {
   return L;
 }
 
+// 6.0.1: posición de cada botón en las disposiciones A y B (solo 16:9 sin texto grande; si no, la clásica).
+// on=false: el botón no se muestra en esa disposición. El dibujo y el mando usan la misma cuenta.
+struct BtnSpot { float x = 0, y = 0, w = 0; bool on = false; };
+static bool nowSpots(const NowLayout& L, int style, bool rtl, BtnSpot out[]) {
+  enum { Prev, Back10, Play, Fwd30, Next, Like, Dislike, Repeat, Shuffle, Sound, Count };
+  for (int i = 0; i < Count; ++i) out[i] = BtnSpot{};
+  if (L.stacked || style < 1 || style > 2) return false;
+  auto put = [&](int i, float x, float y, float w) { out[i] = BtnSpot{rtl ? 2 * L.leftX + L.leftW - x : x, y, w, true}; };
+  const float mid = L.leftX + L.leftW / 2;
+  if (style == 1) {
+    const float y1 = L.btnY - 4, s = 42, p = 60, gp = 26;
+    put(Play, mid, y1, p);
+    put(Prev, mid - p / 2 - gp - s / 2, y1, s); put(Next, mid + p / 2 + gp + s / 2, y1, s);
+    put(Shuffle, mid - p / 2 - 2 * gp - 1.5f * s, y1, s); put(Repeat, mid + p / 2 + 2 * gp + 1.5f * s, y1, s);
+    const float y2 = L.btnY + 46, q = 46;
+    put(Back10, mid - q - 14, y2, q); put(Fwd30, mid, y2, q); put(Sound, mid + q + 14, y2, 34);
+    const float ty = L.titleY + 20;
+    put(Like, L.leftX + L.leftW - 62, ty, 38); put(Dislike, L.leftX + L.leftW - 18, ty, 38);
+  } else {
+    const float y = L.btnY, s = 38, p = 56;
+    put(Like, L.leftX + s / 2, y, s); put(Dislike, L.leftX + s * 1.5f + 6, y, s);
+    put(Play, mid, y, p); put(Prev, mid - p / 2 - 14 - s / 2, y, s); put(Next, mid + p / 2 + 14 + s / 2, y, s);
+    put(Shuffle, L.leftX + L.leftW - s / 2, y, s); put(Repeat, L.leftX + L.leftW - s * 1.5f - 6, y, s);
+  }
+  return true;
+}
+
 // Altura e quantidade de linhas da lista (fila ou relacionados): com música só para membros na lista, cada linha ganha uma
 // terceira linha para "Só para membros" (ela nunca some, nem em 4:3 nem com artista longo). Desenho e controle usam esta conta.
 struct NowRows { float rowH; int rows; };
@@ -44,18 +71,18 @@ static NowRows nowRows(const NowLayout& L, gfx::Gfx& g, const std::vector<NavIte
 
 inline void MusicNavigation::prepareNow(gfx::Gfx& g, Video& playing, i18n::Lang lang) {
   auto L = nowLayout(g.rtlText);
-  bool layoutChanged = builtWidth != ui::W || builtLarge != ui::large;
+  bool layoutChanged = builtWidth != ui::W || builtLarge != ui::large || builtStyle != ctrlStyle;
   if (nowId == playing.id && !layoutChanged) return;
   if (nowId != playing.id) {
     lyrics.clear(); lyricsId.clear(); lyricLines.clear(); lyricScroll = 0; seekPending = false; lyricsFailed = false;
     if (localQueue && nowZone != ZoneQueue) queueSel  /* quem está navegando na fila não perde o lugar a cada troca de faixa */ = (int)std::min(queueIndex, queue.size() ? queue.size() - 1 : 0);
   }
-  builtWidth = ui::W; builtLarge = ui::large;
+  builtWidth = ui::W; builtLarge = ui::large; builtStyle = ctrlStyle;
   nowId = playing.id; const NavItem* current = nullptr;
   for (size_t i = 0; i < queue.size(); i++) if (queue[i].id == playing.id) { current = &queue[i]; break; }
   if (current) { playing.title = current->title; playing.channel = current->channel; }
   nowImage = current && !current->image.empty() ? current->image : playing.id;
-  nowTitle = gfx::ellipsize(g, ui::F_BIG, playing.title, L.leftW);
+  nowTitle = gfx::ellipsize(g, ui::F_BIG, playing.title, L.leftW - (ctrlStyle == 1 && !L.stacked ? 100 : 0));  // en la A los pulgares van al lado del título
   nowArtist = gfx::ellipsize(g, ui::F_CHAN, playing.channel, L.leftW);
   noLyrics = i18n::get(lang, K::NoLyrics); nowError.clear(); nowErrorKey = K::None;
   rowsFor = -1; ++queueRev;
@@ -101,7 +128,7 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
   auto focus = [&](int zone) { return nowZone == zone && !railHasFocus; };
   if (rtl) gfx::hgrad(g, L.leftX - 24, 0, ui::W - L.leftX + 24, 720, ui::BG, rgb(0x37151f));
   else gfx::hgrad(g, 0, 0, L.rightX - 24, 720, rgb(0x37151f), ui::BG);
-  if (vis && !videoMode) {  // barras que bailan bajo la columna de la portada
+  if (vis && visBars && !videoMode) {  // barras que bailan bajo la columna de la portada
     const float bx = rtl ? L.leftX - 24 : ui::RAIL, bw = rtl ? ui::W - L.leftX + 24 : L.rightX - 24 - ui::RAIL;
     musicfun::drawBars(g, *vis, bx, 720 - 130, bw, 120, .16f, false, false);
   }
@@ -124,8 +151,8 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
     gfx::videoQuad(g, cx, cy + (cs - vh) / 2, cs, vh);
     if (waiting) gfx::text(g, ui::F_KEY, tr(K::MusicVideoLoading), cx + cs / 2, cy + cs / 2 - 10, ui::MUTED, 1);
   } else {
-    if (vis) musicfun::drawAura(g, *vis, cx, cy, cs, cs, 1);
-    const float pulse = vis ? cs * .022f * vis->beat : 0;  // la portada late con el ritmo
+    if (vis && visAura) musicfun::drawAura(g, *vis, cx, cy, cs, cs, 1);
+    const float pulse = vis && visPulse ? cs * .022f * vis->beat : 0;  // la portada late con el ritmo
     gfx::shadow(g, cx - pulse, cy + 10 - pulse, cs + 2 * pulse, cs + 2 * pulse, 14, 32, 0.55f);
     artwork(g, thumbs, worker, nowImage, frame, cx - pulse, cy - pulse, cs + 2 * pulse, cs + 2 * pulse, true);
   }
@@ -178,6 +205,14 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
         if (repeat == musicqueue::ONE) { gfx::rect(g, mx + 4, my - 14, 14, 14, ui::A1, 7); gfx::text(g, ui::F_BADGE, "1", mx + 11, my - 14 + (14 - g.fonts[ui::F_BADGE].size) / 2 - 1, ui::TEXT, 1); }
       }
     };
+    BtnSpot spots[BtnCount];
+    if (nowSpots(L, ctrlStyle, rtl, spots)) {
+      if (ctrlStyle == 1) {  // A: pastilla suave detrás de la segunda fila (saltos y volumen)
+        const float y2 = spots[BtnBack10].y, x0 = std::min(spots[BtnBack10].x, spots[BtnSound].x) - 34, x1 = std::max(spots[BtnBack10].x, spots[BtnSound].x) + 34;
+        gfx::rect(g, x0, y2 - 19, x1 - x0, 38, ui::alpha(ui::SURFACE2, .8f), 19);
+      }
+      for (int i = 0; i < BtnCount; i++) if (spots[i].on) drawButton(i, spots[i].x, spots[i].y, spots[i].w);
+    } else
     for (int rowIndex = 0; rowIndex < (L.stacked ? 2 : 1); rowIndex++) {
       const int from = rowIndex ? firstRow : 0, to = rowIndex ? BtnCount : firstRow, n = to - from;
       float widths[BtnCount], total = 0, bigR = big, smallR = small;
@@ -250,7 +285,7 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
         gfx::rect(g, L.rightX, ry, L.rightW, R.rowH - 8, current ? ui::SURFACE : on ? ui::SURFACE2 : ui::alpha(ui::SURFACE, 0.0f), 12);
         const float tx = rtl ? edge - 7 - (thumb - 6) : L.rightX + 7;
         artwork(g, thumbs, worker, item.image.empty() ? item.id : item.image, frame, tx, ry + 3, thumb - 6, thumb - 6, true);
-        if (current && vis) {  // la que suena: miniatura oscurecida con el ecualizador encima
+        if (current && vis && visEq) {  // la que suena: miniatura oscurecida con el ecualizador encima
           gfx::rect(g, tx, ry + 3, thumb - 6, thumb - 6, ui::alpha(rgb(0x000000), .55f), 6);
           musicfun::drawEq(g, *vis, tx + (thumb - 6) / 2 - 8, ry + 3 + (thumb - 6) / 2 - 9, 18, ui::A2, clock);
         }

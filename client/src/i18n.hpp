@@ -726,6 +726,19 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(MusicVisualHelp, "Bars and a glow that dance with the song on the Music screen.", "Barras e brilho que dançam com a música na tela da Música.", "Barras y brillo que bailan con la canción en la pantalla de Música.") \
   X(SettingMusicSync, "Synced lyrics (karaoke)", "Letra sincronizada (karaokê)", "Letra sincronizada (karaoke)") \
   X(MusicSyncHelp, "Karaoke looks up the song title and artist on lrclib.net to get lyrics with timing.", "O karaokê procura o título e o artista em lrclib.net para ter a letra com tempo.", "El karaoke busca el título y el artista en lrclib.net para tener la letra con tiempos.") \
+  X(SettingMusicButtons, "Song buttons", "Botões da música", "Botones de la canción") \
+  X(MusicButtonsClassic, "Classic", "Clássico", "Clásico") \
+  X(MusicButtonsA, "Two rows", "Duas fileiras", "Dos filas") \
+  X(MusicButtonsB, "Compact", "Compacto", "Compacta") \
+  X(MusicButtonsHelp, "How the buttons under the song are arranged. Two rows: big Play in the middle, likes next to the title.", "Como ficam os botões embaixo da música. Duas fileiras: Play grande no meio e os joinhas ao lado do título.", "Cómo se ordenan los botones bajo la canción. Dos filas: Play grande en el centro y los «me gusta» junto al título.") \
+  X(SettingVisBars, "  Bars", "  Barras", "  Barras") \
+  X(SettingVisAura, "  Glow", "  Brilho", "  Brillo") \
+  X(SettingVisPulse, "  Pulsing cover", "  Capa que pulsa", "  Portada que late") \
+  X(SettingVisEq, "  Equalizer in the queue", "  Equalizador na fila", "  Ecualizador en la cola") \
+  X(VisBarsHelp, "Bars that dance with the song under the cover.", "Barras que dançam com a música embaixo da capa.", "Barras que bailan con la canción debajo de la portada.") \
+  X(VisAuraHelp, "A colored glow around the cover that grows with the bass.", "Um brilho colorido em volta da capa que cresce com o grave.", "Un brillo de color alrededor de la portada que crece con los graves.") \
+  X(VisPulseHelp, "The cover beats a little with each hit of the song.", "A capa pulsa um pouco a cada batida.", "La portada late un poco con cada golpe de la canción.") \
+  X(VisEqHelp, "Small moving bars on the song playing in the queue.", "Barrinhas que se mexem na música que toca na fila.", "Barritas que se mueven en la canción que suena en la cola.") \
   X(Chapter, "Chapter", "Capítulo", "Capítulo") X(Chapters, "Chapters", "Capítulos", "Capítulos") \
   X(ChapterOf, "of", "de", "de") X(ChapterJump, "Jump here", "Ir para aqui", "Ir aquí") \
   X(MostWatchedJump, "Jumped to the most watched part", "Pulou para a parte mais vista", "Saltaste a lo más visto") \

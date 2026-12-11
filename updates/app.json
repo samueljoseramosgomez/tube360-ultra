@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60800,
-  "version": "6.0.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.0/tube360.xex",
-  "size": 16150528,
-  "sha256": "b154bd086389b771c94ed652f144d6756884ddeaf26b81f632885c4f13ba0fce",
+  "build": 60900,
+  "version": "6.1.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.1/tube360.xex",
+  "size": 16171008,
+  "sha256": "8cdd478e2615f8cf11a851c9e4db3f71732f2d83f1ce0cc9dc0b51af104f25b2",
   "notes": {
-    "en": "Music: visualizer, karaoke (Y), party mode from your phone (X), daily challenge, achievements and a YT Music tab in Settings.",
-    "pt": "Música: visualizador, karaokê (Y), modo festa pelo celular (X), desafio diário, conquistas e uma aba YT Music nas Configurações.",
-    "es": "Música: visualizador, karaoke (Y), modo fiesta desde el móvil (X), reto diario, logros y una pestaña YT Music en Configuración."
+    "en": "Music settings: choose the song button layout and which visualizer animations you want (Settings → YT Music).",
+    "pt": "Ajustes de música: escolha a disposição dos botões e quais animações do visualizador quer (Configurações → YT Music).",
+    "es": "Ajustes de música: elige cómo van los botones de la canción y qué animaciones del visualizador quieres (Configuración → YT Music)."
   }
 }
