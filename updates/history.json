@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61000,
+   "version": "6.2.0",
+   "notes": {
+    "en": "Music moves like Home: sliding RGB ring, smooth shelves, animated chips, tabs and song screen.",
+    "pt": "A Música se move como o Início: anel RGB deslizante, fileiras suaves, chips, abas e tela da música animados.",
+    "es": "Música se mueve como el Inicio: anillo RGB que corre, filas suaves, categorías, pestañas y pantalla de canción animadas."
+   }
+  },
+  {
    "build": 60900,
    "version": "6.1.0",
    "notes": {

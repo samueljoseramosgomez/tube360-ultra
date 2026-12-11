@@ -30,6 +30,9 @@ struct MusicNavigation : Navigation {
   std::vector<std::string> lyricWrap; std::string lyricWrapSig;  // letra quebrada na largura da coluna
   std::vector<std::string> rowTitle, rowArtist; // textos já cortados da janela da fila
   int rowsFor = -1; float rowsWidth = 0; uint64_t rowsRev = 0, queueRev = 1;
+  // 6.2: transiciones (entrada a la pantalla, cambio de canción, pestañas y foco que se desliza)
+  uint64_t lastDrawMs = 0, enterAt = 0, trackAt = 0, tabAt = 0; int trackDir = 1, tabDir = 1, lastTab = 0; size_t lastQueueIndex = 0;
+  std::string prevImage; float tabPX = -1, tabPW = 0, selPY = -1, focX = -1, focY = 0, focW = 0, focTX = 0, focTY = 0, focTW = 0; bool focSeen = false;
   int ctrlStyle = 1, builtStyle = -1;  // 6.0.1: botones de la canción: 0 clásico (una fila), 1 A (dos filas, recomendada), 2 B (compacta)
   float builtWidth = -1; bool builtLarge = false;  // layout para o qual título e artista foram cortados
 

@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60900,
-  "version": "6.1.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.1/tube360.xex",
-  "size": 16171008,
-  "sha256": "8cdd478e2615f8cf11a851c9e4db3f71732f2d83f1ce0cc9dc0b51af104f25b2",
+  "build": 61000,
+  "version": "6.2.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.2/tube360.xex",
+  "size": 16187392,
+  "sha256": "840df201b6481ab082b7dedbbb1df20ad575d9948c48e5942767e85079b1c0ea",
   "notes": {
-    "en": "Music settings: choose the song button layout and which visualizer animations you want (Settings → YT Music).",
-    "pt": "Ajustes de música: escolha a disposição dos botões e quais animações do visualizador quer (Configurações → YT Music).",
-    "es": "Ajustes de música: elige cómo van los botones de la canción y qué animaciones del visualizador quieres (Configuración → YT Music)."
+    "en": "Music moves like Home: sliding RGB ring, smooth shelves, animated chips, tabs and song screen.",
+    "pt": "A Música se move como o Início: anel RGB deslizante, fileiras suaves, chips, abas e tela da música animados.",
+    "es": "Música se mueve como el Inicio: anillo RGB que corre, filas suaves, categorías, pestañas y pantalla de canción animadas."
   }
 }

@@ -78,6 +78,10 @@ inline void MusicNavigation::prepareNow(gfx::Gfx& g, Video& playing, i18n::Lang 
     if (localQueue && nowZone != ZoneQueue) queueSel  /* quem está navegando na fila não perde o lugar a cada troca de faixa */ = (int)std::min(queueIndex, queue.size() ? queue.size() - 1 : 0);
   }
   builtWidth = ui::W; builtLarge = ui::large; builtStyle = ctrlStyle;
+  if (!nowId.empty() && nowId != playing.id) {  // canción nueva: la portada anterior sale y la nueva entra por el lado del salto
+    prevImage = nowImage; trackAt = ui::cardNow; trackDir = queueIndex >= lastQueueIndex ? 1 : -1;
+  }
+  lastQueueIndex = queueIndex;
   nowId = playing.id; const NavItem* current = nullptr;
   for (size_t i = 0; i < queue.size(); i++) if (queue[i].id == playing.id) { current = &queue[i]; break; }
   if (current) { playing.title = current->title; playing.channel = current->channel; }
@@ -126,6 +130,15 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
   const bool rtl = g.rtlText;
   const NowLayout L = nowLayout(rtl);
   auto focus = [&](int zone) { return nowZone == zone && !railHasFocus; };
+  // Transiciones: todo es deslocamento e opacidade (uma soma por vértice), barato também no Xenos.
+  const uint64_t nowMs = ui::cardNow;
+  if (!lastDrawMs || nowMs - lastDrawMs > 300) { enterAt = nowMs; tabPX = -1; selPY = -1; focSeen = false; }
+  lastDrawMs = nowMs;
+  auto prog = [&](uint64_t at, float delay, float len) { return ui::fxOff() || !at ? 1.f : musicfun::ease((float(nowMs - at) - delay) / len); };
+  const float travel = ui::reduced() ? .4f : 1.f, side = rtl ? -1.f : 1.f;
+  const float eL = prog(enterAt, 0, 380), eR = prog(enterAt, 80, 420), eT = prog(trackAt, 0, 440);
+  if (tab != lastTab) { tabAt = nowMs; tabDir = tab > lastTab ? 1 : -1; lastTab = tab; }
+  const float eTab = prog(tabAt, 0, 320);
   if (rtl) gfx::hgrad(g, L.leftX - 24, 0, ui::W - L.leftX + 24, 720, ui::BG, rgb(0x37151f));
   else gfx::hgrad(g, 0, 0, L.rightX - 24, 720, rgb(0x37151f), ui::BG);
   if (vis && visBars && !videoMode) {  // barras que bailan bajo la columna de la portada
@@ -133,6 +146,7 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
     musicfun::drawBars(g, *vis, bx, 720 - 130, bw, 120, .16f, false, false);
   }
 
+  { gfx::Shift leftIn(g, -side * (1 - eL) * 44 * travel, 0, eL);  // a coluna da capa entra pela esquerda
   // Seletor Música | Vídeo
   {
     float sw = ui::large ? 150 : 120, sh = ui::large ? 48 : 40, x = L.leftX, y = 18;
@@ -151,14 +165,24 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
     gfx::videoQuad(g, cx, cy + (cs - vh) / 2, cs, vh);
     if (waiting) gfx::text(g, ui::F_KEY, tr(K::MusicVideoLoading), cx + cs / 2, cy + cs / 2 - 10, ui::MUTED, 1);
   } else {
+    if (eT < 1 && !prevImage.empty()) {  // a capa anterior sai para o lado contrário
+      gfx::Shift out(g, -side * trackDir * eT * 90 * travel, 0, 1 - eT);
+      artwork(g, thumbs, worker, prevImage, frame, cx, cy, cs, cs, true);
+    }
+    gfx::Shift in(g, side * trackDir * (1 - eT) * 90 * travel, 0, eT);
     if (vis && visAura) musicfun::drawAura(g, *vis, cx, cy, cs, cs, 1);
     const float pulse = vis && visPulse ? cs * .022f * vis->beat : 0;  // la portada late con el ritmo
     gfx::shadow(g, cx - pulse, cy + 10 - pulse, cs + 2 * pulse, cs + 2 * pulse, 14, 32, 0.55f);
     artwork(g, thumbs, worker, nowImage, frame, cx - pulse, cy - pulse, cs + 2 * pulse, cs + 2 * pulse, true);
   }
-  gfx::text(g, ui::F_BIG, nowTitle, cx, L.titleY, ui::TEXT);
-  if (error != nowErrorKey) { nowErrorKey = error; nowError = error == K::None ? "" : gfx::ellipsize(g, ui::F_CHAN, tr(error), L.leftW); }
-  gfx::text(g, ui::F_CHAN, error != K::None ? nowError : nowArtist, cx, L.artistY, error != K::None ? ui::A2 : ui::MUTED);
+  {
+    const float eA = prog(trackAt, 60, 420);
+    gfx::Shift titleIn(g, side * trackDir * (1 - eT) * 40 * travel, 0, eT);
+    gfx::text(g, ui::F_BIG, nowTitle, cx, L.titleY, ui::TEXT);
+    if (error != nowErrorKey) { nowErrorKey = error; nowError = error == K::None ? "" : gfx::ellipsize(g, ui::F_CHAN, tr(error), L.leftW); }
+    gfx::Shift artistIn(g, side * trackDir * (eT - eA) * 30 * travel, 0, eT > 0 ? eA / eT : 0);
+    gfx::text(g, ui::F_CHAN, error != K::None ? nowError : nowArtist, cx, L.artistY, error != K::None ? ui::A2 : ui::MUTED);
+  }
 
   // Barra de tempo: com foco fica mais grossa e ganha o ponto; a busca pendente mostra o destino.
   double shown = seekPending ? seekTarget : pos;
@@ -182,12 +206,13 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
       bool sel = focus(ZoneButtons) && nowSel == i;
       const bool dim = !localQueue && (i == BtnRepeat || i == BtnShuffle);  // fila sem dono local: sem repetir nem aleatório
       bool lit = (i == BtnLike && rating == "LIKE") || (i == BtnDislike && rating == "DISLIKE") || (i == BtnRepeat && repeat != musicqueue::OFF) || (i == BtnShuffle && shuffled);
+      if (sel) { focTX = mx; focTY = my; focTW = w; }  // o disco de foco desliza até aqui (desenhado antes dos botões)
+      const bool arrived = sel && std::abs(focX - mx) + std::abs(focY - my) < w * .45f;
       if (i == BtnPlay) {
-        if (sel) gfx::rect(g, mx - w / 2 - 5, my - w / 2 - 5, w + 10, w + 10, ui::A1, w / 2 + 5);
+        if (sel) gfx::rect(g, mx - w / 2 - 5, my - w / 2 - 5, w + 10, w + 10, ui::alpha(ui::A1, arrived ? 1.f : .5f), w / 2 + 5);
         gfx::rect(g, mx - w / 2, my - w / 2, w, w, ui::TEXT, w / 2);
       }
-      else if (sel) gfx::rect(g, mx - w / 2, my - w / 2, w, w, ui::TEXT, w / 2);
-      Color c = i == BtnPlay ? ui::INK : sel ? ui::INK : lit ? ui::A2 : dim ? ui::alpha(rgb(0xe4e4e7), .35f) : rgb(0xe4e4e7);
+      Color c = i == BtnPlay ? ui::INK : arrived ? ui::INK : lit ? ui::A2 : dim ? ui::alpha(rgb(0xe4e4e7), .35f) : rgb(0xe4e4e7);
       if (i == BtnPrev || i == BtnNext || i == BtnShuffle) transportGlyph(g, i, mx, my, c);
       else if (i == BtnBack10 || i == BtnForward30) {  // sinal desenhado e número em texto: no árabe "-10" viraria "10-"
         const char* digits = i == BtnBack10 ? "10" : "30";
@@ -205,6 +230,13 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
         if (repeat == musicqueue::ONE) { gfx::rect(g, mx + 4, my - 14, 14, 14, ui::A1, 7); gfx::text(g, ui::F_BADGE, "1", mx + 11, my - 14 + (14 - g.fonts[ui::F_BADGE].size) / 2 - 1, ui::TEXT, 1); }
       }
     };
+    if (focus(ZoneButtons)) {  // disco branco que corre de botão em botão (o Play tem o próprio anel)
+      if (!focSeen || focX < 0) { focX = focTX; focY = focTY; focW = focTW; }
+      const float k = ui::ease(.32f);
+      focX += (focTX - focX) * k; focY += (focTY - focY) * k; focW += (focTW - focW) * k;
+      if (focSeen && nowSel != BtnPlay) gfx::rect(g, focX - focW / 2, focY - focW / 2, focW, focW, ui::TEXT, focW / 2);
+      focSeen = true;
+    } else focSeen = false;
     BtnSpot spots[BtnCount];
     if (nowSpots(L, ctrlStyle, rtl, spots)) {
       if (ctrlStyle == 1) {  // A: pastilla suave detrás de la segunda fila (saltos y volumen)
@@ -228,8 +260,11 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
     }
   }
 
+  }  // fim da coluna da capa
+
   // Direita: abas (A seguir, Letra, Relacionados), chave de reprodução automática, de onde veio a fila e o conteúdo
   {
+    gfx::Shift rightIn(g, side * (1 - eR) * 60 * travel, 0, eR);  // a coluna da fila entra pela direita
     const float h = L.tabsH, edge = L.rightX + L.rightW;
     const K names[] = {K::Queue, K::Lyrics, K::MusicRelated};
     // as três abas têm de caber na coluna: se a fonte normal não couber (4:3, texto grande) usa a menor
@@ -239,14 +274,21 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
       if (total <= L.rightW || tabFont != ui::F_KEY) break;
       tabFont = ui::F_SMALL; pad = 24;
     }
-    float x = rtl ? edge : L.rightX;
+    float x = rtl ? edge : L.rightX, tabXs[3], tabWs[3];
     for (int i = 0; i < 3; i++) {
-      float w = gfx::textWidth(g, tabFont, tr(names[i])) + pad;
-      float px = rtl ? x - w : x;
-      bool on = tab == i, f = focus(ZoneTabs) && !autoFocus && on;
-      gfx::rect(g, px, L.tabsY, w, h, f ? ui::TEXT : on ? ui::SURFACE2 : ui::alpha(ui::SURFACE2, 0.0f), h / 2);
-      gfx::text(g, tabFont, tr(names[i]), px + w / 2, L.tabsY + (h - g.fonts[tabFont].size) / 2 - 2, f ? ui::INK : on ? ui::TEXT : ui::MUTED, 1);
-      x += rtl ? -(w + 8) : w + 8;
+      tabWs[i] = gfx::textWidth(g, tabFont, tr(names[i])) + pad; tabXs[i] = rtl ? x - tabWs[i] : x;
+      x += rtl ? -(tabWs[i] + 8) : tabWs[i] + 8;
+    }
+    {  // a pílula corre até a aba escolhida e estica no caminho
+      if (tabPX < 0) { tabPX = tabXs[tab]; tabPW = tabWs[tab]; }
+      const float k = ui::ease(.28f); tabPX += (tabXs[tab] - tabPX) * k; tabPW += (tabWs[tab] - tabPW) * k;
+      const float stretch = std::min(std::abs(tabXs[tab] - tabPX) * .25f, 24.f);
+      const bool f = focus(ZoneTabs) && !autoFocus;
+      gfx::rect(g, tabPX - (tabXs[tab] < tabPX ? stretch : 0), L.tabsY, tabPW + stretch, h, f ? ui::TEXT : ui::SURFACE2, h / 2);
+    }
+    for (int i = 0; i < 3; i++) {
+      bool on = tab == i, f = focus(ZoneTabs) && !autoFocus && on && std::abs(tabPX - tabXs[i]) < 6;
+      gfx::text(g, tabFont, tr(names[i]), tabXs[i] + tabWs[i] / 2, L.tabsY + (h - g.fonts[tabFont].size) / 2 - 2, f ? ui::INK : on ? ui::TEXT : ui::MUTED, 1);
     }
     // reprodução automática: chave com foco próprio (na fileira das abas ou, em 4:3 e texto grande, logo abaixo)
     {
@@ -260,6 +302,7 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
       gfx::rect(g, kx, ky, sw, sh, autoplay && usable ? ui::A1 : (f ? ui::alpha(ui::INK, 0.3f) : ui::SURFACE2), sh / 2);
       gfx::rect(g, autoplay && usable ? kx + sw - sh + 3 : kx + 3, ky + 3, sh - 6, sh - 6, ui::TEXT, (sh - 6) / 2);
     }
+    gfx::Shift tabIn(g, side * tabDir * (1 - eTab) * 50 * travel, 0, eTab);  // o conteúdo novo entra do lado da aba
     if (moving) gfx::text(g, ui::F_DETAIL, gfx::ellipsize(g, ui::F_DETAIL, tr(K::MusicMovingTrack), L.rightW), rtl ? edge : L.rightX, L.queueTitleY, ui::A2, rtl ? 2 : 0);
     else if (tab == 0 && !queueTitle.empty())
       gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, queueTitle, L.rightW), rtl ? edge : L.rightX, L.queueTitleY, ui::MUTED, rtl ? 2 : 0);
@@ -273,16 +316,25 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
       }
       top = musicqueue::windowTop(sel, top, R.rows, (int)list.size());
       float thumb = R.rowH - 14, textW = L.rightW - thumb - 28 - 70;
+      if (focus(ZoneQueue) && sel >= top && sel < top + R.rows) {  // o realce da fila desliza entre as linhas
+        const float target = L.listY + (sel - top) * R.rowH;
+        if (selPY < 0) selPY = target;
+        selPY += (target - selPY) * ui::ease(.35f);
+        gfx::rect(g, L.rightX - 4, selPY - 3, L.rightW + 8, R.rowH - 2, moving ? ui::A1 : ui::TEXT, 14);
+        gfx::rect(g, L.rightX, selPY, L.rightW, R.rowH - 8, ui::SURFACE2, 12);
+      } else selPY = -1;
+      const uint64_t rowsAt = std::max(enterAt, tabAt);
       for (int r = 0; r < R.rows && top + r < (int)list.size(); r++) {
         int i = top + r; const auto& item = list[(size_t)i];
         float ry = L.listY + r * R.rowH;
+        const float er = prog(rowsAt, 90 + r * 35.f, 300);  // as linhas chegam uma a uma
+        gfx::Shift rowIn(g, side * (1 - er) * 36 * travel, 0, er);
         bool current = tab == 0 && item.id == playing.id, on = focus(ZoneQueue) && i == sel;
         if (rowTitle[(size_t)i].empty()) {
           rowTitle[(size_t)i] = gfx::ellipsize(g, ui::F_KEY, item.title, textW);
           rowArtist[(size_t)i] = gfx::ellipsize(g, ui::F_CHAN, item.channel, textW);
         }
-        if (on) gfx::rect(g, L.rightX - 4, ry - 3, L.rightW + 8, R.rowH - 2, moving ? ui::A1 : ui::TEXT, 14);
-        gfx::rect(g, L.rightX, ry, L.rightW, R.rowH - 8, current ? ui::SURFACE : on ? ui::SURFACE2 : ui::alpha(ui::SURFACE, 0.0f), 12);
+        if (current && !on) gfx::rect(g, L.rightX, ry, L.rightW, R.rowH - 8, ui::SURFACE, 12);
         const float tx = rtl ? edge - 7 - (thumb - 6) : L.rightX + 7;
         artwork(g, thumbs, worker, item.image.empty() ? item.id : item.image, frame, tx, ry + 3, thumb - 6, thumb - 6, true);
         if (current && vis && visEq) {  // la que suena: miniatura oscurecida con el ecualizador encima

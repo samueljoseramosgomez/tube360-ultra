@@ -90,25 +90,70 @@ static void musicHomeMove(NavPage& p, bool left, bool right, bool up, bool down)
 
 // Fila de pestañas de la Música: si no caben (búsqueda con 6 filtros en 4:3 y texto grande) se desplaza para mantener la
 // pestaña elegida a la vista y muestra un triángulo en el extremo que tiene más pestañas.
-static void musicTabStrip(gfx::Gfx& g, const NavPage& p, bool contentFocus, i18n::Lang lang, const K* keys, int count, float x, float tabY, float limit) {
-  float widths[8]; count = std::min(count, 8);
-  for (int i = 0; i < count; i++) widths[i] = gfx::textWidth(g, ui::F_KEY, i18n::get(lang, keys[i])) + 40 + 14;
-  int first = 0; float used = 0;
-  for (int i = 0; i <= std::min(p.tabSel, count - 1); i++) used += widths[i];
-  const float room = limit - x - 24;
-  while (used > room && first < p.tabSel) { used -= widths[first]; first++; }
-  float cx = x; int last = first;
-  for (int i = first; i < count; i++) {
-    if (cx + widths[i] - 14 > limit - (i + 1 < count ? 24 : 0)) break;
-    float w = widths[i] - 14;
-    bool active = i == p.tabSel, focus = contentFocus && active && p.zone == 1;
-    gfx::rect(g, cx, tabY, w, 42, focus ? ui::TEXT : active ? ui::SURFACE2 : ui::BG, 23);
-    gfx::text(g, ui::F_KEY, i18n::get(lang, keys[i]), cx + w / 2, tabY + 11, focus ? ui::INK : ui::TEXT, 1);
-    if (active && !focus) gfx::hgrad(g, cx + 20, tabY + 43, w - 40, 3, ui::A1, ui::A2, 1.5f);
-    cx += widths[i]; last = i;
+// 6.2: fileira de cápsulas no estilo das categorias do Início de vídeos: posições contínuas, a fileira rola suave,
+// a cápsula branca desliza com mola e estica com a velocidade, borda RGB e sombra com foco, afunda ao apertar A,
+// e o texto escurece conforme a cápsula passa por cima. Usada nos chips de Música e nas abas Início/Explorar/...
+struct SlidePill { float x = -1, w = 0, v = 0, acc = 0, off = 0, shown = 0, hot[64] = {}; std::string key; };
+template <class Label, class On>
+static void slidePillRow(gfx::Gfx& g, SlidePill& s, const std::string& key, int count, int sel, bool focused, bool always,
+                         float x0, float y, float h, float view, int font, float pad, Label label, On on) {
+  count = std::min(count, 64);
+  if (count <= 0) return;
+  if (s.key != key) { s = SlidePill{}; s.key = key; }
+  float pos[64], wid[64], total = 0;
+  for (int c = 0; c < count; c++) { wid[c] = gfx::textWidth(g, font, label(c)) + pad; pos[c] = total; total += wid[c] + 10; }
+  sel = std::clamp(sel, 0, count - 1);
+  const float sx = pos[sel], sw = wid[sel];
+  float wantOff = std::clamp(s.off, sx + sw - view, sx);  // mantém a escolhida inteira na tela
+  wantOff = std::clamp(wantOff, 0.f, std::max(0.f, total - 10 - view));
+  if (s.x < 0) s.off = wantOff;
+  s.off += (wantOff - s.off) * ui::ease(0.22f);
+  const float targetX = x0 + sx - s.off;
+  if (s.x < 0) { s.x = targetX; s.w = sw; }
+  for (s.acc += ui::dt60; s.acc >= 1; s.acc -= 1) { s.v = (s.v + (targetX - s.x) * 0.24f) * 0.6f; s.x += s.v; }
+  if (ui::fxOff()) { s.x = targetX; s.v = 0; s.off = wantOff; }
+  if (std::abs(targetX - s.x) < 0.05f && std::abs(s.v) < 0.05f) { s.x = targetX; s.v = 0; }
+  s.w += (sw - s.w) * ui::ease(0.3f);
+  s.shown += ((focused || always ? 1.f : 0.f) - s.shown) * ui::ease(0.25f);
+  const float press = std::clamp((ui::cardNow - ui::cardPressAt) / 260.f, 0.f, 1.f), pulse = focused && press < 1 ? std::sin(3.1415926f * press) : 0.f;
+  auto edgeFade = [&](float x, float w) {  // some aos poucos nas bordas da fileira
+    const float l = std::clamp((x + w - x0 + 10) / 40, 0.f, 1.f), r = std::clamp((x0 + view + 10 - x) / 40, 0.f, 1.f);
+    return std::min(l, r);
+  };
+  for (int c = 0; c < count; c++) {  // 1) fundos translúcidos (a ativa da página fica na cor de destaque)
+    const float x = x0 + pos[c] - s.off, w = wid[c], a = edgeFade(x, w);
+    if (a <= 0) continue;
+    s.hot[c] += ((focused && c == sel ? 1.f : 0.f) - s.hot[c]) * ui::ease(0.25f);
+    const float grow = 2 * s.hot[c];
+    gfx::rect(g, x - grow, y - grow, w + 2 * grow, h + 2 * grow, on(c) ? ui::alpha(ui::A1, .85f * a) : ui::alpha(rgb(0xffffff), 0.09f * a), h / 2 + grow);
   }
-  if (first > 0) gfx::triangle(g, x - 6, tabY + 21, x, tabY + 15, x, tabY + 27, ui::MUTED);
-  if (last + 1 < count) gfx::triangle(g, limit - 2, tabY + 21, limit - 8, tabY + 15, limit - 8, tabY + 27, ui::MUTED);
+  if (s.shown > .01f) {  // 2) cápsula deslizante
+    const float stretch = std::min(std::abs(s.v) * 1.2f, 26.f), grow = focused ? 2.f : 0.f;
+    const float px = s.x - stretch * 0.5f - grow + pulse * 3, pw = s.w + stretch + 2 * grow - pulse * 6;
+    const float py = y - grow + pulse * 2, ph = h + 2 * grow - pulse * 4, a = edgeFade(px, pw) * s.shown;
+    if (focused) {
+      gfx::shadow(g, px, py + 5, pw, ph, 20, 14, 0.5f * a);
+      if (ui::rgbSelector) rgbRing(g, px, py, pw, ph, ph / 2 - 4, a, 9999);
+    }
+    gfx::rect(g, px, py, pw, ph, ui::alpha(rgb(0xffffff), (focused ? 1.f : 0.9f) * a), ph / 2);
+  }
+  int last = -1;
+  for (int c = 0; c < count; c++) {  // 3) textos: escurecem conforme a cápsula passa por cima
+    const float x = x0 + pos[c] - s.off, w = wid[c], a = edgeFade(x, w);
+    if (a <= 0) continue;
+    const float ov = std::max(0.f, std::min(x + w, s.x + s.w) - std::max(x, s.x)) / w * s.shown;
+    const float lift = 1.5f * s.hot[c] + (c == sel ? pulse * 2 : 0);
+    gfx::text(g, font, label(c), x + w / 2, y + (h - g.fonts[font].size) / 2 - 1 - lift + (c == sel ? pulse * 2 : 0), ui::alpha(ui::mix(ui::TEXT, ui::INK, std::clamp(ov, 0.f, 1.f)), a), 1);
+    if (x + w <= x0 + view + 1) last = c;
+  }
+  if (s.off > 1) gfx::triangle(g, x0 - 8, y + h / 2, x0 - 2, y + h / 2 - 6, x0 - 2, y + h / 2 + 6, ui::MUTED);
+  if (last + 1 < count) gfx::triangle(g, x0 + view + 14, y + h / 2, x0 + view + 8, y + h / 2 - 6, x0 + view + 8, y + h / 2 + 6, ui::MUTED);
+}
+
+static void musicTabStrip(gfx::Gfx& g, SlidePill& pill, const NavPage& p, bool contentFocus, i18n::Lang lang, const K* keys, int count, float x, float tabY, float limit) {
+  count = std::min(count, 8);
+  slidePillRow(g, pill, p.kind + "/tabs", count, p.tabSel, contentFocus && p.zone == 1, true, x, tabY, 42, limit - x - 16, ui::F_KEY, 40,
+               [&](int i) { return std::string(i18n::get(lang, keys[i])); }, [](int) { return false; });
 }
 
 struct Navigation {
@@ -130,6 +175,22 @@ struct Navigation {
   NavItem menuItem;
   std::string menuDownload;  // rótulo da linha de descarga (preenchido pelo main a cada quadro)
   NavPage& page() { return pages.back(); }
+  // 6.2: inicio de Música: las filas entran escalonadas al abrir la página y se deslizan al cambiar de fila
+  const NavPage* animPage = nullptr; std::string animId; uint64_t pageAt = 0, shelfAt = 0; int animFirst = -1, shelfDir = 0;
+  // 6.2: anillo RGB que corre hasta la tarjeta enfocada (como en el Inicio de vídeos) y filas que se deslizan de lado
+  float ring[4] = {-1, 0, 0, 0}, ringT[4] = {}, ringR = 12; bool ringSeen = false; std::map<int, float> shelfScroll, pillScroll;
+  SlidePill tabPill; std::map<int, SlidePill> chipPills;  // abas e chips no estilo do Início de vídeos
+  void ringTarget(float x, float y, float w, float h, float r) { ringT[0] = x; ringT[1] = y; ringT[2] = w; ringT[3] = h; ringR = r; ringSeen = true; }
+  void drawRing(gfx::Gfx& g, float clipTop, float clipBottom) {  // desenhado antes dos cartões, com o alvo do quadro anterior
+    if (!ringSeen) { ring[0] = -1; return; }
+    for (int k = 0; k < 4; ++k) {
+      if (ring[0] < 0 || ui::fxOff()) ring[k] = ringT[k];
+      else { ring[k] += (ringT[k] - ring[k]) * ui::ease(.3f); if (std::abs(ringT[k] - ring[k]) < .05f) ring[k] = ringT[k]; }
+    }
+    if (ring[1] - 24 >= clipTop && ring[1] + ring[3] + 32 <= clipBottom) gfx::shadow(g, ring[0], ring[1] + 10, ring[2], ring[3], 14, 22, .6f);
+    rgbRing(g, ring[0], ring[1], ring[2], ring[3], ringR, 1, clipBottom);
+    ringSeen = false;
+  }
   void load(Worker& worker, i18n::Lang lang, bool fresh = false, bool append = false) {
     auto& p = page(); p.loading = true; p.error.clear(); p.stamp = ++serial;
     p.more = false;
@@ -367,7 +428,7 @@ struct Navigation {
       float x = home && !ui::narrow ? 650 : 136;
       float tabY = home ? (ui::narrow ? 88 : 32) : p.music ? 166 : 120 + descShift;
       if (p.kind == "music" || p.kind == "music_search")
-        musicTabStrip(g, p, contentFocus, lang, p.kind == "music" ? musicTabs : songTabs, p.kind == "music" ? 4 : 6, x, tabY, ui::W - 48);
+        musicTabStrip(g, tabPill, p, contentFocus, lang, p.kind == "music" ? musicTabs : songTabs, p.kind == "music" ? 4 : 6, x, tabY, ui::W - 48);
       else for (int i = 0; i < (channel ? 4 : 3); i++) {
         K key = channel ? channelTabs[i] : searchTabs[i];
         float w = gfx::textWidth(g, ui::F_KEY, tr(key)) + 40;
@@ -423,21 +484,11 @@ struct Navigation {
       // fila de píldoras (chips de ánimo, botones de Explorar): se desplaza para mantener la elegida a la vista
       auto drawPills = [&](int row, float y) {
         const auto& shelf = p.shelves[(size_t)row];
-        auto widthOf = [&](int i) { return gfx::textWidth(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, p.items[(size_t)i].title, 220)) + 34 + 10; };
-        int first = shelf.first; float usedW = 0;
-        for (int i = shelf.first; i <= std::min(shelf.selected, shelf.end - 1); i++) usedW += widthOf(i);
-        while (usedW > availW && first < shelf.selected) { usedW -= widthOf(first); first++; }
-        float x = 136;
-        for (int i = first; i < shelf.end; i++) {
-          const auto& chip = p.items[(size_t)i];
-          std::string label = gfx::ellipsize(g, ui::F_SMALL, chip.title, 220);
-          float w = widthOf(i) - 10;
-          if (x + w > 136 + availW) break;
-          bool f = contentFocus && p.zone == 3 && p.shelf == row && i == p.sel, on = chip.id == p.id;
-          gfx::rect(g, x, y, w, pillH, f ? ui::TEXT : on ? ui::A1 : ui::SURFACE2, pillH / 2);
-          gfx::text(g, ui::F_SMALL, label, x + w / 2, y + (pillH - g.fonts[ui::F_SMALL].size) / 2 - 1, f ? ui::INK : ui::TEXT, 1);
-          x += w + 10;
-        }
+        const bool rowFocus = contentFocus && p.zone == 3 && p.shelf == row;
+        const int sel = (rowFocus ? p.sel : shelf.selected) - shelf.first;
+        slidePillRow(g, chipPills[row], p.id + "/" + std::to_string(row), shelf.end - shelf.first, sel, rowFocus, false, 136, y, pillH, availW, ui::F_SMALL, 34,
+                     [&](int c) { return gfx::ellipsize(g, ui::F_SMALL, p.items[(size_t)(shelf.first + c)].title, 220); },
+                     [&](int c) { return p.items[(size_t)(shelf.first + c)].id == p.id; });
       };
       float top0 = ui::narrow ? 150 : 96;
       if (topChips) { drawPills(0, top0 - 4); top0 += pillH + 30; }
@@ -451,8 +502,19 @@ struct Navigation {
       while (firstShelf - 1 >= base && usedH + heightOf(firstShelf - 1) <= bottom - top0) { --firstShelf; usedH += heightOf(firstShelf); }
       const int columns = std::max(2, (int)((availW + gapX) / (card + gapX)));
       float y = top0;
+      if (&p != animPage || p.id != animId) { animPage = &p; animId = p.id; pageAt = now; animFirst = -1; shelfScroll.clear(); chipPills.clear(); ring[0] = -1; }
+      if (contentFocus && p.zone == 3) drawRing(g, top0 - 10, 646); else { ringSeen = false; ring[0] = -1; }
+      if (animFirst >= 0 && firstShelf != animFirst) { shelfAt = now; shelfDir = firstShelf > animFirst ? 1 : -1; }
+      animFirst = firstShelf;
+      auto anim = [&](uint64_t at, float delay, float len) {
+        if (ui::fxOff() || !at) return 1.f;
+        float x = std::clamp((float(now - at) - delay) / len, 0.f, 1.f); return x * x * (3 - 2 * x);
+      };
+      const float travel = ui::reduced() ? .4f : 1.f, eShelf = anim(shelfAt, 0, 300);
       for (int row = firstShelf; row < count && y + heightOf(row) <= bottom + 40; row++) {
         const auto& shelf = p.shelves[(size_t)row];
+        const float er = anim(pageAt, (row - firstShelf) * 70.f, 380);
+        gfx::Shift shelfIn(g, 0, ((1 - er) * 30 + shelfDir * (1 - eShelf) * 70) * travel, er * (.35f + .65f * eShelf));
         gfx::text(g, ui::F_KEY, shelf.title, 136, y, ui::TEXT);
         const MusicShelfStyle style = musicShelfStyle(p, row);
         if (style == SHELF_PILLS) { drawPills(row, y + head); y += pillRow; continue; }
@@ -463,7 +525,7 @@ struct Navigation {
             int i = shelf.first + (firstCol + c) * 2 + r; if (i >= shelf.end) continue;
             const auto& item = p.items[(size_t)i]; float x = 136 + c * colW, yy = y + head + r * rowPitch, tx = x + thumb + 12, tw = colW - thumb - 28;
             bool f = contentFocus && p.zone == 3 && i == p.sel;
-            if (f) { gfx::rect(g, x - 5, yy - 5, colW - 10, rowPitch - 2, ui::TEXT, 14); gfx::rect(g, x - 2, yy - 2, colW - 16, rowPitch - 8, ui::SURFACE2, 12); }
+            if (f) { ringTarget(x - 2 + g.shiftX, yy - 2 + g.shiftY, colW - 16, rowPitch - 8, 12); gfx::rect(g, x - 2, yy - 2, colW - 16, rowPitch - 8, ui::SURFACE2, 12); }
             artwork(g, thumbs, worker, item.image, frame, x, yy, thumb, thumb, true);
             float ty = yy + 2;
             gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, item.title, tw), tx, ty, ui::TEXT); ty += g.fonts[ui::F_SMALL].lineH;
@@ -478,7 +540,7 @@ struct Navigation {
           for (int i = first; i < std::min(shelf.end, first + cols); i++) {
             const auto& item = p.items[(size_t)i]; float x = 136 + (i - first) * (w + 18), yy = y + head, tx = x + 78, tw = w - 56 - 34;
             bool f = contentFocus && p.zone == 3 && i == p.sel;
-            if (f) gfx::rect(g, x - 4, yy - 4, w + 8, wideH + 8, ui::TEXT, 16);
+            if (f) ringTarget(x + g.shiftX, yy + g.shiftY, w, wideH, 12);
             gfx::rect(g, x, yy, w, wideH, ui::SURFACE, 12);
             artwork(g, thumbs, worker, item.image, frame, x + 10, yy + 10, 56, 56, true);
             float ty = yy + 8;
@@ -489,10 +551,18 @@ struct Navigation {
           y += wideRow; continue;
         }
         int first = std::max(shelf.first, shelf.selected-columns+1);
-        for (int i = first; i < std::min(shelf.end, first+columns); i++) {
-          const auto& item = p.items[(size_t)i]; float x = 136 + (i - first) * (card + gapX);
+        // a fila corre de lado até mostrar a tarjeta escolhida (em colunas, com fração); as que saem pelas bordas esmaecem
+        auto it = shelfScroll.find(row);
+        if (it == shelfScroll.end() || ui::fxOff()) it = shelfScroll.insert_or_assign(row, float(first)).first;
+        else { it->second += (float(first) - it->second) * ui::ease(.25f); if (std::abs(it->second - first) < .002f) it->second = float(first); }
+        const float sf = it->second; const float step = card + gapX, rightEdge = 136 + availW;
+        for (int i = std::max(shelf.first, (int)std::floor(sf) - 1); i < std::min(shelf.end, (int)std::ceil(sf) + columns + 1); i++) {
+          const auto& item = p.items[(size_t)i]; float x = 136 + (i - sf) * step;
+          const float out = std::max((136 - x) / 90.f, (x + card - rightEdge) / 90.f);  // some em 90 px: não invade o menu lateral
+          if (out >= 1) continue;
+          gfx::Shift edgeFade(g, 0, 0, out > 0 ? 1 - out : 1.f);
           bool f = contentFocus && p.zone == 3 && i == p.sel;
-          if (f) gfx::rect(g, x - 4, y + head - 4, card + 8, card + 8, ui::TEXT, 12);
+          if (f) ringTarget(x + g.shiftX, y + head + g.shiftY, card, card, item.type == "artist" ? card / 2 : 12);
           artwork(g, thumbs, worker, item.image, frame, x, y + head, card, card, true, item.type == "artist");
           gfx::textBox(g, ui::F_SMALL, item.titleLines.empty() ? item.title : item.titleLines[0], x, y + head + card + 4, card + gapX - 6, ui::TEXT);
           gfx::textBox(g, ui::F_TINY, item.byline, x, y + head + card + 4 + titleH, card + gapX - 6, ui::MUTED);
@@ -501,6 +571,7 @@ struct Navigation {
         y += heightOf(row);
       }
     } else {
+    if (contentFocus && p.zone == 3) drawRing(g, top - 10, 646); else { ringSeen = false; ring[0] = -1; }
     float rowY = top-p.scroll;
     for (const auto& row : p.rows) {
       float y=rowY, artW=row.shorts ? shortW : art, artH=row.shorts ? shortH : h;
@@ -524,7 +595,7 @@ struct Navigation {
       const auto& item = p.items[i];
       float x = 136 + (col-first) * ((row.shorts ? shortW : cw) + 24);
       bool f = contentFocus && p.zone == 3 && (int)i == p.sel;
-      if (f && y-5 < 646) rgbRing(g, x, y, artW, artH, 12, 1);  // seletor RGB animado
+      if (f) ringTarget(x, y, artW, artH, row.shorts ? 8 : 12);  // o anel corre até aqui (desenhado antes da grade)
       artwork(g, thumbs, worker, item.image, frame, x, y, artW, artH, p.music || item.type == "channel" || item.type == "artist", item.type == "channel" || item.type == "artist", p.direct, row.shorts, 646);
       if (y+7+(ui::large ? std::max(36.f,g.fonts[ui::F_TINY].size+8) : 20) <= 646) memberBadge(g, item.members, lang, x + 7, y + 7);
       const auto* saved=local && (!signedIn || p.kind=="local_later" || p.kind=="local_history")?local::Library::find(local->history,item.id):nullptr;

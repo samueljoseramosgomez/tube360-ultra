@@ -33,7 +33,7 @@ struct Settings {
   int animations = 0;  // 0 completas (sempre), 1 automáticas, 2 reduzidas, 3 desligadas (ui::fxSetting)
   int uiSounds = 2;  // 0 desligado, 1 clássico, 2 bolha (uisound::Theme)
   bool rgbSelector = true;  // seletor de cartões/categorias: RGB animado ou branco clássico
-  bool musicLevel = true, musicVisual = true, musicSync = true, visBars = true, visAura = true, visPulse = true, visEq = true; int musicFade = 0, musicButtons = 1;  // 5.7.7: volumen igualado y transición entre canciones (0, 3, 6, 10 s)
+  bool musicLevel = true, musicVisual = true, musicSync = true, visBars = false, visAura = true, visPulse = true, visEq = true; int musicFade = 6, musicButtons = 1;  // 6.2: barras apagadas y transición de 6 s por defecto  // 5.7.7: volumen igualado y transición entre canciones (0, 3, 6, 10 s)
   bool seekPreview = true, mostWatched = true;  // 5.7.2: miniatura ao adiantar e curva "lo más visto" na barra
   int hintStyle = 2;  // pistas do reprodutor: 0 clássicas, 1 mini controle, 2 controle que aponta, 3 botão animado
   int playerBar = 1;  // estilo da barra do player: 0 clássico, 1 android, 2 vidro, 3 mínimo, 4 x360, 5 neon

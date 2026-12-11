@@ -74,6 +74,7 @@ struct Video {
 
 struct Gfx {
   float scale = 1, scaleX = 1, insetX = 0, insetY = 0;
+  float shiftX = 0, shiftY = 0, fade = 1;  // 6.2: deslocamento e opacidade de um grupo (transições); custa uma soma por vértice
   VkInstance inst; VkPhysicalDevice phys; VkDevice dev; VkQueue queue; uint32_t family = 0;
   VkSurfaceKHR surface; VkSwapchainKHR swap = VK_NULL_HANDLE; VkFormat format; VkExtent2D extent;
   std::vector<VkImage> images; std::vector<VkImageView> views; std::vector<VkFramebuffer> fbs;
@@ -562,12 +563,24 @@ inline void push(Gfx& g, Pipe p, VkDescriptorSet set, const float params[4], con
   bool merge = !g.cmds.empty() && g.cmds.back().pipe == p && g.cmds.back().set == set &&
                (perVertex || std::memcmp(g.cmds.back().params, params, 16) == 0) && g.cmds.back().first + g.cmds.back().count == g.verts.size();
   if (!merge) { Cmd c{p, set, {params[0], params[1], params[2], params[3]}, (uint32_t)g.verts.size(), 0}; g.cmds.push_back(c); }
+  const bool fadeOk = g.fade < 1 && (p == SHAPE || p == IMAGE || p == TEXT);  // no vídeo e na ilha a cor do vértice são coeficientes
   for (int i=0;i<n;++i) {
-    Vtx pixel=v[i]; pixel.x=pixel.x*g.scaleX+g.insetX; pixel.y=pixel.y*g.scale+g.insetY;
+    Vtx pixel=v[i]; pixel.x=(pixel.x+g.shiftX)*g.scaleX+g.insetX; pixel.y=(pixel.y+g.shiftY)*g.scale+g.insetY;
+    if (fadeOk) pixel.a *= g.fade;
     pixel.p0=params[0]; pixel.p1=params[1]; pixel.p2=params[2]; pixel.p3=params[3]; g.verts.push_back(pixel);
   }
   g.cmds.back().count += (uint32_t)n;
 }
+
+// Desloca e esmaece tudo o que for desenhado enquanto existir (aninha: soma o deslocamento, multiplica a opacidade).
+struct Shift {
+  Gfx& g; float ox, oy, of;
+  Shift(Gfx& gg, float dx, float dy, float a = 1) : g(gg), ox(gg.shiftX), oy(gg.shiftY), of(gg.fade) {
+    g.shiftX += std::round(dx); g.shiftY += std::round(dy); g.fade *= std::clamp(a, 0.f, 1.f);
+  }
+  ~Shift() { g.shiftX = ox; g.shiftY = oy; g.fade = of; }
+  Shift(const Shift&) = delete; Shift& operator=(const Shift&) = delete;
+};
 
 inline void quad(Gfx& g, Pipe p, VkDescriptorSet set, const float params[4], float x, float y, float w, float h, Color c, float u0 = 0, float v0 = 0, float u1 = 1, float v1 = 1) {
   Vtx v[6] = {{x, y, u0, v0, c.r, c.g, c.b, c.a}, {x + w, y, u1, v0, c.r, c.g, c.b, c.a}, {x + w, y + h, u1, v1, c.r, c.g, c.b, c.a},
