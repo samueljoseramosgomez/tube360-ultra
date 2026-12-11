@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 60704,
+   "version": "5.7.4",
+   "notes": {
+    "en": "Animated previews for the new player options in Settings → Playback.",
+    "pt": "Prévias animadas das novas opções do reprodutor em Configurações → Reprodução.",
+    "es": "Vistas previas animadas de las opciones nuevas del reproductor en Configuración → Reproducción."
+   }
+  },
+  {
    "build": 60703,
    "version": "5.7.3",
    "notes": {

@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 60703,
-  "version": "5.7.3",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.7.3/tube360.xex",
-  "size": 15929344,
-  "sha256": "e1fe22aad3e124ba2e957a77354af479d66b1c1a5e5d1315ee3edc377ad152bc",
+  "build": 60704,
+  "version": "5.7.4",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v5.7.4/tube360.xex",
+  "size": 15941632,
+  "sha256": "5b6cb3ad577c860e97f946c722aa45bd0322a18a3c76fea1d6487f3953c44c3e",
   "notes": {
-    "en": "Animated controller hints in the player, and the seek thumbnail also on quick jumps.",
-    "pt": "Dicas do controle animadas no reprodutor e a miniatura também nos saltos rápidos.",
-    "es": "Pistas del mando animadas en el reproductor y la miniatura también en los saltos rápidos."
+    "en": "Animated previews for the new player options in Settings → Playback.",
+    "pt": "Prévias animadas das novas opções do reprodutor em Configurações → Reprodução.",
+    "es": "Vistas previas animadas de las opciones nuevas del reproductor en Configuración → Reproducción."
   }
 }

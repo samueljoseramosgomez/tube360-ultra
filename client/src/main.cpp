@@ -6207,6 +6207,109 @@ int run(int argc, char** argv) {
           char ms[48]; std::snprintf(ms, sizeof ms, "%.1f ms", 1000.f / float(rates[sel]));
           gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 28, ui::alpha(ui::MUTED, e));
           gfx::text(g, ui::F_SMALL, ms, PX + PW - 16, py + ph - 28, ui::alpha(ui::TEXT, e), 2);
+        } else if (settingsRow == 34 || settingsRow == 35 || settingsRow == 36) {
+          // Prévias das opções do reprodutor: um mini reprodutor no painel que mostra a opção funcionando
+          // (34 miniatura ao adiantar, 35 "lo más visto", 36 pistas do controle no estilo escolhido).
+          const float sx = PX + 14, sy = py + 14, sw = PW - 28, sh = ph - 56;
+          const Color blue = rgb(0xa8c7fa), gold = rgb(0xffd23f), white = rgb(0xffffff);
+          const bool calm = ui::reduced();
+          const double DUR = 213;
+          gfx::vgrad(g, sx, sy, sw, sh, ui::alpha(rgb(0x3d57a0), e), ui::alpha(rgb(0x0b0e1f), e), 12);
+          for (float xx = sx + 20; xx < sx + sw - 30; xx += 52) gfx::rect(g, xx, sy, 26, sh, ui::alpha(white, .03f * e), 0);
+          gfx::vgrad(g, sx, sy + sh * .45f, sw, sh * .55f, {0, 0, 0, 0}, ui::alpha(rgb(0x000000), .72f * e), 12);
+          const float bx = sx + 14, bw = sw - 28, by = sy + sh - 16;
+          auto bar = [&](float f) {
+            gfx::rect(g, bx, by, bw, 3, ui::alpha(white, .22f * e), 1.5f);
+            gfx::rect(g, bx, by, bw * f, 3, ui::alpha(blue, e), 1.5f);
+            gfx::rect(g, bx + bw * f - 2.5f, by - 5, 5, 13, ui::alpha(blue, e), 2.5f);
+          };
+          auto glowGlyph = [&](float x, float y, const char* b, Color c, float glow) {  // botão com brilho quando "apertado"
+            const float gw = glyphWidth(g, b);
+            if (glow > 0) gfx::rect(g, x - 4, y - 4, gw + 8, 32, ui::alpha(c, .45f * glow * e), 16);
+            buttonGlyph(g, x, y, b, c);
+          };
+          if (settingsRow == 34) {
+            // segura RT: a barra anda e a miniatura acompanha o destino; solta e salta
+            const float p = calm ? 2.f : float(std::fmod(t, 5.2)), st = .25f;
+            float k = std::clamp((p - .7f) / 2.4f, 0.f, 1.f); k = k * k * (3 - 2 * k);
+            const float f = st + k * .58f;
+            const bool hold = p >= .7f && p < 3.6f;
+            glowGlyph(sx + sw - 48, sy + 10, "RT", blue, hold ? 1.f : 0.f);
+            if (hold && settings.seekPreview) {
+              const float tw = 136, th = 76, cx = std::clamp(bx + bw * f, bx + tw / 2, bx + bw - tw / 2), ty = by - 26 - th;
+              gfx::rect(g, cx - tw / 2 - 2, ty - 2, tw + 4, th + 4, ui::alpha(white, e), 9);
+              gfx::vgrad(g, cx - tw / 2, ty, tw, th, ui::alpha(hsv(.55f + f * .45f, .55f, .62f), e), ui::alpha(hsv(.66f + f * .3f, .5f, .2f), e), 7);
+              const std::string tl = fmtTime(f * DUR); const float lw = gfx::textWidth(g, ui::F_TINY, tl) + 10;
+              gfx::rect(g, cx + tw / 2 - lw - 4, ty + th - 22, lw, 18, ui::alpha(rgb(0x000000), .78f * e), 5);
+              gfx::text(g, ui::F_TINY, tl, cx + tw / 2 - 4 - lw / 2, ty + th - 21, ui::alpha(white, e), 1);
+              gfx::text(g, ui::F_TINY, "+" + fmtTime(std::round((f - st) * DUR)), cx, ty - 20, ui::alpha(white, e), 1);
+            } else if (hold) {  // desligada: só o texto de sempre
+              gfx::text(g, ui::F_H2, std::string(tr(K::SeekTarget)) + fmtTime(f * DUR), sx + sw / 2, sy + sh / 2 - 24, ui::alpha(white, e), 1);
+            }
+            bar(f);
+          } else if (settingsRow == 35) {
+            // a curva aparece, a estrela marca o pico, L3 "aperta" e a barra salta para lá com o aviso
+            static const float H[25] = {.95f, .55f, .35f, .3f, .28f, .3f, .34f, .42f, .55f, .7f, .86f, 1, .9f, .7f, .5f, .38f, .33f, .3f, .36f, .45f, .4f, .32f, .28f, .3f, .26f};
+            const float p = calm ? 4.f : float(std::fmod(t, 5.4)), peak = 11.5f / 25;
+            const bool jumped = p >= 3.f;
+            auto heat = [&](float fx) {
+              const float x = std::clamp(fx, 0.f, 1.f) * 25 - .5f; const int i0 = std::clamp(int(std::floor(x)), 0, 24), i1 = std::min(i0 + 1, 24);
+              const float kk = (1 - std::cos(std::clamp(x - std::floor(x), 0.f, 1.f) * 3.14159f)) * .5f;
+              return H[i0] * (1 - kk) + H[i1] * kk;
+            };
+            if (settings.mostWatched) {
+              const float hh = 36, base = by - 4, reveal = std::clamp(p / 1.3f, 0.f, 1.f);
+              float lx = bx, ly = base - heat(0) * hh;
+              for (float x = bx; x < bx + bw * reveal; x += 3) {
+                const float v = heat((x + 1.5f - bx) / bw), top = base - std::max(1.5f, v * hh);
+                gfx::rect(g, x, top, 3.6f, base - top, ui::alpha(white, .14f * e), 0);
+                gfx::strokeSegment(g, lx, ly, x + 1.5f, top, 1.4f, ui::alpha(white, .6f * e));
+                lx = x + 1.5f; ly = top;
+              }
+              if (p >= 1.4f && !jumped) {
+                const float kx = bx + bw * peak, ky = base - heat(peak) * hh - 12, pop = std::min(1.f, (p - 1.4f) / .3f);
+                gfx::rect(g, kx - 8 * pop, ky - 8 * pop, 16 * pop, 16 * pop, ui::alpha(gold, e), 8 * pop);
+                if (pop >= 1) progui::star(g, kx, ky, 5.5f, rgb(0x18181b));
+              }
+              glowGlyph(sx + sw - 46, sy + 10, "L3", gold, p >= 2.6f && p < 3.f ? 1.f : 0.f);
+              if (jumped) {
+                const std::string msg = std::string(tr(K::MostWatchedJump)) + " \xC2\xB7 " + fmtTime(peak * DUR);
+                const float mw = gfx::textWidth(g, ui::F_TINY, msg) + 24, a = std::min(1.f, (p - 3.f) / .3f) * e;
+                gfx::rect(g, sx + sw / 2 - mw / 2, sy + 12, mw, 24, ui::alpha(rgb(0x18181b), .92f * a), 12);
+                gfx::text(g, ui::F_TINY, msg, sx + sw / 2, sy + 15, ui::alpha(white, a), 1);
+              }
+            }
+            bar(settings.mostWatched && jumped ? peak : .12f);
+          } else {
+            // pistas do controle no estilo escolhido, no tamanho real; se não cabem as três, mostra menos
+            PadHint hs[3] = {{"Y", XY, tr(K::PlayerQuality), 0, tr(K::HintWhereY)}, {"R3", blue, tr(K::PipHint), 1, tr(K::HintWhereRS)},
+                             {"L3", gold, tr(K::MostWatched), 2, tr(K::HintWhereLS)}};
+            const int st = std::clamp(settings.hintStyle, 0, HINTS_STYLES - 1);
+            auto widthOf = [&](int m) {
+              float w = st == HINTS_POINTER ? 110.f : 0.f;
+              for (int i = 0; i < m; ++i) {
+                float lw = gfx::textWidth(g, ui::F_SMALL, hs[i].label);
+                if (st == HINTS_ANIMATED) lw = std::max(lw, gfx::textWidth(g, ui::F_TINY, hs[i].where));
+                w += glyphWidth(g, hs[i].btn) + 8 + lw + (st == HINTS_MINI ? 81 : 26);
+              }
+              return w;
+            };
+            int n = 3; while (n > 1 && widthOf(n) > sw - 20) --n;
+            const uint64_t since0 = now - playerBarAt, loop = st == HINTS_POINTER ? 1600ull * 3 * uint64_t(n) : 4000ull;
+            padHints(g, sx + 12, by - 44, hs, n, st, now, now - since0 % loop);
+            bar(.4f);
+            // os quatro estilos, o escolhido em destaque
+            static const K names[HINTS_STYLES] = {K::HintStyleClassic, K::HintStyleMini, K::HintStylePointer, K::HintStyleAnimated};
+            float tot = 0; for (K nk : names) tot += gfx::textWidth(g, ui::F_TINY, tr(nk)) + 18 + 6;
+            float nx = PX + PW / 2 - (tot - 6) / 2;
+            for (int i = 0; i < HINTS_STYLES; ++i) {
+              const float nw = gfx::textWidth(g, ui::F_TINY, tr(names[i])) + 18;
+              gfx::rect(g, nx, py + ph - 34, nw, 22, ui::alpha(i == st ? white : rgb(0x18181b), e), 11);
+              gfx::text(g, ui::F_TINY, tr(names[i]), nx + nw / 2, py + ph - 31, ui::alpha(i == st ? ui::INK : ui::MUTED, e), 1);
+              nx += nw + 6;
+            }
+          }
+          if (settingsRow != 36) gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
         } else {
           groupIcon(setGroup, PX + PW / 2, py + 78, 56 * (1 + .06f * press), ui::alpha(gc, e), true);
           gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, tr(labels[settingsRow]), PW - 40), PX + PW / 2, py + 132, ui::alpha(ui::TEXT, e), 1);
