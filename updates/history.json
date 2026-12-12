@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61401,
+   "version": "6.6.1",
+   "notes": {
+    "en": "Videos recover on their own when YouTube refuses them or they freeze; damaged cache chunks are downloaded again.",
+    "pt": "Os vídeos se recuperam sozinhos quando o YouTube os recusa ou travam; pedaços estragados do cache são baixados de novo.",
+    "es": "Los videos se recuperan solos cuando YouTube los rechaza o se congelan; los trozos dañados de la caché se vuelven a bajar."
+   }
+  },
+  {
    "build": 61400,
    "version": "6.6.0",
    "notes": {

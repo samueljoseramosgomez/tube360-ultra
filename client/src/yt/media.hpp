@@ -69,11 +69,19 @@ struct RangeFile {
     bool fromCache(Window& w) {
         if (cacheKey.empty() || w.base % chunk) return false;
         string blob;
-        if (!diskcache::media.get(cacheKey + ":" + std::to_string(w.base), blob) || blob.size() <= 8) return false;
+        const string key = cacheKey + ":" + std::to_string(w.base);
+        if (!diskcache::media.get(key, blob) || blob.size() <= 8) return false;
         int64_t total = 0; std::memcpy(&total, blob.data(), 8);
         if (total <= w.base || (w.total >= 0 && total != w.total)) return false;
+        size_t at = 8;
+        // 6.6.1: pedaços novos levam "CK1" + soma dos dados; se não bate, o pedaço estragou no disco: descarta e baixa de novo
+        if (blob.size() > 16 && std::memcmp(blob.data() + 8, "CK1", 4) == 0) {
+            uint32_t want = 0; std::memcpy(&want, blob.data() + 12, 4);
+            if (checksum(blob.data() + 16, blob.size() - 16) != want) { diskcache::media.dropPrefix(key); return false; }
+            at = 16;
+        }
         w.total = total; w.status = 206; w.failure = Failure::NONE; w.error.clear();
-        w.bytes.assign(blob.data() + 8, blob.size() - 8);
+        w.bytes.assign(blob.data() + at, blob.size() - at);
         if (received) SDL_AddAtomicInt(received, int(w.bytes.size()));
         cacheHits++;
         return true;
@@ -81,8 +89,15 @@ struct RangeFile {
     void toCache(const Window& w) {
         if (cacheKey.empty() || w.base % chunk || w.bytes.empty() || w.total <= 0) return;
         if (int64_t(w.bytes.size()) != std::min<int64_t>(chunk, w.total - w.base)) return;  // só janelas completas
-        string blob(8, '\0'); int64_t total = w.total; std::memcpy(blob.data(), &total, 8); blob += w.bytes;
+        string blob(16, '\0'); int64_t total = w.total; std::memcpy(blob.data(), &total, 8);
+        std::memcpy(blob.data() + 8, "CK1", 4); const uint32_t sum = checksum(w.bytes.data(), w.bytes.size()); std::memcpy(blob.data() + 12, &sum, 4);
+        blob += w.bytes;
         diskcache::media.put(cacheKey + ":" + std::to_string(w.base), blob.data(), blob.size());
+    }
+    static uint32_t checksum(const char* p, size_t n) {  // FNV-1a de 32 bits (~1 ms por pedaço de 512 KiB no Xenon)
+        uint32_t h = 2166136261u;
+        for (size_t i = 0; i < n; ++i) { h ^= uint8_t(p[i]); h *= 16777619u; }
+        return h;
     }
     RangeFile(std::unique_ptr<Transport> connection, string address, SDL_AtomicInt* count,
               std::unique_ptr<Transport> parallel = {}) : received(count) {

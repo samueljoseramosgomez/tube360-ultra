@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61400,
-  "version": "6.6.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.6/tube360.xex",
-  "size": 16273408,
-  "sha256": "d7e2ded1a48dcde4cda173ae02b4ea030e4e6c9a27bc18c0c991048926693b0d",
+  "build": 61401,
+  "version": "6.6.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.6.1/tube360.xex",
+  "size": 16277504,
+  "sha256": "112123442c95c3a502374e017c4648f2313ee858a4ce635c5dde574b84ae2dbc",
   "notes": {
-    "en": "Deeper 5.1: surround depth (Classic, Normal, Intense), speaker test and center, rear and subwoofer levels.",
-    "pt": "5.1 mais envolvente: envolvência (Clássico, Normal, Intenso), teste dos alto-falantes e níveis do centro, traseiros e subwoofer.",
-    "es": "5.1 más envolvente: Envolvente (Clásico, Normal, Intenso), prueba de parlantes y niveles del centro, traseros y subwoofer."
+    "en": "Videos recover on their own when YouTube refuses them or they freeze; damaged cache chunks are downloaded again.",
+    "pt": "Os vídeos se recuperam sozinhos quando o YouTube os recusa ou travam; pedaços estragados do cache são baixados de novo.",
+    "es": "Los videos se recuperan solos cuando YouTube los rechaza o se congelan; los trozos dañados de la caché se vuelven a bajar."
   }
 }

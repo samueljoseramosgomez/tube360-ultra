@@ -87,7 +87,11 @@ inline void Player::decodeOriginal() {
     media.lowerVideo.assign(ladder.begin() + 1, ladder.end());
     media.fallbackVideo = media.lowerVideo.empty() ? yt::Format{} : media.lowerVideo.front();
   };
+  bool skipMemo = false;
   if (direct) {
+    if (freshClient.exchange(false)) {  // 6.6.1: recuperação: sessão e URLs novas, sem as pré-carregadas
+      youtube.reset(); transport.reset(); media.id.clear(); validUntil = 0; skipMemo = true;
+    }
     if (!youtube) {
       transport = yt::https(&stop);
       youtube = std::make_unique<yt::Client>(*transport, cacheBase);
@@ -105,7 +109,7 @@ inline void Player::decodeOriginal() {
         media.video.url.rfind("file://", 0) == 0) {  // saindo do arquivo baixado: pede as URLs de novo
       youtube->setLanguage(requestLanguage);
       uint64_t memoUntil = 0;
-      if (!memberVideo && diskcache::memo.get(diskcache::MediaMemo::key(id, quality, videoMode, audioSelection), media, SDL_GetTicks(), memoUntil)) {
+      if (!memberVideo && !skipMemo && diskcache::memo.get(diskcache::MediaMemo::key(id, quality, videoMode, audioSelection), media, SDL_GetTicks(), memoUntil)) {
         validUntil = memoUntil;  // pré-carregado (a seguir / foco na Home): sem esperar a resposta do YouTube
         LOG("console: %s resposta do player pre-carregada", id.c_str());
       } else {
@@ -404,6 +408,18 @@ inline void Player::decodeOriginal() {
   bool videoEnd = false, audioEnd = !separate.audio;
   int uiYield = -1;
   while (r >= 0 && !stop) {
+#ifndef __XSDK__
+    // Só na bancada do PC: XT_TEST_FAULT=403|freeze, XT_TEST_FAULT_AT=segundos, XT_TEST_FAULT_N=vezes. Testa as recuperações da 6.6.1.
+    static const char* faultKind = std::getenv("XT_TEST_FAULT");
+    static int faultLeft = faultKind && std::getenv("XT_TEST_FAULT_N") ? std::atoi(std::getenv("XT_TEST_FAULT_N")) : 1;
+    static const double faultAt = std::getenv("XT_TEST_FAULT_AT") ? std::atof(std::getenv("XT_TEST_FAULT_AT")) : 20.0;
+    if (faultKind && faultLeft > 0 && direct && videoFile && position() >= faultAt) {
+      --faultLeft;
+      if (std::strcmp(faultKind, "freeze") == 0) { LOG("teste: congelando a decodificacao em %.3f s", position()); while (!stop) SDL_Delay(50); break; }
+      LOG("teste: HTTP 403 simulado em %.3f s (restam %d)", position(), faultLeft);
+      videoFile->status = 403; r = AVERROR(EIO); break;
+    }
+#endif
     if (int(uiBusy.load()) != uiYield) { uiYield = uiBusy.load(); h264::ffmpeg_workers_yield_ui(uiYield); }
     bool readAudio = !audioEnd && (videoEnd || audioQueuedSec() < audioReserve);
     if (readAudio && broadcast && !videoEnd && packed.cursor == packed.bytes.size()) {

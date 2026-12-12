@@ -123,6 +123,18 @@ struct Player {
   std::shared_ptr<yt::ConsoleAccount> memberAccount;
   bool memberVideo = false;
   bool sameUrlRetry = false;  // vídeo de membros: o 403 foi passageiro, a renovação reaproveita a mesma URL
+  // 6.6.1: depois que a URL renovada também falha (403 duas vezes, pedaço estragado) ou o vídeo congela sem quadro novo,
+  // até 2 recuperações por vídeo: espera um pouco, apaga o cache desse vídeo e pede as URLs com sessão nova.
+  int recoveries = 0; std::string recoveriesFor; uint64_t retryAt = 0; bool stallNoted = false;
+  double wdPos = -1; uint64_t wdMs = 0;  // vigia: última posição que andou e quando
+  std::atomic<bool> freshClient{false};
+  void recover(const char* why) {
+    const unsigned dropped = diskcache::media.dropPrefix("m:" + id + ":");
+    diskcache::memo.drop(id);
+    LOG("console: recuperacao %d (%s) em %.3f s, %u pedacos do cache apagados, sessao nova", recoveries, why, position(), dropped);
+    freshClient = true;
+    start(srv, id, position(), title, duration, quality, speakerRequested, true, true);
+  }
   std::string memberResponse() {
     if (!memberVideo || !memberAccount || !memberAccount->active()) return {};
     // O TVHTML5 só entrega links tocáveis com o signatureTimestamp do player TV (o mesmo programa que resolve o `n`).
@@ -285,6 +297,8 @@ struct Player {
     direct = (tryDirect || playback::manual(videoMode)) && (!speaker || directSpeaker.configured());
     qualityAvailable=1;qualityModesReady=false;manualQualityWarning=false;
     castMediaReady = false;
+    if (vid != recoveriesFor) { recoveries = 0; recoveriesFor = vid; }
+    retryAt = 0; stallNoted = false; wdPos = -1; wdMs = SDL_GetTicks();
     endLiveReader = false; refreshed = renewing; renew = mediaReady = directReserveReady = false; actualHeight = actualFps = 0;
     if (renewing && !sameUrlRetry) validUntil = 0;
     sameUrlRetry = false;
@@ -828,8 +842,23 @@ struct Player {
       if (again || (net::serverEnabled && directReserveReady)) {
         LOG("console: %s em %.3f s", again ? "renovando URL" : "reserva no servidor", position());
         start(srv, id, position(), title, duration, quality, speakerRequested, again, again);
+      } else if (recoveries < 2 && !memberVideo) {
+        // 6.6.1: antes de mostrar o erro, espera (2,5 s e depois 5 s) e tenta com sessão nova e sem o cache deste vídeo
+        if (!retryAt) { retryAt = ms + (recoveries ? 5000 : 2500); if (audio) SDL_PauseAudioStreamDevice(audio); LOG("console: falhou de novo em %.3f s; nova tentativa em %llu ms", position(), (unsigned long long)(retryAt - ms)); }
+        else if (ms >= retryAt) { ++recoveries; recover(renew ? "URL recusada" : "falha ao ler"); }
       } else { if (audio) SDL_PauseAudioStreamDevice(audio); error = "console"; state = FAILED; retryConverted = renew = false; }
       return nullptr;
+    }
+    // 6.6.1: vídeo do console parado sem quadro novo (ex. pedaço estragado no cache): reabre sozinho onde estava
+    // Mede a posição (serve também para música sem imagem): 12 s parada depois de já ter andado; 25 s se ainda não andou.
+    if (direct && !live && !speakerRequested) {
+      const double at = position();
+      if (paused || (state != PLAYING && state != BUFFERING) || std::fabs(at - wdPos) > 0.05) { wdPos = at; wdMs = ms; }
+    }
+    if (direct && !live && !paused && !speakerRequested && (state == PLAYING || state == BUFFERING) &&
+        ms - wdMs > (lastFrameMs || wdPos > startAt + 0.5 ? 12000u : 25000u)) {
+      if (recoveries < 2) { ++recoveries; LOG("console: parado ha %.1f s em %.3f s", (ms - wdMs) / 1000.0, wdPos); recover("congelado"); return nullptr; }
+      if (!stallNoted) { stallNoted = true; LOG("console: ainda sem quadro novo; recuperacoes esgotadas"); }
     }
     if (original && !direct && !paused && (state == BUFFERING || state == PLAYING)) {
       if (!originalWatch) originalWatch = ms;

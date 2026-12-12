@@ -101,6 +101,19 @@ struct Ring {
     if (++dirty >= 48) saveIndex();
     SDL_UnlockMutex(mu);
   }
+  // 6.6.1: apaga tudo que começa com prefix (ex. "m:<id>:" = os pedaços de um vídeo que chegaram estragados).
+  unsigned dropPrefix(const std::string& prefix) {
+    if (!f || !mu) return 0;
+    SDL_LockMutex(mu);
+    unsigned n = 0;
+    for (auto it = map.begin(); it != map.end();) {
+      if (it->first.compare(0, prefix.size(), prefix) == 0) { byOffset.erase(it->second.off); it = map.erase(it); ++n; }
+      else ++it;
+    }
+    if (n) saveIndex();
+    SDL_UnlockMutex(mu);
+    return n;
+  }
   long long used() {
     if (!f) return 0;
     SDL_LockMutex(mu); long long n = 0; for (const auto& [k, e] : map) n += e.size + 8; SDL_UnlockMutex(mu); return n;
@@ -139,6 +152,11 @@ struct MediaMemo {
     SDL_LockMutex(mu);
     if (items.size() >= 12) items.erase(items.begin());
     items[k] = {v, until};
+    SDL_UnlockMutex(mu);
+  }
+  void drop(const std::string& id) {  // 6.6.1: esquece as URLs pré-carregadas de um vídeo (YouTube recusou)
+    SDL_LockMutex(mu);
+    for (auto it = items.begin(); it != items.end();) { if (it->first.compare(0, id.size() + 1, id + "|") == 0) it = items.erase(it); else ++it; }
     SDL_UnlockMutex(mu);
   }
   bool get(const std::string& k, yt::Video& out, uint64_t now, uint64_t& until) {
