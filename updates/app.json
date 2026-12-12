@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61200,
-  "version": "6.4.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.4/tube360.xex",
-  "size": 16228352,
-  "sha256": "6243bb5b4fd58467cc156d36e9cc6e2e7e80be7de876f94ec7fba345b3ef1c2e",
+  "build": 61300,
+  "version": "6.5.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.5/tube360.xex",
+  "size": 16257024,
+  "sha256": "60e4322a5ac328da2007d56c1517bf679ef0d0c0a94a9358c25029e3eb26b482",
   "notes": {
-    "en": "Phone menu: control the Xbox from your phone with the QR. Karaoke and Party stand out and give +20 EXP the first time.",
-    "pt": "Menu Celular: controle o Xbox pelo celular com o QR. Karaokê e Festa em destaque e +20 EXP na primeira vez.",
-    "es": "Menú Teléfono: controla la Xbox desde el celular con el QR. Karaoke y Fiesta resaltan y dan +20 EXP la primera vez."
+    "en": "Music mini player: leave the song with B and the music keeps playing while you browse. Card, disc or island style.",
+    "pt": "Miniplayer de música: saia da música com B e ela continua tocando enquanto você navega. Estilo cartão, disco ou ilha.",
+    "es": "Mini reproductor de música: sal de la canción con B y la música sigue sonando mientras navegas. Estilo tarjeta, disco o isla."
   }
 }

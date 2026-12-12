@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61300,
+   "version": "6.5.0",
+   "notes": {
+    "en": "Music mini player: leave the song with B and the music keeps playing while you browse. Card, disc or island style.",
+    "pt": "Miniplayer de música: saia da música com B e ela continua tocando enquanto você navega. Estilo cartão, disco ou ilha.",
+    "es": "Mini reproductor de música: sal de la canción con B y la música sigue sonando mientras navegas. Estilo tarjeta, disco o isla."
+   }
+  },
+  {
    "build": 61200,
    "version": "6.4.0",
    "notes": {

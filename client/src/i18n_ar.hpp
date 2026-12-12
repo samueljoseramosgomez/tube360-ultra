@@ -248,6 +248,12 @@ inline const char* arabic(Key key) {
     case Key::PhoneCastTitle: return "البث من YouTube";
     case Key::PhoneSearchMoved: return "استخدم هاتفك كلوحة مفاتيح: قائمة الهاتف";
     case Key::ProgWhyFirstTry: return "أول مرة";
+    case Key::SettingMusicMini: return "مشغل مصغر في الخلفية";
+    case Key::MusicMiniOff: return "إيقاف";
+    case Key::MusicMiniCard: return "بطاقة عائمة";
+    case Key::MusicMiniDisc: return "قرص دوار";
+    case Key::MusicMiniIsland: return "جزيرة في الأعلى";
+    case Key::MusicMiniHelp: return "اضغط B في شاشة الأغنية وتستمر الموسيقى أثناء التصفح. R3 يفتح الأغنية وL3 يوقفها؛ البطاقة والقرص يتحركان بالعصا اليمنى.";
     case Key::SettingMenuIcons: return "أيقونات القائمة";
     case Key::MenuIconsClassic: return "كلاسيكي";
     case Key::MenuIconsMedia: return "وسائط";

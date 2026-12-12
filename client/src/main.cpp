@@ -3625,7 +3625,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 8 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,38,39,41}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,30,18,3,13,4},{26,1,7,11},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,48,38,39,41}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) if (i != 27 || settings.playerBar == barstyle::ANDROID) rows.push_back(i);
     return rows;
@@ -3693,6 +3693,8 @@ int run(int argc, char** argv) {
   // Miniatura (segundo plano): o vídeo continua num quadro pequeno enquanto se navega. R3 no player liga; o analógico
   // direito move; R3 amplia de volta; L3 fecha. Na miniatura o vídeo toca em 480p (ou 360p); sem essas alturas não liga.
   struct Pip { bool on = false; int mode = 0; float x = -1, y = -1; uint64_t at = 0; } pip;
+  // 6.5: mini reproductor de música en segundo plano. advance: el próximo startVideo es la cola avanzando y sigue en el mini.
+  struct MusicMini { bool on = false, advance = false; int style = 0; float x = -1, y = -1; uint64_t at = 0, songAt = 0; std::string songId; } mmini;
   float stickX = 0, stickY = 0;  // analógico direito (-1..1, já com zona morta)
   int& quality = settings.quality;
   quality=720;
@@ -3857,6 +3859,14 @@ int run(int argc, char** argv) {
   };
   auto startVideo = [&](const Video& v, double t, bool fromRemote, std::string track = {}) {
     const bool pipStay = pip.on && v.id == playing.id;
+    const bool miniStay = mmini.on && mmini.advance; mmini.advance = false;
+    if (mmini.on && !miniStay) {
+      // con el mini puesto la persona abrió otra cosa: si no es de la cola de música, la música se para
+      mmini.on = false; LOG("musica mini: se abre %s", v.id.c_str());
+      if (std::none_of(nav.queue.begin(), nav.queue.end(), [&](const NavItem& q) { return q.id == v.id; })) {
+        nav.continuing = false; nav.radioFor.clear(); nav.resetNow(); nav.clearLocalQueue(); nav.musicSession = nav.musicNow = false;
+      }
+    }
     if (pip.on && !pipStay) { pip.on = false; LOG("miniatura: outro video, volta a tela cheia"); }
     const int playMode = pipStay ? pip.mode : settings.videoMode;
     bool localOpening=v.id!=playing.id || screen!=PLAYER;
@@ -3913,7 +3923,7 @@ int run(int argc, char** argv) {
     playing = v; playerFromRemote = fromRemote;
     if(localOpening)localRecording=!account.signedIn();
     videoTex.ready = false;
-    phonePanel = loginPanel = logoutPanel = false;
+    if (!miniStay) phonePanel = loginPanel = logoutPanel = false;
     pl.nestOffset = nestOffsetMs / 1000.0;
     if (screen != PLAYER) nav.musicNow = nav.musicSession;
     pl.audioOnly = nav.musicSession && nav.musicNow && !nav.videoMode;
@@ -3927,6 +3937,7 @@ int run(int argc, char** argv) {
              fromDisk || !fromRemote || !net::serverEnabled || phonePlaybackSerial != 0,false,playMode,track,v.members != yt::Membership::None);
     seekHold.cancel();
     if (pipStay) return;  // continua na miniatura, na tela onde a pessoa está
+    if (miniStay) return;  // 6.5: la siguiente canción suena en el mini, en la pantalla donde está la persona
     if (screen != PLAYER) { backTo = screen; nav.musicNow = nav.musicSession; }
     screen = PLAYER; playerUI.reset(SDL_GetTicks());
   };
@@ -4010,6 +4021,16 @@ int run(int argc, char** argv) {
       nav.ownsQueue = nav.musicSession = nav.musicNow = false; nav.busy = false; nav.cancelQueue = true;
       nav.action(navWorker, "/api/nav/transport?action=stop"); stopVideo();
     }
+  };
+  // 6.5: sair da música deixando-a tocar no mini reproductor (só a cola local, em modo Canción e tocando)
+  auto musicMiniCan = [&]() {
+    return settings.musicMini > 0 && nav.localQueue && nav.musicSession && !nav.videoMode && !playing.id.empty() && !shutdownAt &&
+           pl.state != player::IDLE && pl.state != player::ENDED && pl.state != player::FAILED;
+  };
+  auto musicMiniEnter = [&]() {
+    mmini.on = true; mmini.at = SDL_GetTicks(); kara.open = false; party.panel = false; nav.moving = false;
+    screen = backTo == PLAYER ? HOME : backTo;
+    LOG("musica mini: %s en segundo plano (estilo %d)", playing.id.c_str(), settings.musicMini);
   };
   auto openNav = [&](const std::string& kind, const std::string& id = "", const std::string& q = "", bool music = false, yt::search::Filters filters = {}) {
     if (screen != NAV) { navReturn = screen == SEARCH ? searchBack : screen; navReturnRail = railFocus; nav.pages.clear(); }
@@ -4286,7 +4307,7 @@ int run(int argc, char** argv) {
     updater.tick(screen==HOME || screen==SETTINGS,frame>60 && now-runStart>=3000);
     {
       // Progreso: minutos de vídeo, guia, avisos de EXP, cor escolhida e envio ao ranking.
-      const bool watching = (screen == PLAYER || pip.on) && pl.state == player::PLAYING && !pl.paused && !playing.id.empty();  // 5.7.7: la miniatura también suma
+      const bool watching = (screen == PLAYER || pip.on || mmini.on) && pl.state == player::PLAYING && !pl.paused && !playing.id.empty();  // 5.7.7: la miniatura también suma
       if (watching && watchTick) progress.watch(int(now - watchTick), playing.id);
       if (watching && watchTick && !progress.active && !account.signedIn()) progressUI.guestGain(guest.watch(int(now - watchTick), playing.id));
       watchTick = watching ? now : 0;
@@ -4515,6 +4536,7 @@ int run(int argc, char** argv) {
               for (size_t i = 0; i < nav.queue.size(); ++i) if (nav.queue[i].id == nav.queueStart) nav.queueIndex = i;
               if (continued && nav.queue.size() > 1 && nav.queue[0].id == playing.id) nav.queueIndex = 1;  // la radio empieza tras la pista que acabó
               nav.queueSel = (int)nav.queueIndex;
+              mmini.advance = mmini.on && continued;
               startVideo(nav.queue[nav.queueIndex].video(),0,false);
             }
           }
@@ -4534,7 +4556,7 @@ int run(int argc, char** argv) {
         if (r.key == "/api/nav/transport?action=stop") { nav.cancelQueue = false; nav.ownsQueue = false; }
         if (!ok) {
           if (r.key.rfind("/api/nav/related?", 0) == 0) { nav.relatedLoaded = true; continue; }
-          if (nav.continuing && r.key.rfind("/api/nav/play?", 0) == 0) { nav.continuing = false; nav.musicSession = nav.musicNow = false; stopVideo(); continue; }  // la radio no llegó: termina como sin reproducción automática
+          if (nav.continuing && r.key.rfind("/api/nav/play?", 0) == 0) { nav.continuing = false; nav.musicSession = nav.musicNow = false; { const Screen keep = screen; const bool mini = mmini.on; mmini.on = false; stopVideo(); if (mini) screen = keep; } continue; }  // la radio no llegó: termina como sin reproducción automática
           if (r.key.rfind("/api/nav/play?", 0) == 0) nav.musicSession = nav.musicNow = false;
           if (r.key.rfind("/api/nav/lyrics?", 0) == 0) { nav.lyricsFailed = true; continue; }  // la pestaña dice que falló, sin aviso encima
           auto fields = net::split(r.feed.title.substr(0, r.feed.title.find('\n')), '\t');
@@ -4575,7 +4597,7 @@ int run(int argc, char** argv) {
     thumbs.upload(g, frame, 2);
     preview.poll(g, previewWorker, SDL_GetTicks());
     {
-      const bool watching = pl.state == player::PLAYING && !pl.paused && (screen == PLAYER || pip.on);
+      const bool watching = pl.state == player::PLAYING && !pl.paused && (screen == PLAYER || pip.on || mmini.on);
       if (pl.state == player::ENDED) yearRec.restart();
       const bool musicRec = nav.musicNow;
       const std::string recChannel = playing.channel.empty() ? captions.channel : playing.channel;
@@ -4583,7 +4605,7 @@ int run(int argc, char** argv) {
                    pl.actualHeight > 0 ? playback::labelHeight(videoTex.w, pl.actualHeight.load()) : 0, musicRec);
     }
     {  // ---- Música 5.7.7 ----
-      const bool inMusic = nav.musicNow && (screen == PLAYER || pip.on);
+      const bool inMusic = nav.musicNow && (screen == PLAYER || pip.on || mmini.on);
       const bool listening = inMusic && pl.state == player::PLAYING && !pl.paused && !playing.id.empty();
       const int dms = musicTick ? int(std::min<uint64_t>(now - musicTick, 1000)) : 0; musicTick = now;
       pl.leveler.on = settings.musicLevel;
@@ -4860,6 +4882,25 @@ int run(int argc, char** argv) {
     if (screen==PLAYER && !pl.live && !nav.musicNow && !shutdownAt) {
       auto action=sponsors.update(pl.position(),pl.duration,now,settings.sponsorBlock,pl.state==player::PLAYING && !pl.paused);
       if (action) sponsorSeek(action);
+    }
+    if (mmini.on && (screen == PLAYER || settings.musicMini == 0 || !nav.musicSession)) {
+      mmini.on = false;  // abrió la canción, apagó la opción o la música terminó por otro camino
+      if (screen != PLAYER && nav.musicSession && nav.localQueue) { const Screen keep = screen; const bool rf = railFocus; leaveMusic(); screen = keep; railFocus = rf; }
+    }
+    if (mmini.on) {
+      // 6.5: mini reproductor de música: R3 vuelve a la canción, L3 la para; tarjeta y disco se mueven con el stick derecho
+      const int st = std::clamp(settings.musicMini, 1, 3);
+      const float mw = st == 1 ? 384 : 132, mh = st == 1 ? 128 + 40 : 132;
+      if (st != 3 && (stickX != 0 || stickY != 0)) { mmini.x += stickX * 16 * ui::dt60; mmini.y += stickY * 16 * ui::dt60; }
+      if (mmini.x < 0 || mmini.style != st) { mmini.style = st; mmini.x = ui::W - mw - 32; mmini.y = ui::H - mh - (st == 1 ? 30 : 70); }
+      mmini.x = std::clamp(mmini.x, 24.f, ui::W - mw - 24); mmini.y = std::clamp(mmini.y, 24.f, ui::H - mh - 24);
+      if (in.hit(Input::RS)) {
+        mmini.on = false; uiSound.play(uisound::SELECT); LOG("musica mini: abrir la cancion");
+        backTo = screen; screen = PLAYER; nav.musicNow = true; railFocus = false; playerUI.reset(SDL_GetTicks());
+      } else if (in.hit(Input::LS)) {
+        LOG("musica mini: cerrar"); uiSound.play(uisound::BACK);
+        const Screen keep = screen; const bool rf = railFocus; mmini.on = false; leaveMusic(); screen = keep; railFocus = rf;
+      }
     }
     if (pip.on && screen == PLAYER) pip.on = false;
     if (pip.on) {
@@ -5344,6 +5385,7 @@ int run(int argc, char** argv) {
         if (!settings.musicVisual) { settings.musicVisual = true; f = true; } else f = !f;  // con el visualizador apagado, encender una lo enciende
         playerBarAt=now; saveSettings();
       }
+      if (settingsRow==48 && (direction || in.hit(Input::A))) { settings.musicMini=(settings.musicMini+(direction<0?3:1))%4; playerBarAt=now; saveSettings(); }
       if (settingsRow==47 && (direction || in.hit(Input::A))) { settings.menuIcons=(settings.menuIcons+(direction<0?RAIL_ICON_STYLES-1:1))%RAIL_ICON_STYLES; playerBarAt=now; saveSettings(); }
       if (settingsRow==42 && (direction || in.hit(Input::A))) { settings.musicButtons=(settings.musicButtons+(direction<0?2:1))%3; playerBarAt=now; saveSettings(); }
       if (settingsRow==40 && (direction || in.hit(Input::A))) { settings.musicVisual=!settings.musicVisual; playerBarAt=now; saveSettings(); }
@@ -5461,7 +5503,7 @@ int run(int argc, char** argv) {
       if (screen == PLAYER) {  // Reproduciendo ahora: Start sigue pausando; A en un ítem sale de la Música y abre la página (Celular abre el panel encima)
         if (in.hit(Input::START) && (!pl.waiting() || pl.paused)) pl.setPaused(!pl.paused);
         if (in.fired[Input::A] && railSel == 5) { in.hit(Input::A); phonePanel = true; phonePanelAt = now; }
-        else if (in.fired[Input::A]) leaveMusic();
+        else if (in.fired[Input::A]) { if (musicMiniCan()) musicMiniEnter(); else leaveMusic(); }
       }
       // Volta ao outro extremo: de Início para Sair e vice-versa.
       if (in.hit(Input::UP)) railSel = (railSel + 8) % 9;
@@ -5759,7 +5801,7 @@ int run(int argc, char** argv) {
       if (nav.queueSel >= (int)nav.queue.size()) nav.queueSel = std::max(0, (int)nav.queue.size() - 1);
       if (nav.relatedSel >= (int)nav.related.size()) nav.relatedSel = std::max(0, (int)nav.related.size() - 1);
       if (x && !(nav.nowZone == Zone::ZoneQueue && nav.tab == 2 && nav.localQueue && count)) { party.panel = true; party.panelAt = now; uiSound.play(uisound::SELECT); progress.firstTry(1); LOG("fiesta: panel"); }
-      if (in.hit(Input::B)) { if (nav.moving) nav.moving = false; else leaveMusic(); }
+      if (in.hit(Input::B)) { if (nav.moving) nav.moving = false; else if (musicMiniCan()) musicMiniEnter(); else leaveMusic(); }
     } else if (screen == PLAYER && playing.shortForm && !nav.musicNow && !nextAt) {
       // Shorts: ↑ ↓ (e LB RB) trocam de Short; → leva às ações ao lado (gostei, não gostei, comentários, canal), ← volta ao vídeo.
       playerUI.touch(now);
@@ -6041,31 +6083,31 @@ int run(int argc, char** argv) {
       control.add(j); historyStarted = true; historyAt = now + 30000;
     }
     if(screen==PLAYER && pl.state==player::ENDED && localUI.library.position(playing.id)>0)recordLocal();
-    if (screen==PLAYER && pl.state==player::ENDED && !shutdownAt && audio::repeatAtEnd(pl.loop,pl.live,sleep.active && sleep.end)) {
-      LOG("repetir: %s",playing.id.c_str()); startVideo(playing,0,playerFromRemote);
+    if ((screen==PLAYER || mmini.on) && pl.state==player::ENDED && !shutdownAt && audio::repeatAtEnd(pl.loop,pl.live,sleep.active && sleep.end)) {
+      LOG("repetir: %s",playing.id.c_str()); mmini.advance = mmini.on; startVideo(playing,0,playerFromRemote);
     }
     // Fim natural continua sendo informado mesmo com um cartão aberto.
-    if (screen == PLAYER && nav.localQueue && pl.state == player::ENDED) {
+    if ((screen == PLAYER || mmini.on) && nav.localQueue && pl.state == player::ENDED) {
       SDL_LockMutex(remote.mu); remote.ended = playing.id; SDL_UnlockMutex(remote.mu);
       size_t following = 0;
       if (nav.advance(following) && !(sleep.active && sleep.end)) {
-        nav.queueIndex = following; if (nav.nowZone != MusicNavigation::ZoneQueue) nav.queueSel = (int)following; startVideo(nav.queue[following].video(),0,false);
+        nav.queueIndex = following; if (nav.nowZone != MusicNavigation::ZoneQueue) nav.queueSel = (int)following; mmini.advance = mmini.on; startVideo(nav.queue[following].video(),0,false);
       } else if (nav.autoplay && !nav.queue.empty() && !(sleep.active && sleep.end)) {
         // Reproducción automática: se acabó la cola, sigue con la radio de la última pista (la respuesta cambia la cola)
         if (!nav.continuing) {
           nav.continuing = true; nav.cancelQueue = false; nav.queueStart.clear(); nav.radioFor = playing.id;
           nav.queueTitle = std::string(tr(K::MusicMixOf)) + " " + playing.title;
         }
-      } else { endTimerPending = sleep.active && sleep.end; stopVideo(); }
+      } else { endTimerPending = sleep.active && sleep.end; const Screen keep = screen; const bool mini = mmini.on; mmini.on = false; stopVideo(); if (mini) screen = keep; }
     }
     // Faixa da fila do Music que falhou (rede cortou, áudio menor que a duração): segue para a próxima em 2 s; 3 seguidas param
-    if (screen == PLAYER && nav.localQueue && pl.state == player::FAILED) {
+    if ((screen == PLAYER || mmini.on) && nav.localQueue && pl.state == player::FAILED) {
       if (!musicFailAt) musicFailAt = now;
       else if (now - musicFailAt >= 2000 && musicFailStreak < 3) {
         size_t following = 0; musicFailAt = 0;
         if (nav.advance(following) && !(sleep.active && sleep.end)) {
           ++musicFailStreak; LOG("musica: faixa falhou, segue para a proxima (%d seguidas)", musicFailStreak);
-          nav.queueIndex = following; if (nav.nowZone != MusicNavigation::ZoneQueue) nav.queueSel = (int)following; startVideo(nav.queue[following].video(),0,false);
+          nav.queueIndex = following; if (nav.nowZone != MusicNavigation::ZoneQueue) nav.queueSel = (int)following; mmini.advance = mmini.on; startVideo(nav.queue[following].video(),0,false);
         } else musicFailStreak = 3;
       }
     } else {
@@ -6489,7 +6531,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons,K::SettingMusicMini};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage,K::GroupYtMusic};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b),rgb(0xff2d55)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -6524,6 +6566,7 @@ int run(int argc, char** argv) {
         if (i==40) return std::string(tr(settings.musicVisual ? K::SettingOn : K::SettingOff));
         if (i==41) return std::string(tr(settings.musicSync ? K::SettingOn : K::SettingOff));
         if (i>=43 && i<=46) { const bool on = i==43 ? settings.visBars : i==44 ? settings.visAura : i==45 ? settings.visPulse : settings.visEq; return std::string(tr(!settings.musicVisual ? K::SettingOff : on ? K::SettingOn : K::SettingOff)); }
+        if (i==48) { static const K n[4] = {K::MusicMiniOff, K::MusicMiniCard, K::MusicMiniDisc, K::MusicMiniIsland}; return std::string(tr(n[std::clamp(settings.musicMini, 0, 3)])); }
         if (i==47) { static const K n[RAIL_ICON_STYLES] = {K::MenuIconsClassic, K::MenuIconsMedia, K::MenuIconsGamer, K::MenuIconsTiles}; return std::string(tr(n[std::clamp(settings.menuIcons, 0, RAIL_ICON_STYLES - 1)])); }
         if (i==42) return std::string(tr(settings.musicButtons == 0 ? K::MusicButtonsClassic : settings.musicButtons == 1 ? K::MusicButtonsA : K::MusicButtonsB));
         if (i==36) { static const K names[HINTS_STYLES] = {K::HintStyleClassic, K::HintStyleMini, K::HintStylePointer, K::HintStyleAnimated}; return std::string(tr(names[std::clamp(settings.hintStyle, 0, HINTS_STYLES - 1)])); }
@@ -6791,7 +6834,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==48 ? K::MusicMiniHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -6811,8 +6854,8 @@ int run(int argc, char** argv) {
 
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
-      static const bool hasPreview[48] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
-      if (listActive && settingsRow >= 0 && settingsRow < 48 && !hasPreview[settingsRow]) {
+      static const bool hasPreview[49] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+      if (listActive && settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -6842,6 +6885,51 @@ int run(int argc, char** argv) {
           }
           gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 28, ui::alpha(ui::MUTED, e));
           gfx::text(g, ui::F_SMALL, valueOf(28), PX + PW - 16, py + ph - 28, ui::alpha(ui::TEXT, e), 2);
+        } else if (settingsRow == 48) {
+          // 48: una pantalla de Inicio en miniatura con el mini reproductor elegido funcionando; abajo, los cuatro estilos.
+          const int st = std::clamp(settings.musicMini, 0, 3);
+          const float sx = PX + 24, sy = py + 22, sw = PW - 48, sh = 156, tt = float(t);
+          gfx::rect(g, sx, sy, sw, sh, ui::alpha(rgb(0x0b0b0d), e), 12);
+          const float cw = (sw - 40) / 3, chh = (sh - 34) / 2;
+          for (int i = 0; i < 6; ++i) gfx::rect(g, sx + 10 + (i % 3) * (cw + 10), sy + 12 + (i / 3) * (chh + 10), cw, chh, ui::alpha(ui::mix(rgb(0x1c1c21), ui::A1, .08f * (i % 3)), e), 6);
+          const float fr = std::fmod(tt * .05f, 1.f);
+          if (st == 1) {
+            const float w = sw * .46f, h = 46, x = sx + sw - w - 10, y = sy + sh - h - 10;
+            gfx::shadow(g, x, y + 4, w, h, 9, 12, .5f * e);
+            gfx::hgrad(g, x - 2, y - 2, w + 4, h + 4, ui::alpha(ui::A1, e), ui::alpha(ui::A2, e), 10);
+            gfx::hgrad(g, x, y, w, h, ui::alpha(rgb(0x2a0b12), e), ui::alpha(rgb(0x141418), e), 9);
+            gfx::rect(g, x + 6, y + 6, 34, 34, ui::alpha(rgb(0xc4161c), e), 5); gfx::rect(g, x + 17, y + 17, 12, 12, ui::alpha(rgb(0x1a0606), e), 6);
+            gfx::rect(g, x + 48, y + 10, w * .45f, 6, ui::alpha(rgb(0xffffff), .85f * e), 3);
+            gfx::rect(g, x + 48, y + 21, w * .3f, 5, ui::alpha(ui::MUTED, e), 2);
+            gfx::rect(g, x + 48, y + 34, w - 60, 3, ui::alpha(rgb(0xffffff), .18f * e), 1);
+            gfx::hgrad(g, x + 48, y + 34, (w - 60) * fr, 3, ui::alpha(ui::A1, e), ui::alpha(ui::A2, e), 1);
+          } else if (st == 2) {
+            const float r = 30, cx = sx + sw - r - 18, cy = sy + sh - r - 14, ang = tt * 2;
+            gfx::arc(g, cx, cy, r + 4, 3, 1, ui::alpha(rgb(0xffffff), .14f * e), ui::alpha(rgb(0xffffff), .14f * e));
+            gfx::arc(g, cx, cy, r + 4, 3, std::max(.02f, fr), ui::alpha(ui::A1, e), ui::alpha(ui::A2, e));
+            gfx::rect(g, cx - r, cy - r, 2 * r, 2 * r, ui::alpha(rgb(0x0c0c0e), e), r);
+            gfx::strokeSegment(g, cx + std::cos(ang) * r * .5f, cy + std::sin(ang) * r * .5f, cx + std::cos(ang) * r * .9f, cy + std::sin(ang) * r * .9f, 2.5f, ui::alpha(rgb(0xffffff), .25f * e));
+            gfx::rect(g, cx - 12, cy - 12, 24, 24, ui::alpha(rgb(0xc4161c), e), 12); gfx::rect(g, cx - 3, cy - 3, 6, 6, ui::alpha(rgb(0x0c0c0e), e), 3);
+            const float tw = 120, th = 34, a = .5f + .5f * std::sin(tt * 1.2f);
+            gfx::rect(g, cx - r - tw + 8, cy - th / 2, tw, th, ui::alpha(rgb(0x18181c), a * e), th / 2);
+            gfx::rect(g, cx - r - tw + 24, cy - 8, 60, 5, ui::alpha(rgb(0xffffff), .8f * a * e), 2); gfx::rect(g, cx - r - tw + 24, cy + 2, 40, 4, ui::alpha(ui::MUTED, a * e), 2);
+          } else if (st == 3) {
+            const float grow = .5f + .5f * std::sin(tt * 1.1f), w = 150 + 70 * grow, h = 26, x = sx + (sw - w) / 2, y = sy + 6;
+            gfx::rect(g, x - 1, y - 1, w + 2, h + 2, ui::alpha(rgb(0x2b2b31), e), h / 2 + 1);
+            gfx::rect(g, x, y, w, h, ui::alpha(rgb(0x000000), e), h / 2);
+            gfx::rect(g, x + 4, y + 4, 18, 18, ui::alpha(rgb(0xc4161c), e), 9);
+            gfx::rect(g, x + 30, y + 10, 80, 6, ui::alpha(rgb(0xffffff), .85f * e), 3);
+            for (int i = 0; i < 3; ++i) { const float v = .35f + .65f * std::fabs(std::sin(tt * (3 + i))); gfx::rect(g, x + 118 + i * 5, y + 19 - 12 * v, 3, 12 * v, ui::alpha(ui::A1, e), 1.5f); }
+          } else gfx::text(g, ui::F_SMALL, tr(K::MusicMiniOff), sx + sw / 2, sy + sh / 2 - 10, ui::alpha(ui::FAINT, e), 1);
+          const K names[4] = {K::MusicMiniOff, K::MusicMiniCard, K::MusicMiniDisc, K::MusicMiniIsland};
+          const float bw = (sw - 18) / 4, by = sy + sh + 14;
+          for (int k = 0; k < 4; ++k) {
+            const bool sel = k == st; const float x0 = sx + k * (bw + 6);
+            gfx::rect(g, x0, by, bw, 30, ui::alpha(sel ? gc : rgb(0x1c1c21), e), 15);
+            gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(names[k]), bw - 12), x0 + bw / 2, by + 7, ui::alpha(sel ? rgb(0xffffff) : ui::MUTED, e), 1);
+          }
+          gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 28, ui::alpha(ui::MUTED, e));
+          gfx::text(g, ui::F_SMALL, valueOf(48), PX + PW - 16, py + ph - 28, ui::alpha(ui::TEXT, e), 2);
         } else if (settingsRow == 47) {
           // 47: os nove ícones do menu no estilo escolhido; a cápsula pula de um em um e cada ícone faz a sua animação
           // ao recebê-la. Embaixo, os quatro estilos com o escolhido aceso.
@@ -8469,6 +8557,113 @@ int run(int argc, char** argv) {
         const float hy = by + h + 10;
         float hx = hint(g, bx, hy, "R3", XG, tr(K::PipExpand));
         hint(g, hx, hy, "L3", XG, tr(K::PipClose));
+      }
+    }
+    if (mmini.on && screen != PLAYER) {
+      // 6.5: mini reproductor de música. A: tarjeta flotante como la miniatura de vídeo; C: vinilo que gira con la portada
+      // y el progreso alrededor; D: isla arriba al centro. Solo formas y la portada que ya está en caché: cuesta poco.
+      const float tt = float(t), in = ui::fxOff() ? 1.f : std::min(1.f, float(now - mmini.at) / 320.f), eo = 1 - (1 - in) * (1 - in);
+      const NavItem* cur = nav.queueIndex < nav.queue.size() ? &nav.queue[nav.queueIndex] : nullptr;
+      const std::string img = cur && !cur->image.empty() ? cur->image : playing.id;
+      const std::string title = playing.title.empty() ? pl.title : playing.title, artist = musicfun::cleanArtist(playing.channel);
+      const float frac = !pl.live && pl.duration > 0 ? std::clamp(float(pl.position() / pl.duration), 0.f, 1.f) : 0.f;
+      const bool live = pl.state == player::PLAYING && !pl.paused, loading = pl.waiting() && !pl.paused;
+      if (playing.id != mmini.songId) { mmini.songId = playing.id; mmini.songAt = now; }
+      const float fresh = std::max(now - mmini.songAt < 4500 ? 1.f : 0.f, now - mmini.at < 4500 ? 1.f : 0.f);
+      static float tagShow = 1; tagShow += (fresh - tagShow) * ui::ease(.12f);
+      auto eq = [&](float x, float y, float h, float a) {  // ecualizador de 4 barras; quieto en pausa
+        for (int i = 0; i < 4; ++i) {
+          const float v = live && !ui::reduced() ? .35f + .65f * std::fabs(std::sin(tt * (3.1f + i * .7f) + i * 1.3f)) : .3f;
+          gfx::vgrad(g, x + i * 6, y + h * (1 - v), 4, h * v, ui::alpha(ui::A2, a), ui::alpha(ui::A1, a), 2);
+        }
+      };
+      auto clock = [&](double s) { int v = int(std::max(0.0, s)); char b[16]; std::snprintf(b, sizeof b, "%d:%02d", v / 60, v % 60); return std::string(b); };
+      const int st = std::clamp(settings.musicMini, 1, 3);
+      if (st == 1) {
+        const float w = 384, h = 128, x = mmini.x, y = mmini.y + (1 - eo) * 24, br = 16;
+        gfx::shadow(g, x, y + 10, w, h, br, 26, .6f * eo);
+        if (!ui::reduced()) gfx::rect(g, x - 8, y - 8, w + 16, h + 16, ui::alpha(ui::A1, (.08f + .07f * std::sin(tt * 2.6f)) * eo), br + 8, 14);
+        gfx::hgrad(g, x - 3, y - 3, w + 6, h + 6, ui::alpha(ui::A1, eo), ui::alpha(ui::A2, eo), br + 3);
+        gfx::hgrad(g, x, y, w, h, ui::alpha(rgb(0x2a0b12), eo), ui::alpha(rgb(0x141418), eo), br);
+        const float cs = 104, cx = x + 12, cy = y + 12, bob = live && !ui::reduced() ? 1.5f * std::sin(tt * 2.6f) : 0.f;
+        gfx::shadow(g, cx, cy + 6, cs, cs, 12, 16, .5f * eo);
+        Navigation::artwork(g, thumbs, thumbsWorker, img, frame, cx - bob, cy - bob, cs + 2 * bob, cs + 2 * bob, true);
+        if (!live) {
+          gfx::rect(g, cx + cs / 2 - 20, cy + cs / 2 - 20, 40, 40, ui::alpha(rgb(0x000000), .6f * eo), 20);
+          if (loading) spinner(g, cx + cs / 2, cy + cs / 2, 10, t);
+          else { gfx::rect(g, cx + cs / 2 - 8, cy + cs / 2 - 9, 5, 18, ui::alpha(ui::TEXT, eo), 2); gfx::rect(g, cx + cs / 2 + 3, cy + cs / 2 - 9, 5, 18, ui::alpha(ui::TEXT, eo), 2); }
+        }
+        const float tx = cx + cs + 16, tw = x + w - 16 - tx;
+        gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, title, tw), tx, y + 16, ui::alpha(ui::TEXT, eo));
+        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, artist, tw), tx, y + 16 + g.fonts[ui::F_KEY].lineH, ui::alpha(ui::MUTED, eo));
+        const float py = y + h - 40;
+        gfx::rect(g, tx, py, tw, 4, ui::alpha(rgb(0xffffff), .18f * eo), 2);
+        gfx::hgrad(g, tx, py, tw * frac, 4, ui::alpha(ui::A1, eo), ui::alpha(ui::A2, eo), 2);
+        if (pl.duration > 0) gfx::text(g, ui::F_TINY, clock(pl.position()) + " / " + clock(pl.duration), tx, py + 12, ui::alpha(ui::FAINT, eo));
+        eq(x + w - 40, py + 10, 18, eo);
+        if (in > .6f) { const float hy = y + h + 10; float hx = hint(g, x, hy, "R3", XG, tr(K::Open)); hint(g, hx, hy, "L3", XG, tr(K::PipClose)); }
+      } else if (st == 2) {
+        const float D = 132, R = D / 2, cx = mmini.x + R, cy = mmini.y + R, sc = .7f + .3f * eo;
+        static float spin = 0; if (live && !ui::reduced()) spin += .035f * ui::dt60;
+        // etiqueta con el título a la izquierda: aparece al abrir y al cambiar de canción, luego se esconde
+        if (tagShow > .02f) {
+          const float tw = std::min(300.f, std::max(gfx::textWidth(g, ui::F_KEY, title), gfx::textWidth(g, ui::F_SMALL, artist)) + 70), th = 86;
+          const float right = mmini.x < ui::W / 2 ? 0.f : 1.f;  // del lado con más espacio
+          const float lx = right > 0 ? cx - tw + 10 : cx - 10, ly = cy - th / 2, a = tagShow * eo;
+          gfx::shadow(g, lx, ly + 6, tw, th, th / 2, 18, .45f * a);
+          gfx::rect(g, lx, ly, tw, th, ui::alpha(rgb(0x141418), .96f * a), th / 2);
+          const float t0 = right > 0 ? lx + 22 : lx + 82, w0 = tw - 104;
+          gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, title, w0), t0, ly + 12, ui::alpha(ui::TEXT, a));
+          gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, artist, w0), t0, ly + 12 + g.fonts[ui::F_KEY].lineH, ui::alpha(ui::MUTED, a));
+          float hx = hint(g, t0, ly + th - 32, "R3", XG, tr(K::Open)); hint(g, hx, ly + th - 32, "L3", XG, tr(K::PipClose));
+        }
+        const float r = R * sc;
+        gfx::shadow(g, cx - r, cy - r + 8, 2 * r, 2 * r, r, 26, .65f * eo);
+        if (!ui::reduced()) gfx::rect(g, cx - r - 12, cy - r - 12, 2 * r + 24, 2 * r + 24, ui::alpha(ui::A1, (.10f + .08f * std::sin(tt * 2.4f)) * eo), r + 12, 16);
+        gfx::arc(g, cx, cy, r + 7, 5, 1, ui::alpha(rgb(0xffffff), .14f * eo), ui::alpha(rgb(0xffffff), .14f * eo));
+        gfx::arc(g, cx, cy, r + 7, 5, std::max(.01f, frac), ui::alpha(ui::A1, eo), ui::alpha(ui::A2, eo));
+        gfx::rect(g, cx - r, cy - r, 2 * r, 2 * r, ui::alpha(rgb(0x0c0c0e), eo), r);
+        for (int k = 0; k < 5; ++k) gfx::arc(g, cx, cy, r * (.56f + k * .085f), 1.2f, 1, ui::alpha(rgb(0xffffff), .07f * eo), ui::alpha(rgb(0xffffff), .07f * eo));
+        for (int k = 0; k < 2; ++k) {  // brillo que gira: así se ve que el disco da vueltas
+          const float ang = spin + k * 3.14159f, ca = std::cos(ang), sa = std::sin(ang);
+          gfx::strokeSegment(g, cx + ca * r * .55f, cy + sa * r * .55f, cx + ca * r * .9f, cy + sa * r * .9f, 3, ui::alpha(rgb(0xffffff), .16f * eo));
+        }
+        const float lr = r * .42f;
+        Navigation::artwork(g, thumbs, thumbsWorker, img, frame, cx - lr, cy - lr, 2 * lr, 2 * lr, true, true);
+        gfx::rect(g, cx - 5, cy - 5, 10, 10, ui::alpha(rgb(0x0c0c0e), eo), 5);
+        if (!live) {
+          gfx::rect(g, cx - 20, cy - 20, 40, 40, ui::alpha(rgb(0x000000), .6f * eo), 20);
+          if (loading) spinner(g, cx, cy, 10, t);
+          else { gfx::rect(g, cx - 8, cy - 9, 5, 18, ui::alpha(ui::TEXT, eo), 2); gfx::rect(g, cx + 3, cy - 9, 5, 18, ui::alpha(ui::TEXT, eo), 2); }
+        }
+        if (live && !ui::reduced()) for (int k = 0; k < 2; ++k) {  // notas que salen volando
+          const float ph = std::fmod(tt / 2.6f + k * .5f, 1.f), a = (ph < .15f ? ph / .15f : 1 - (ph - .15f) / .85f) * eo;
+          const float nx = cx - r * .5f - 30 * ph + k * 24, ny = cy - r * .6f - 90 * ph;
+          const Color nc = ui::alpha(k ? ui::A1 : ui::A2, a);
+          gfx::rect(g, nx - 5, ny - 4, 10, 8, nc, 4); gfx::rect(g, nx + 3, ny - 20, 2.5f, 17, nc, 1);
+          gfx::strokeSegment(g, nx + 4, ny - 20, nx + 11, ny - 15, 2.5f, nc);
+        }
+      } else {
+        const float h = 52, cs = 40, open = tagShow;
+        const float hintsW = (gfx::textWidth(g, ui::F_SMALL, tr(K::Open)) + gfx::textWidth(g, ui::F_SMALL, tr(K::PipClose)) + 130) * open;
+        const std::string line = artist.empty() ? title : title + "  \xC2\xB7  " + artist;
+        const float textW = std::min(360.f, gfx::textWidth(g, ui::F_SMALL, line)), w = 8 + cs + 14 + textW + 16 + 22 + 18 + hintsW;
+        const float x = (ui::W - w) / 2, y = 10 - (1 - eo) * 70;
+        gfx::shadow(g, x, y + 8, w, h, h / 2, 22, .6f * eo);
+        gfx::rect(g, x - 1, y - 1, w + 2, h + 2, ui::alpha(rgb(0x2b2b31), eo), h / 2 + 1);
+        gfx::rect(g, x, y, w, h, ui::alpha(rgb(0x000000), eo), h / 2);
+        gfx::rect(g, x + h / 2, y + h - 3, (w - h) * frac, 2, ui::alpha(ui::A1, .9f * eo), 1);
+        Navigation::artwork(g, thumbs, thumbsWorker, img, frame, x + 6, y + 6, cs, cs, true, true);
+        if (!live) { gfx::rect(g, x + 6, y + 6, cs, cs, ui::alpha(rgb(0x000000), .55f * eo), cs / 2);
+          if (loading) spinner(g, x + 6 + cs / 2, y + 6 + cs / 2, 8, t);
+          else { gfx::rect(g, x + 6 + cs / 2 - 6, y + 6 + cs / 2 - 7, 4, 14, ui::alpha(ui::TEXT, eo), 1.5f); gfx::rect(g, x + 6 + cs / 2 + 2, y + 6 + cs / 2 - 7, 4, 14, ui::alpha(ui::TEXT, eo), 1.5f); } }
+        const float tx = x + 8 + cs + 14;
+        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, line, textW + 1), tx, y + (h - g.fonts[ui::F_SMALL].lineH) / 2, ui::alpha(ui::TEXT, eo));
+        eq(tx + textW + 16, y + 17, 18, eo);
+        if (open > .05f) {
+          const float hx0 = tx + textW + 16 + 22 + 18;
+          float hx = hint(g, hx0, y + 14, "R3", XG, tr(K::Open)); hint(g, hx, y + 14, "L3", XG, tr(K::PipClose));
+        }
       }
     }
     if (!toast.empty() && now < toastUntil) {

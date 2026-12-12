@@ -33,6 +33,7 @@ struct Settings {
   int animations = 0;  // 0 completas (sempre), 1 automáticas, 2 reduzidas, 3 desligadas (ui::fxSetting)
   int uiSounds = 2;  // 0 desligado, 1 clássico, 2 bolha (uisound::Theme)
   bool rgbSelector = true;  // seletor de cartões/categorias: RGB animado ou branco clássico
+  int musicMini = 1;  // 6.5: mini reproductor de música en segundo plano: 0 apagado, 1 tarjeta, 2 disco, 3 isla arriba
   int menuIcons = 2;  // 6.3: ícones do menu lateral: 0 clássico, 1 multimídia, 2 gamer, 3 mosaicos de cor
   bool musicLevel = true, musicVisual = true, musicSync = true, visBars = false, visAura = true, visPulse = true, visEq = true; int musicFade = 6, musicButtons = 1;  // 6.2: barras apagadas y transición de 6 s por defecto  // 5.7.7: volumen igualado y transición entre canciones (0, 3, 6, 10 s)
   bool seekPreview = true, mostWatched = true;  // 5.7.2: miniatura ao adiantar e curva "lo más visto" na barra
@@ -80,6 +81,7 @@ struct Settings {
         else if (key == "shorts") hideShorts = val == "hide";
         else if (key == "error_reports") errorReports = val != "off";
         else if (key == "selector") rgbSelector = val != "classic";
+        else if (key == "music_mini") musicMini = val == "off" ? 0 : val == "disc" ? 2 : val == "island" ? 3 : 1;
         else if (key == "menu_icons") menuIcons = val == "classic" ? 0 : val == "media" ? 1 : val == "tiles" ? 3 : 2;
         else if (key == "seek_preview") seekPreview = val != "off";
         else if (key == "most_watched") mostWatched = val != "off";
@@ -181,6 +183,7 @@ struct Settings {
                             hintStyle == 0 ? "classic" : hintStyle == 1 ? "mini" : hintStyle == 3 ? "animated" : "pointer") > 0;
     ok = ok && std::fprintf(f,"shorts=%s\nerror_reports=%s\nui_sounds=%s\nselector=%s\nplayer_bar=%s\nandroid_color=%s\n",hideShorts ? "hide" : "row",errorReports ? "on" : "off",uiSounds == 0 ? "off" : uiSounds == 2 ? "bubble" : "classic",rgbSelector ? "rgb" : "classic",barNames[std::clamp(playerBar,0,5)],colorNames[std::clamp(androidColor,0,4)]) > 0;
     ok = ok && std::fprintf(f,"music_level=%s\nmusic_fade=%d\nmusic_visual=%s\nmusic_sync=%s\nmusic_buttons=%d\nvis_bars=%s\nvis_aura=%s\nvis_pulse=%s\nvis_eq=%s\n",musicLevel ? "on" : "off",musicFade,musicVisual ? "on" : "off",musicSync ? "on" : "off",musicButtons,visBars ? "on" : "off",visAura ? "on" : "off",visPulse ? "on" : "off",visEq ? "on" : "off") > 0;
+    { static const char* const miniNames[4] = {"off", "card", "disc", "island"}; ok = ok && std::fprintf(f, "music_mini=%s\n", miniNames[std::clamp(musicMini, 0, 3)]) > 0; }
     { static const char* const iconNames[4] = {"classic", "media", "gamer", "tiles"}; ok = ok && std::fprintf(f, "menu_icons=%s\n", iconNames[std::clamp(menuIcons, 0, 3)]) > 0; }
     if (std::fclose(f) != 0) ok = false;
     if (ok) ok = std::rename(tmp.c_str(), dest.c_str()) == 0;

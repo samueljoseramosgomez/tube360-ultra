@@ -727,6 +727,12 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(MusicVisualHelp, "Bars and a glow that dance with the song on the Music screen.", "Barras e brilho que dançam com a música na tela da Música.", "Barras y brillo que bailan con la canción en la pantalla de Música.") \
   X(SettingMusicSync, "Synced lyrics (karaoke)", "Letra sincronizada (karaokê)", "Letra sincronizada (karaoke)") \
   X(MusicSyncHelp, "Karaoke looks up the song title and artist on lrclib.net to get lyrics with timing.", "O karaokê procura o título e o artista em lrclib.net para ter a letra com tempo.", "El karaoke busca el título y el artista en lrclib.net para tener la letra con tiempos.") \
+  X(SettingMusicMini, "Background mini player", "Miniplayer em segundo plano", "Mini reproductor en segundo plano") \
+  X(MusicMiniOff, "Off", "Desligado", "Apagado") \
+  X(MusicMiniCard, "Floating card", "Cartão flutuante", "Tarjeta flotante") \
+  X(MusicMiniDisc, "Spinning disc", "Disco girando", "Disco giratorio") \
+  X(MusicMiniIsland, "Top island", "Ilha no topo", "Isla arriba") \
+  X(MusicMiniHelp, "Press B on the song screen and the music keeps playing while you browse. R3 opens the song, L3 stops it; the card and the disc move with the right stick.", "Aperte B na tela da música e ela continua tocando enquanto você navega. R3 abre a música, L3 para; o cartão e o disco se movem com o analógico direito.", "Pulsa B en la pantalla de la canción y la música sigue sonando mientras navegas. R3 abre la canción, L3 la para; la tarjeta y el disco se mueven con el stick derecho.") \
   X(SettingMusicButtons, "Song buttons", "Botões da música", "Botones de la canción") \
   X(SettingMenuIcons, "Menu icons", "Ícones do menu", "Iconos del menú") \
   X(MenuIconsClassic, "Classic", "Clássico", "Clásico") \
