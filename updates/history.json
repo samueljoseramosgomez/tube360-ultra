@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61302,
+   "version": "6.5.2",
+   "notes": {
+    "en": "Mini player fixes: the music keeps playing and moves to the next song, and the side menu no longer closes it.",
+    "pt": "Correções do miniplayer: a música continua tocando e passa para a próxima, e o menu lateral não o fecha mais.",
+    "es": "Correcciones del mini reproductor: la música sigue sonando y pasa a la siguiente, y el menú lateral ya no lo quita."
+   }
+  },
+  {
    "build": 61301,
    "version": "6.5.1",
    "notes": {

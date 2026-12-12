@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61301,
-  "version": "6.5.1",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.5.1/tube360.xex",
+  "build": 61302,
+  "version": "6.5.2",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.5.2/tube360.xex",
   "size": 16257024,
-  "sha256": "eb4cf245a5cf39d2cfe7855817751800d70dace803a3fd738d94e7b6a11a2891",
+  "sha256": "dcaf7b8c9faa823efb02495381a6477e6020c1cda2c7287804e60407c5be3437",
   "notes": {
-    "en": "The music mini player, Phone menu and Karaoke/Party hints now fit on 4:3 and SD TVs and with large text.",
-    "pt": "O miniplayer de música, o menu Celular e as dicas de Karaokê/Festa agora cabem em TVs 4:3 e SD e com texto grande.",
-    "es": "El mini reproductor de música, el menú Teléfono y las pistas de Karaoke/Fiesta ahora caben en TVs 4:3 y SD y con texto grande."
+    "en": "Mini player fixes: the music keeps playing and moves to the next song, and the side menu no longer closes it.",
+    "pt": "Correções do miniplayer: a música continua tocando e passa para a próxima, e o menu lateral não o fecha mais.",
+    "es": "Correcciones del mini reproductor: la música sigue sonando y pasa a la siguiente, y el menú lateral ya no lo quita."
   }
 }

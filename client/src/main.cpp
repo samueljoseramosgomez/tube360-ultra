@@ -4068,7 +4068,8 @@ int run(int argc, char** argv) {
     if (screen == SEARCH) screen = searchBack;
     openNav(searchMusic ? "music_search" : "search", "", q, searchMusic, searchMusic ? yt::search::Filters{} : searchUI.filters);
   };
-  auto goHome = [&]() { nav.pages.clear(); nav.musicSession = false; inResults = false; zone = 0; scroll = 0; railFocus = false; screen = HOME; };
+  // 6.5.2: com o mini de música tocando, a sessão continua (senão Início/Suscripciones/Biblioteca/Música o fechavam)
+  auto goHome = [&]() { nav.pages.clear(); if (!mmini.on) nav.musicSession = false; inResults = false; zone = 0; scroll = 0; railFocus = false; screen = HOME; };
   uint64_t musicTokenRevision = ~uint64_t(0);
   bool musicAccountActive = false;
   std::string musicAccess;
@@ -4888,6 +4889,7 @@ int run(int argc, char** argv) {
     }
     if (mmini.on && (screen == PLAYER || settings.musicMini == 0 || !nav.musicSession)) {
       mmini.on = false;  // abrió la canción, apagó la opción o la música terminó por otro camino
+      LOG("musica mini: se apaga (pantalla %d, opcion %d, sesion %d, cola local %d, estado %d)", int(screen), settings.musicMini, int(nav.musicSession), int(nav.localQueue), int(pl.state));
       if (screen != PLAYER && nav.musicSession && nav.localQueue) { const Screen keep = screen; const bool rf = railFocus; leaveMusic(); screen = keep; railFocus = rf; }
     }
     if (mmini.on) {
@@ -6211,7 +6213,7 @@ int run(int argc, char** argv) {
 #endif
     gfx::begin(g);
     g.clearColor = ui::BG;  // o fundo vem da limpeza do quadro, sem pintar um retângulo de tela cheia
-    if (screen == PLAYER || pip.on) {
+    if (screen == PLAYER || pip.on || mmini.on) {  // take() também move o reprodutor (áudio, estado): o mini de música precisa dele
       if (player::Frame* f = pl.take()) {
         if (f->surface) gfx::videoUse(g,videoTex,f->surface,f->pts);
         else {
