@@ -725,6 +725,26 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(GroupYtMusic, "YT Music", "YT Music", "YT Music") \
   X(SettingMusicVisual, "Visualizer", "Visualizador", "Visualizador") \
   X(MusicVisualHelp, "Bars and a glow that dance with the song on the Music screen.", "Barras e brilho que dançam com a música na tela da Música.", "Barras y brillo que bailan con la canción en la pantalla de Música.") \
+  X(SettingSurroundLevel, "Surround depth", "Envolvência", "Envolvente") \
+  X(SurroundLevelClassic, "Classic (as before)", "Clássico (como antes)", "Clásico (como antes)") \
+  X(SurroundLevelNormal, "Normal", "Normal", "Normal") \
+  X(SurroundLevelIntense, "Intense", "Intenso", "Intenso") \
+  X(SurroundLevelHelp, "Normal and Intense send more ambience and side sounds to the rear speakers, each one slightly different, so the sound wraps around you. Classic is the previous sound, in case something sounds wrong.", "Normal e Intenso mandam mais ambiente e sons dos lados para os alto-falantes traseiros, cada um um pouco diferente, para o som te envolver. Clássico é o som anterior, caso algo soe estranho.", "Normal e Intenso mandan más ambiente y sonidos de los lados a los parlantes traseros, cada uno un poco distinto, para que el sonido te envuelva. Clásico es el sonido anterior, por si algo suena raro.") \
+  X(SettingSpeakerTest, "Speaker test", "Teste dos alto-falantes", "Prueba de parlantes") \
+  X(SpeakerTestStart, "Press A", "Aperte A", "Pulsa A") \
+  X(SpeakerTestStop, "Playing · A stops", "Tocando · A para", "Sonando · A detiene") \
+  X(SpeakerTestHelp, "A noise plays on each speaker in turn. Check that each one sounds from the right place and at a similar volume; fix it with the levels below.", "Um ruído toca em cada alto-falante, um de cada vez. Veja se cada um soa no lugar certo e com volume parecido; ajuste com os níveis abaixo.", "Suena un ruido en cada parlante, uno a la vez. Revisa que cada uno suene en su lugar y con volumen parecido; ajústalo con los niveles de abajo.") \
+  X(SettingSpkCenter, "Center level", "Nível do centro", "Nivel del centro") \
+  X(SettingSpkRear, "Rear level", "Nível traseiro", "Nivel traseros") \
+  X(SettingSpkSub, "Subwoofer level", "Nível do subwoofer", "Nivel del subwoofer") \
+  X(SpkLevelHelp, "Left and right change the level (±6 dB) and play that speaker so you can compare it with the front ones.", "Esquerda e direita mudam o nível (±6 dB) e tocam esse alto-falante para comparar com os da frente.", "Izquierda y derecha cambian el nivel (±6 dB) y hacen sonar ese parlante para compararlo con los de adelante.") \
+  X(SpkFL, "Front left", "Frontal esquerdo", "Frontal izquierdo") \
+  X(SpkFR, "Front right", "Frontal direito", "Frontal derecho") \
+  X(SpkC, "Center", "Centro", "Centro") \
+  X(SpkLFE, "Subwoofer", "Subwoofer", "Subwoofer") \
+  X(SpkBL, "Rear left", "Traseiro esquerdo", "Trasero izquierdo") \
+  X(SpkBR, "Rear right", "Traseiro direito", "Trasero derecho") \
+  X(SpkRears, "Rear", "Traseiros", "Traseros") \
   X(SettingMusicSync, "Synced lyrics (karaoke)", "Letra sincronizada (karaokê)", "Letra sincronizada (karaoke)") \
   X(MusicSyncHelp, "Karaoke looks up the song title and artist on lrclib.net to get lyrics with timing.", "O karaokê procura o título e o artista em lrclib.net para ter a letra com tempo.", "El karaoke busca el título y el artista en lrclib.net para tener la letra con tiempos.") \
   X(SettingMusicMini, "Background mini player", "Miniplayer em segundo plano", "Mini reproductor en segundo plano") \

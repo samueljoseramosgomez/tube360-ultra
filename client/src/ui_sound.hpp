@@ -231,6 +231,28 @@ struct Player {
         notes[UPD_CANCEL] = {{784, 700, 90, 0.4f, 0, 40}, {523, 466, 160, 0.42f, 85, -40}};
     }
 
+    // 6.6: prueba de altavoces (Configurações → Som): ruído rosa de 1 s num canal do 5.1 (ch: 0 FL, 1 FR, 2 C, 3 LFE,
+    // 4 BL, 5 BR), como nos receivers. No subwoofer, só graves abaixo de ~90 Hz. gain: o nível escolhido (fator).
+    // Toca mesmo com os sons da interface desligados; fora do 5.1 não faz nada.
+    void testTone(int mask, float gain) {  // mask: bits dos canais (1 << ch)
+        if (!stream || channels != 6 || !(mask & 0x3F)) return;
+        const size_t n = size_t(rate * 1.0), fade = size_t(rate * 0.03);
+        std::vector<float> buf(n * 6, 0.f);
+        uint32_t seed = 0x1234567u; float b0 = 0, b1 = 0, b2 = 0, l1 = 0, l2 = 0;
+        const float aSub = 1 - std::exp(-6.2831853f * 90.f / rate);
+        for (size_t i = 0; i < n; ++i) {
+            seed = seed * 1664525u + 1013904223u;
+            const float w = float(int32_t(seed)) / 2147483648.f;
+            b0 = 0.99765f * b0 + w * 0.0990460f; b1 = 0.96300f * b1 + w * 0.2965164f; b2 = 0.57000f * b2 + w * 1.0526913f;  // rosa (Kellet)
+            float v = (b0 + b1 + b2 + w * 0.1848f) * 0.11f;
+            l1 += aSub * (v - l1); l2 += aSub * (l1 - l2);
+            const float env = i < fade ? float(i) / fade : i + fade > n ? float(n - i) / fade : 1.f;
+            for (int ch = 0; ch < 6; ++ch) if (mask >> ch & 1) buf[i * 6 + size_t(ch)] = std::clamp((ch == 3 ? l2 * 4.f : v) * env * gain, -1.f, 1.f);
+        }
+        SDL_ClearAudioStream(stream);
+        SDL_SetAudioStreamFrequencyRatio(stream, 1.f);
+        SDL_PutAudioStreamData(stream, buf.data(), int(buf.size() * sizeof(float)));
+    }
     // pitch > 1 sobe o tom (p. ej. segundo a posição no menu); SDL reamostra o búfer pronto.
     void play(Kind kind, float pitch = 1) {
         if (theme == THEME_OFF || !stream) return;

@@ -48,6 +48,8 @@ struct Settings {
   unsigned seenBuild = 0;  // última versão aberta; menor que a atual = acabou de atualizar
   bool existed = false;  // settings.txt já existia (instalação nova não mostra o "obrigado")
   int surround = 1;  // modo de som: 0 estéreo, 1 estéreo amplo, 2 fones 3D, 3 5.1 (audio::Mode)
+  int surroundLevel = 1;  // 6.6: envolvente 0 clássico (como antes), 1 normal, 2 intenso
+  int spkCenter = 0, spkRear = 0, spkSub = 0;  // 6.6: níveis do 5.1 em dB (-6..+6)
   std::string captionLang;
 
   void load(const std::string& dir) {
@@ -96,6 +98,10 @@ struct Settings {
         else if (key == "music_fade") { int v = std::atoi(val.c_str()); musicFade = v >= 10 ? 10 : v >= 6 ? 6 : v >= 3 ? 3 : 0; }
         else if (key == "hint_style") hintStyle = val == "classic" ? 0 : val == "mini" ? 1 : val == "animated" ? 3 : 2;
         else if (key == "settings_layout") settingsLayout = val == "tabs" ? 0 : val == "categories" ? 1 : 2;
+        else if (key == "surround_level") surroundLevel = val == "classic" ? 0 : val == "intense" ? 2 : 1;
+        else if (key == "spk_center") spkCenter = std::clamp(std::atoi(val.c_str()), -6, 6);
+        else if (key == "spk_rear") spkRear = std::clamp(std::atoi(val.c_str()), -6, 6);
+        else if (key == "spk_sub") spkSub = std::clamp(std::atoi(val.c_str()), -6, 6);
         else if (key == "audio_channels") surround = val == "5.1" ? 3 : val == "3d" ? 2 : val == "wide" ? 1 : 0;
         else if (key == "intro") {
           const char* names[] = {"off","particles","rings","warp","sweep","orb","tv","bounce","fireworks","random"};
@@ -173,6 +179,7 @@ struct Settings {
       ok = ok && std::fprintf(f,"intro=%s\n",names[std::clamp(intro,0,9)]) > 0;
     }
     ok = ok && std::fprintf(f,"settings_layout=%s\n",settingsLayout == 0 ? "tabs" : settingsLayout == 1 ? "categories" : "tiles") > 0;
+    { static const char* const lv[3] = {"classic", "normal", "intense"}; ok = ok && std::fprintf(f, "surround_level=%s\nspk_center=%d\nspk_rear=%d\nspk_sub=%d\n", lv[std::clamp(surroundLevel, 0, 2)], spkCenter, spkRear, spkSub) > 0; }
     ok = ok && std::fprintf(f,"audio_channels=%s\n",surround == 3 ? "5.1" : surround == 2 ? "3d" : surround == 1 ? "wide" : "stereo") > 0;
     ok = ok && std::fprintf(f,"volume=%d\nfps=%d\nseen_build=%u\n",volume,fps,seenBuild) > 0;
     ok = ok && std::fprintf(f,"monitor=%s\n",monitor == 2 ? "full" : monitor == 1 ? "compact" : "off") > 0;

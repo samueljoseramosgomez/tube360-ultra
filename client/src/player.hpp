@@ -494,7 +494,7 @@ struct Player {
       return SDL_PutAudioStreamData(audio, spatialBuf.data(), frames * 2 * int(sizeof(float)));
     }
     if (upmixBuf.size() < size_t(frames) * 6) upmixBuf.resize(size_t(frames) * 6);
-    upmix.run(pcm, frames, upmixBuf.data());
+    upmix.run(pcm, frames, upmixBuf.data(), m == audio::SURROUND51);
     if (m == audio::SURROUND51) return SDL_PutAudioStreamData(audio, upmixBuf.data(), frames * 6 * int(sizeof(float)));
     binaural.run(upmixBuf.data(), frames, spatialBuf.data());
     return SDL_PutAudioStreamData(audio, spatialBuf.data(), frames * 2 * int(sizeof(float)));

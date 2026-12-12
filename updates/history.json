@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61400,
+   "version": "6.6.0",
+   "notes": {
+    "en": "Deeper 5.1: surround depth (Classic, Normal, Intense), speaker test and center, rear and subwoofer levels.",
+    "pt": "5.1 mais envolvente: envolvência (Clássico, Normal, Intenso), teste dos alto-falantes e níveis do centro, traseiros e subwoofer.",
+    "es": "5.1 más envolvente: Envolvente (Clásico, Normal, Intenso), prueba de parlantes y niveles del centro, traseros y subwoofer."
+   }
+  },
+  {
    "build": 61302,
    "version": "6.5.2",
    "notes": {

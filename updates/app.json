@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61302,
-  "version": "6.5.2",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.5.2/tube360.xex",
-  "size": 16257024,
-  "sha256": "dcaf7b8c9faa823efb02495381a6477e6020c1cda2c7287804e60407c5be3437",
+  "build": 61400,
+  "version": "6.6.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.6/tube360.xex",
+  "size": 16273408,
+  "sha256": "d7e2ded1a48dcde4cda173ae02b4ea030e4e6c9a27bc18c0c991048926693b0d",
   "notes": {
-    "en": "Mini player fixes: the music keeps playing and moves to the next song, and the side menu no longer closes it.",
-    "pt": "Correções do miniplayer: a música continua tocando e passa para a próxima, e o menu lateral não o fecha mais.",
-    "es": "Correcciones del mini reproductor: la música sigue sonando y pasa a la siguiente, y el menú lateral ya no lo quita."
+    "en": "Deeper 5.1: surround depth (Classic, Normal, Intense), speaker test and center, rear and subwoofer levels.",
+    "pt": "5.1 mais envolvente: envolvência (Clássico, Normal, Intenso), teste dos alto-falantes e níveis do centro, traseiros e subwoofer.",
+    "es": "5.1 más envolvente: Envolvente (Clásico, Normal, Intenso), prueba de parlantes y niveles del centro, traseros y subwoofer."
   }
 }
