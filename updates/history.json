@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61301,
+   "version": "6.5.1",
+   "notes": {
+    "en": "The music mini player, Phone menu and Karaoke/Party hints now fit on 4:3 and SD TVs and with large text.",
+    "pt": "O miniplayer de música, o menu Celular e as dicas de Karaokê/Festa agora cabem em TVs 4:3 e SD e com texto grande.",
+    "es": "El mini reproductor de música, el menú Teléfono y las pistas de Karaoke/Fiesta ahora caben en TVs 4:3 y SD y con texto grande."
+   }
+  },
+  {
    "build": 61300,
    "version": "6.5.0",
    "notes": {

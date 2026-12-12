@@ -3695,6 +3695,9 @@ int run(int argc, char** argv) {
   struct Pip { bool on = false; int mode = 0; float x = -1, y = -1; uint64_t at = 0; } pip;
   // 6.5: mini reproductor de música en segundo plano. advance: el próximo startVideo es la cola avanzando y sigue en el mini.
   struct MusicMini { bool on = false, advance = false; int style = 0; float x = -1, y = -1; uint64_t at = 0, songAt = 0; std::string songId; } mmini;
+  // altura da tarjeta e da isla conforme a fonte (texto grande e TV SD têm letras maiores)
+  auto miniCardH = [&]() { return std::max(128.f, 16 + g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_SMALL].lineH + 14 + 4 + 8 + g.fonts[ui::F_TINY].lineH + 14); };
+  auto miniHintH = [&]() { return ui::large ? std::max(36.f, g.fonts[ui::F_TINY].size + 10) : 24.f; };
   float stickX = 0, stickY = 0;  // analógico direito (-1..1, já com zona morta)
   int& quality = settings.quality;
   quality=720;
@@ -4890,10 +4893,11 @@ int run(int argc, char** argv) {
     if (mmini.on) {
       // 6.5: mini reproductor de música: R3 vuelve a la canción, L3 la para; tarjeta y disco se mueven con el stick derecho
       const int st = std::clamp(settings.musicMini, 1, 3);
-      const float mw = st == 1 ? 384 : 132, mh = st == 1 ? 128 + 40 : 132;
+      const float mw = st == 1 ? std::min(384.f + (ui::large ? 40.f : 0.f), ui::W - 48) : 132, mh = st == 1 ? miniCardH() + 10 + miniHintH() : 132;
+      const float bottomBar = 64 + (ui::large ? 12 : 0);  // as dicas da tela ficam embaixo: o mini não as cobre
       if (st != 3 && (stickX != 0 || stickY != 0)) { mmini.x += stickX * 16 * ui::dt60; mmini.y += stickY * 16 * ui::dt60; }
-      if (mmini.x < 0 || mmini.style != st) { mmini.style = st; mmini.x = ui::W - mw - 32; mmini.y = ui::H - mh - (st == 1 ? 30 : 70); }
-      mmini.x = std::clamp(mmini.x, 24.f, ui::W - mw - 24); mmini.y = std::clamp(mmini.y, 24.f, ui::H - mh - 24);
+      if (mmini.x < 0 || mmini.style != st) { mmini.style = st; mmini.x = ui::W - mw - 32; mmini.y = ui::H - mh - bottomBar; }
+      mmini.x = std::clamp(mmini.x, 24.f, std::max(24.f, ui::W - mw - 24)); mmini.y = std::clamp(mmini.y, 24.f, std::max(24.f, ui::H - mh - bottomBar));
       if (in.hit(Input::RS)) {
         mmini.on = false; uiSound.play(uisound::SELECT); LOG("musica mini: abrir la cancion");
         backTo = screen; screen = PLAYER; nav.musicNow = true; railFocus = false; playerUI.reset(SDL_GetTicks());
@@ -7360,7 +7364,7 @@ int run(int argc, char** argv) {
       const NowLayout L = nowLayout(g.rtlText);
       const bool queue = nav.nowZone == MusicNavigation::ZoneQueue, move = queue && nav.tab == 0 && nav.localQueue;
       struct NowHint { const char* btn; Color c; std::string text; int priority; bool hot = false, fresh = false; };  // 6.4: hot = pílula animada (Karaoke, Fiesta); fresh = ainda dá +EXP na primeira vez
-      std::vector<NowHint> row = {{"A", XA, tr(K::Open), 0}, {"B", XB, tr(K::Back), 0}, {"Start", XG, tr(pl.paused ? K::Resume : K::Pause), 0},
+      std::vector<NowHint> row = {{"A", XA, tr(K::Open), 0}, {"B", XB, tr(K::Back), 0}, {"Start", XG, tr(pl.paused ? K::Resume : K::Pause), 1},  // 6.5.1: sem espaço, sai antes de Karaoke e Fiesta (o Play grande pausa)
                                   {"LB RB", XG, tr(K::CtlPrevNext), 2}, {"LT RT", XG, tr(K::ShelfTabs), 3},
                                   {"View", XG, tr(move ? K::MusicMoveTrack : K::CtlSongVideo), 1}, {"Y", XY, tr(K::Karaoke), 1, true, progress.firstTryOpen(0)}};
       if (!(queue && nav.tab == 2 && nav.localQueue)) row.push_back({"X", XX, tr(K::Party), 1, true, progress.firstTryOpen(1)});
@@ -7372,6 +7376,11 @@ int run(int argc, char** argv) {
       while (row.size() > 3 && ui::X0 + widthOf() > ui::W - 48) {
         size_t drop = 0;
         for (size_t k = 1; k < row.size(); ++k) if (row[k].priority > row[drop].priority) drop = k;
+        if (row[drop].priority <= 1) {  // antes de tirar uma pista, tira o selo "+20 EXP" (Karaoke e Fiesta continuam à vista)
+          bool shrunk = false;
+          for (auto& h : row) if (h.fresh) { h.fresh = false; shrunk = true; break; }
+          if (shrunk) continue;
+        }
         row.erase(row.begin() + (long)drop);
       }
       float hx = ui::X0;
@@ -8444,7 +8453,8 @@ int run(int argc, char** argv) {
           if (!castCode.empty()) gfx::textGrad(g, ui::F_BIG, castCode, cx, yy - 2, ui::A1, ui::A2);
           else gfx::text(g, ui::F_SMALL, tr(K::CastLoading), cx, yy + 4, ui::FAINT);
           yy += bigH + 2;
-          gfx::textBox(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, std::string(tr(K::CastChoose)) + "YouTube 360.", ccw), cx, yy, ccw, ui::MUTED);
+          // só se couber acima da linha de estado (4:3 com texto grande deixa o cartão baixo)
+          if (yy + tyH + 6 <= cy0 + ch - cp - tyH) gfx::textBox(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, std::string(tr(K::CastChoose)) + "YouTube 360.", ccw), cx, yy, ccw, ui::MUTED);
         }
         // estado do celular, no pé do cartão
         const std::string phoneLabel = !castWho.empty() ? tr(K::PhoneConnected) + castWho : std::string(tr(phoneStatus.online ? K::NoPhone : K::CastOffline));
@@ -8580,12 +8590,12 @@ int run(int argc, char** argv) {
       auto clock = [&](double s) { int v = int(std::max(0.0, s)); char b[16]; std::snprintf(b, sizeof b, "%d:%02d", v / 60, v % 60); return std::string(b); };
       const int st = std::clamp(settings.musicMini, 1, 3);
       if (st == 1) {
-        const float w = 384, h = 128, x = mmini.x, y = mmini.y + (1 - eo) * 24, br = 16;
+        const float w = std::min(384.f + (ui::large ? 40.f : 0.f), ui::W - 48), h = miniCardH(), x = mmini.x, y = mmini.y + (1 - eo) * 24, br = 16;
         gfx::shadow(g, x, y + 10, w, h, br, 26, .6f * eo);
         if (!ui::reduced()) gfx::rect(g, x - 8, y - 8, w + 16, h + 16, ui::alpha(ui::A1, (.08f + .07f * std::sin(tt * 2.6f)) * eo), br + 8, 14);
         gfx::hgrad(g, x - 3, y - 3, w + 6, h + 6, ui::alpha(ui::A1, eo), ui::alpha(ui::A2, eo), br + 3);
         gfx::hgrad(g, x, y, w, h, ui::alpha(rgb(0x2a0b12), eo), ui::alpha(rgb(0x141418), eo), br);
-        const float cs = 104, cx = x + 12, cy = y + 12, bob = live && !ui::reduced() ? 1.5f * std::sin(tt * 2.6f) : 0.f;
+        const float cs = std::min(h - 24, w * .34f), cx = x + 12, cy = y + (h - cs) / 2, bob = live && !ui::reduced() ? 1.5f * std::sin(tt * 2.6f) : 0.f;
         gfx::shadow(g, cx, cy + 6, cs, cs, 12, 16, .5f * eo);
         Navigation::artwork(g, thumbs, thumbsWorker, img, frame, cx - bob, cy - bob, cs + 2 * bob, cs + 2 * bob, true);
         if (!live) {
@@ -8596,18 +8606,19 @@ int run(int argc, char** argv) {
         const float tx = cx + cs + 16, tw = x + w - 16 - tx;
         gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, title, tw), tx, y + 16, ui::alpha(ui::TEXT, eo));
         gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, artist, tw), tx, y + 16 + g.fonts[ui::F_KEY].lineH, ui::alpha(ui::MUTED, eo));
-        const float py = y + h - 40;
+        const float py = y + h - 14 - g.fonts[ui::F_TINY].lineH - 12;
         gfx::rect(g, tx, py, tw, 4, ui::alpha(rgb(0xffffff), .18f * eo), 2);
         gfx::hgrad(g, tx, py, tw * frac, 4, ui::alpha(ui::A1, eo), ui::alpha(ui::A2, eo), 2);
         if (pl.duration > 0) gfx::text(g, ui::F_TINY, clock(pl.position()) + " / " + clock(pl.duration), tx, py + 12, ui::alpha(ui::FAINT, eo));
-        eq(x + w - 40, py + 10, 18, eo);
+        eq(x + w - 40, py + 10, std::min(18.f, g.fonts[ui::F_TINY].lineH), eo);
         if (in > .6f) { const float hy = y + h + 10; float hx = hint(g, x, hy, "R3", XG, tr(K::Open)); hint(g, hx, hy, "L3", XG, tr(K::PipClose)); }
       } else if (st == 2) {
         const float D = 132, R = D / 2, cx = mmini.x + R, cy = mmini.y + R, sc = .7f + .3f * eo;
         static float spin = 0; if (live && !ui::reduced()) spin += .035f * ui::dt60;
         // etiqueta con el título a la izquierda: aparece al abrir y al cambiar de canción, luego se esconde
         if (tagShow > .02f) {
-          const float tw = std::min(300.f, std::max(gfx::textWidth(g, ui::F_KEY, title), gfx::textWidth(g, ui::F_SMALL, artist)) + 70), th = 86;
+          const float tw = std::min(std::min(300.f + (ui::large ? 80.f : 0.f), ui::W * .45f), std::max(gfx::textWidth(g, ui::F_KEY, title), gfx::textWidth(g, ui::F_SMALL, artist)) + 70);
+          const float th = std::max(86.f, 12 + g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_SMALL].lineH + 6 + miniHintH() + 10);
           const float right = mmini.x < ui::W / 2 ? 0.f : 1.f;  // del lado con más espacio
           const float lx = right > 0 ? cx - tw + 10 : cx - 10, ly = cy - th / 2, a = tagShow * eo;
           gfx::shadow(g, lx, ly + 6, tw, th, th / 2, 18, .45f * a);
@@ -8615,7 +8626,7 @@ int run(int argc, char** argv) {
           const float t0 = right > 0 ? lx + 22 : lx + 82, w0 = tw - 104;
           gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, title, w0), t0, ly + 12, ui::alpha(ui::TEXT, a));
           gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, artist, w0), t0, ly + 12 + g.fonts[ui::F_KEY].lineH, ui::alpha(ui::MUTED, a));
-          float hx = hint(g, t0, ly + th - 32, "R3", XG, tr(K::Open)); hint(g, hx, ly + th - 32, "L3", XG, tr(K::PipClose));
+          float hx = hint(g, t0, ly + th - miniHintH() - 8, "R3", XG, tr(K::Open)); hint(g, hx, ly + th - miniHintH() - 8, "L3", XG, tr(K::PipClose));
         }
         const float r = R * sc;
         gfx::shadow(g, cx - r, cy - r + 8, 2 * r, 2 * r, r, 26, .65f * eo);
@@ -8644,10 +8655,10 @@ int run(int argc, char** argv) {
           gfx::strokeSegment(g, nx + 4, ny - 20, nx + 11, ny - 15, 2.5f, nc);
         }
       } else {
-        const float h = 52, cs = 40, open = tagShow;
+        const float h = std::max(52.f, std::max(g.fonts[ui::F_SMALL].lineH, miniHintH()) + 22), cs = h - 12, open = tagShow;
         const float hintsW = (gfx::textWidth(g, ui::F_SMALL, tr(K::Open)) + gfx::textWidth(g, ui::F_SMALL, tr(K::PipClose)) + 130) * open;
         const std::string line = artist.empty() ? title : title + "  \xC2\xB7  " + artist;
-        const float textW = std::min(360.f, gfx::textWidth(g, ui::F_SMALL, line)), w = 8 + cs + 14 + textW + 16 + 22 + 18 + hintsW;
+        const float textW = std::min(std::min(360.f, ui::W * .34f), gfx::textWidth(g, ui::F_SMALL, line)), w = 8 + cs + 14 + textW + 16 + 22 + 18 + hintsW;
         const float x = (ui::W - w) / 2, y = 10 - (1 - eo) * 70;
         gfx::shadow(g, x, y + 8, w, h, h / 2, 22, .6f * eo);
         gfx::rect(g, x - 1, y - 1, w + 2, h + 2, ui::alpha(rgb(0x2b2b31), eo), h / 2 + 1);
@@ -8659,10 +8670,10 @@ int run(int argc, char** argv) {
           else { gfx::rect(g, x + 6 + cs / 2 - 6, y + 6 + cs / 2 - 7, 4, 14, ui::alpha(ui::TEXT, eo), 1.5f); gfx::rect(g, x + 6 + cs / 2 + 2, y + 6 + cs / 2 - 7, 4, 14, ui::alpha(ui::TEXT, eo), 1.5f); } }
         const float tx = x + 8 + cs + 14;
         gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, line, textW + 1), tx, y + (h - g.fonts[ui::F_SMALL].lineH) / 2, ui::alpha(ui::TEXT, eo));
-        eq(tx + textW + 16, y + 17, 18, eo);
+        eq(tx + textW + 16, y + (h - 18) / 2, 18, eo);
         if (open > .05f) {
           const float hx0 = tx + textW + 16 + 22 + 18;
-          float hx = hint(g, hx0, y + 14, "R3", XG, tr(K::Open)); hint(g, hx, y + 14, "L3", XG, tr(K::PipClose));
+          float hx = hint(g, hx0, y + (h - miniHintH()) / 2, "R3", XG, tr(K::Open)); hint(g, hx, y + (h - miniHintH()) / 2, "L3", XG, tr(K::PipClose));
         }
       }
     }

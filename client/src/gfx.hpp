@@ -1033,7 +1033,9 @@ inline float outputAspect() {
 #ifdef __XSDK__
   return tube360_output_aspect();
 #else
-  return tube360_board_sim_aspect();
+  // Só na bancada desktop: XT_TEST_ASPECT=1.333 monta a interface como numa TV 4:3 (largura lógica 960) na janela de PC.
+  static const float testAspect = std::getenv("XT_TEST_ASPECT") ? float(std::atof(std::getenv("XT_TEST_ASPECT"))) : 0.f;
+  return testAspect > 0 ? testAspect : tube360_board_sim_aspect();
 #endif
 }
 inline bool fixedOutput() {

@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61300,
-  "version": "6.5.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.5/tube360.xex",
+  "build": 61301,
+  "version": "6.5.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.5.1/tube360.xex",
   "size": 16257024,
-  "sha256": "60e4322a5ac328da2007d56c1517bf679ef0d0c0a94a9358c25029e3eb26b482",
+  "sha256": "eb4cf245a5cf39d2cfe7855817751800d70dace803a3fd738d94e7b6a11a2891",
   "notes": {
-    "en": "Music mini player: leave the song with B and the music keeps playing while you browse. Card, disc or island style.",
-    "pt": "Miniplayer de música: saia da música com B e ela continua tocando enquanto você navega. Estilo cartão, disco ou ilha.",
-    "es": "Mini reproductor de música: sal de la canción con B y la música sigue sonando mientras navegas. Estilo tarjeta, disco o isla."
+    "en": "The music mini player, Phone menu and Karaoke/Party hints now fit on 4:3 and SD TVs and with large text.",
+    "pt": "O miniplayer de música, o menu Celular e as dicas de Karaokê/Festa agora cabem em TVs 4:3 e SD e com texto grande.",
+    "es": "El mini reproductor de música, el menú Teléfono y las pistas de Karaoke/Fiesta ahora caben en TVs 4:3 y SD y con texto grande."
   }
 }
