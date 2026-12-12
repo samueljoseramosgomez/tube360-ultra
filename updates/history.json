@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61200,
+   "version": "6.4.0",
+   "notes": {
+    "en": "Phone menu: control the Xbox from your phone with the QR. Karaoke and Party stand out and give +20 EXP the first time.",
+    "pt": "Menu Celular: controle o Xbox pelo celular com o QR. Karaokê e Festa em destaque e +20 EXP na primeira vez.",
+    "es": "Menú Teléfono: controla la Xbox desde el celular con el QR. Karaoke y Fiesta resaltan y dan +20 EXP la primera vez."
+   }
+  },
+  {
    "build": 61101,
    "version": "6.3.1",
    "notes": {

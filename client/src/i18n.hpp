@@ -639,6 +639,7 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ProgAchPass, "Reach step %d of the monthly pass", "Chegue ao degrau %d do passe do mês", "Llega al escalón %d del pase del mes") \
   X(ProgAchLinked, "Link another Xbox to your progress", "Vincule outro Xbox ao seu progresso", "Vincula otra Xbox a tu progreso") \
   X(ProgAchUpdated, "Update Tube360 from the app", "Atualize o Tube360 pelo app", "Actualiza Tube360 desde la app") \
+  X(ProgWhyFirstTry, "First try", "Primeira vez", "Primera vez") \
   X(ProgWhySettings, "Settings", "Configurações", "Configuración") \
   X(SettingSeekPreview, "Preview when seeking", "Prévia ao avançar", "Vista previa al adelantar") \
   X(SettingMostWatched, "Show \"most watched\"", "Mostrar \"mais vistos\"", "Mostrar \"lo más visto\"") \
@@ -847,6 +848,22 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ColorBlue, "Blue", "Azul", "Azul") \
   X(ColorPurple, "Purple", "Roxo", "Morado") \
   X(ColorRgb, "RGB", "RGB", "RGB") \
+  X(PhonePanelTitle, "Use your phone with Tube360", "Use seu celular com o Tube360", "Usa tu teléfono con Tube360") \
+  X(PhonePanelSub, "Pick how to connect your phone. Both work on the same Wi-Fi.", "Escolha como conectar o celular. As duas funcionam na mesma Wi-Fi.", "Elige cómo conectar tu móvil. Ambas opciones funcionan en la misma Wi-Fi.") \
+  X(PhoneRecommended, "Recommended", "Recomendado", "Recomendado") \
+  X(PhoneRemoteTitle1, "Control the Xbox", "Controle o Xbox", "Controla la Xbox") \
+  X(PhoneRemoteTitle2, "from your phone", "pelo celular", "desde tu celular") \
+  X(PhoneRemoteBody, "Your phone becomes a remote and a keyboard. Nothing to install, just scan the code.", "Seu celular vira controle e teclado. Sem instalar nada, só escaneie o código.", "Tu móvil se convierte en mando y teclado. Sin instalar nada, solo escanea el código.") \
+  X(PhoneFeatRemote, "Remote control", "Controle remoto", "Mando a distancia") \
+  X(PhoneFeatVoice, "Search by voice", "Busca por voz", "Busca con tu voz") \
+  X(PhoneFeatType, "Type fast", "Digite rápido", "Escribe rápido") \
+  X(PhoneFeatSongs, "Request songs", "Peça músicas", "Pide canciones") \
+  X(PhoneScanCam, "Scan with the camera", "Escaneie com a câmera", "Escanea con la cámara") \
+  X(PhoneStep1, "Open the camera", "Abra a câmera", "Abre la cámara") \
+  X(PhoneStep2, "Scan", "Escaneie", "Escanea") \
+  X(PhoneStep3, "Done!", "Pronto!", "¡Listo!") \
+  X(PhoneCastTitle, "Cast from YouTube", "Transmitir do YouTube", "Transmitir desde YouTube") \
+  X(PhoneSearchMoved, "Use your phone as a keyboard: Phone menu", "Use o celular como teclado: menu Celular", "Usa tu móvil como teclado: menú Teléfono") \
   X(PhoneSearchTitle, "Search and control from your phone", "Busque e controle pelo celular", "Busca y controla desde el móvil") \
   X(PhoneSearchHelp, "Scan with your phone on the same Wi-Fi: type or dictate searches and use it as a remote.", "Escaneie com o celular na mesma Wi-Fi: digite ou dite buscas e use como controle.", "Escanea con el móvil en la misma Wi-Fi: escribe o dicta búsquedas y úsalo como mando.") \
   X(PhoneSearchReceived, "From your phone: ", "Do celular: ", "Desde el móvil: ") \

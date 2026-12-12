@@ -357,7 +357,7 @@ inline string accountFile(const string& account) {
 // ---------- Guia de boas-vindas ----------
 enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
 enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE, R_UPDATE,
-              R_CHEST, R_PASS, R_DAYVIDEO, R_GUEST, R_HEARTS, R_SHIELD, R_LOST, R_NOTE, R_SETTINGS, R_MUSIC };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
+              R_CHEST, R_PASS, R_DAYVIDEO, R_GUEST, R_HEARTS, R_SHIELD, R_LOST, R_NOTE, R_SETTINGS, R_MUSIC, R_FIRST };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
 
 // ---------- Cofre diário, protetor de racha e passe do mês ----------
 // Cofre: um por dia; o calendário vai do dia 1 ao 7 (o 7 é o cofre grande) e volta ao 1 se pular um dia.
@@ -574,6 +574,7 @@ struct Progress {
     int wkMin = 0, wkVid = 0, wkGoals = 0, wkBonus = 0;  // da semana: minutos, vídeos, metas e EXP de missões/conquistas
     unsigned wkDone = 0;     // missões cumpridas na semana (bits 0-2; bit 3 = bônus)
     uint64_t ach = 0;        // conquistas (bit i = achInfo(i))
+    int funMask = 0;  // 6.4: Karaoke (bit 0) e Fiesta (bit 1) já abertos uma vez (deram FIRST_TRY_XP)
     int setDay = 0; uint64_t setMask = 0;  // Configuração (5.7.1): dia em que a visita deu EXP; opções que já deram EXP (bit = linha)
     int updGot = 0;          // já ganhou a recompensa de atualizar pelo app (conquista "Sempre em dia")
     int goalsTotal = 0, missionsTotal = 0, weeksDone = 0;
@@ -764,6 +765,13 @@ struct Progress {
     void settingsVisit() {
         if (!active || !welcomed || !date.valid || setDay == date.day) return;
         setDay = date.day; dirty = true; add(SETTINGS_XP, R_SETTINGS);
+    }
+    // 6.4: +FIRST_TRY_XP na primeira vez que abre o Karaoke (0) e a Fiesta (1); a pista brilha até lá.
+    static constexpr int FIRST_TRY_XP = 20;
+    bool firstTryOpen(int what) const { return active && welcomed && what >= 0 && what < 8 && !((funMask >> what) & 1); }
+    void firstTry(int what) {
+        if (!firstTryOpen(what)) return;
+        funMask |= 1 << what; dirty = true; add(FIRST_TRY_XP, R_FIRST, what);
     }
     void settingChanged(int row) {
         if (!active || !welcomed || row < 0 || row > 63 || ((setMask >> row) & 1u)) return;
@@ -1049,6 +1057,7 @@ struct Progress {
                 else if (k == "m_day_art") mDayArt = std::max(0, i);
                 else if (k == "m_day_done") mDayDone = i != 0;
                 else if (k == "set_mask") setMask = std::strtoull(v.c_str(), nullptr, 10);
+                else if (k == "fun_mask") funMask = std::max(0, i);
                 else if (k == "upd_got") updGot = i != 0;
                 else if (k == "goals_total") goalsTotal = std::max(0, i);
                 else if (k == "missions_total") missionsTotal = std::max(0, i);
@@ -1097,6 +1106,7 @@ struct Progress {
                 wkMin, wkVid, wkGoals, wkBonus, wkDone, unsigned(ach & ACH_LOW), goalsTotal, missionsTotal, weeksDone, updBuild);
         appendf(s, "ach2=%u\nset_day=%d\nupd_got=%d\n", unsigned(ach >> ACH_OLD), setDay, updGot);
         s += "set_mask=" + std::to_string((unsigned long long)setMask) + "\n";
+        s += "fun_mask=" + std::to_string(funMask) + "\n";
         appendf(s, "chest_day=%d\nchest_run=%d\nchest_keys=%d\nshields=%d\npass_month=%d\npass_xp=%d\npass_tier=%d\n",
                 chestDay, chestRun, chestKeys, shields, passMonth, passXp, passTier);
         if (!forSync) appendf(s, "lg_week=%d\nlg_rank=%d\nlg_seen=%d\nseen_ach=%d\nseen_items=%d\nlinked=%d\nsync_ver=%d\n",
@@ -1176,7 +1186,7 @@ struct Progress {
         shields = std::clamp(S.shields + shields - B.shields, 0, MAX_SHIELDS);
         // conquistas, objetos e presentes de temporada
         ach |= S.ach;
-        setMask |= S.setMask; setDay = std::max(setDay, S.setDay); updGot = std::max(updGot, S.updGot);
+        setMask |= S.setMask; funMask |= S.funMask; setDay = std::max(setDay, S.setDay); updGot = std::max(updGot, S.updGot);
         for (int c = 0; c < CAT_COUNT; ++c) owned[c] |= S.owned[c];
         for (int i = 1; i < S_COUNT; ++i) gift[i] = std::max(gift[i], S.gift[i]);
         guide |= S.guide; welcomed = welcomed || S.welcomed; guideDone = guideDone || S.guideDone;

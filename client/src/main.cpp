@@ -3617,7 +3617,7 @@ int run(int argc, char** argv) {
   qr::Code phoneQr; std::string phoneQrUrl;  // QR da pantalla Buscar, refeito só quando a URL muda
   sponsorblock::Playback sponsors; sponsorblock::UI sponsorUI;
   CommentsView commentsView;
-  bool phonePanel = false;
+  bool phonePanel = false; uint64_t phonePanelAt = 0;  // 6.4: entrada animada do painel Teléfono
   int settingsRow = 0; bool loginPanel = false, logoutPanel = false;
   float settingsScroll = 0;  // rolagem animada da lista de Configurações
   // Configurações agrupadas (Configurações → Diseño): 7 grupos com os índices das linhas de sempre, então os
@@ -5460,7 +5460,7 @@ int run(int argc, char** argv) {
     } else if ((screen == HOME || screen == NAV || screen == SEARCH || (screen == PLAYER && nav.musicNow)) && railFocus) {
       if (screen == PLAYER) {  // Reproduciendo ahora: Start sigue pausando; A en un ítem sale de la Música y abre la página (Celular abre el panel encima)
         if (in.hit(Input::START) && (!pl.waiting() || pl.paused)) pl.setPaused(!pl.paused);
-        if (in.fired[Input::A] && railSel == 5) { in.hit(Input::A); phonePanel = true; }
+        if (in.fired[Input::A] && railSel == 5) { in.hit(Input::A); phonePanel = true; phonePanelAt = now; }
         else if (in.fired[Input::A]) leaveMusic();
       }
       // Volta ao outro extremo: de Início para Sair e vice-versa.
@@ -5476,7 +5476,7 @@ int run(int argc, char** argv) {
         else if (railSel == 2) { subsBadge.opened(); openNav("subscriptions"); }
         else if (railSel == 3) openNav("library");
         else if (railSel == 4) openNav("music", "", "", true);
-        else if (railSel == 5) { phonePanel = true; }
+        else if (railSel == 5) { phonePanel = true; phonePanelAt = now; }
         else if (railSel == 6) { if (screen != HOME) goHome(); railFocus = false; progressUI.show(); }
         else if (railSel == 7) { screen = SETTINGS; railFocus = false; nestInfoAt = 0; accountAt = 0; }
         else quitPanel = true;  // sair pede confirmação
@@ -5555,8 +5555,8 @@ int run(int argc, char** argv) {
       }
       if (in.hit(Input::RB) && nav.skipNext(to)) { nav.queueIndex = to; nav.queueSel = (int)to; startVideo(nav.queue[to].video(), 0, false); }
       if (in.hit(Input::START) || (kara.open && !party.panel && in.hit(Input::A))) { if (!pl.waiting() || pl.paused) pl.setPaused(!pl.paused); }
-      if (in.hit(Input::X)) { party.panel = !party.panel; party.panelAt = now; uiSound.play(party.panel ? uisound::SELECT : uisound::BACK); }
-      else if (in.hit(Input::Y)) { party.panel = false; kara.open = !kara.open; kara.openAt = now; uiSound.play(kara.open ? uisound::SELECT : uisound::BACK); }
+      if (in.hit(Input::X)) { party.panel = !party.panel; party.panelAt = now; uiSound.play(party.panel ? uisound::SELECT : uisound::BACK); if (party.panel) progress.firstTry(1); }
+      else if (in.hit(Input::Y)) { party.panel = false; kara.open = !kara.open; kara.openAt = now; uiSound.play(kara.open ? uisound::SELECT : uisound::BACK); if (kara.open) progress.firstTry(0); }
       else if (in.hit(Input::B) || in.hit(Input::BACK)) { if (party.panel) party.panel = false; else kara.open = false; uiSound.play(uisound::BACK); }
     } else if (screen == PLAYER && nav.musicNow) {
       if (pl.state == player::FAILED && pl.nestFailed && !nestSkip) {
@@ -5629,7 +5629,7 @@ int run(int argc, char** argv) {
       if (in.hit(Input::LT) && nav.tab > 0) { nav.tab--; nav.autoFocus = false; }
       if (in.hit(Input::RT) && nav.tab < 2) { nav.tab++; nav.autoFocus = false; }
       if (in.hit(Input::START)) togglePlay();
-      if (in.hit(Input::Y)) { kara.open = true; kara.openAt = now; uiSound.play(uisound::SELECT); LOG("karaoke: abierto"); }
+      if (in.hit(Input::Y)) { kara.open = true; kara.openAt = now; uiSound.play(uisound::SELECT); progress.firstTry(0); LOG("karaoke: abierto"); }
       bool up = in.hit(Input::UP), down = in.hit(Input::DOWN), left = in.hit(Input::LEFT), right = in.hit(Input::RIGHT), a = in.hit(Input::A), x = in.hit(Input::X);
       bool menu = moveZone && view;
       std::vector<NavItem>& list = nav.tab == 2 ? nav.related : nav.queue;
@@ -5758,7 +5758,7 @@ int run(int argc, char** argv) {
       }
       if (nav.queueSel >= (int)nav.queue.size()) nav.queueSel = std::max(0, (int)nav.queue.size() - 1);
       if (nav.relatedSel >= (int)nav.related.size()) nav.relatedSel = std::max(0, (int)nav.related.size() - 1);
-      if (x && !(nav.nowZone == Zone::ZoneQueue && nav.tab == 2 && nav.localQueue && count)) { party.panel = true; party.panelAt = now; uiSound.play(uisound::SELECT); LOG("fiesta: panel"); }
+      if (x && !(nav.nowZone == Zone::ZoneQueue && nav.tab == 2 && nav.localQueue && count)) { party.panel = true; party.panelAt = now; uiSound.play(uisound::SELECT); progress.firstTry(1); LOG("fiesta: panel"); }
       if (in.hit(Input::B)) { if (nav.moving) nav.moving = false; else leaveMusic(); }
     } else if (screen == PLAYER && playing.shortForm && !nav.musicNow && !nextAt) {
       // Shorts: ↑ ↓ (e LB RB) trocam de Short; → leva às ações ao lado (gostei, não gostei, comentários, canal), ← volta ao vídeo.
@@ -6469,36 +6469,18 @@ int run(int argc, char** argv) {
       }
     } else if (screen == SEARCH) {
       searchUI.draw(g,query,keys,settings.lang,searchMusic,railFocus,t);
-      // Painel do celular: QR para a página local e instruções para ditar com o teclado do telefone.
-      {
-        auto url = phoneSearch.url();
-        if (url != phoneQrUrl) { phoneQrUrl = url; phoneQr = url.empty() ? qr::Code{} : qr::encode(url); }
-        if (phoneQr.size && !searchUI.filterOpen) {
-          const int quiet = 3; float mod = ui::large ? 3.5f : 3.f, box = (phoneQr.size + 2 * quiet) * mod;
-          float px = ui::narrow ? ui::W - 64 - box : ui::X0, py = ui::narrow ? 200 : 528;
-          gfx::rect(g, px, py, box, box, rgb(0xffffff), 8);
-          for (int y = 0; y < phoneQr.size; ++y)
-            for (int x = 0; x < phoneQr.size;) {
-              if (!phoneQr.at(x, y)) { ++x; continue; }
-              int run = x; while (run < phoneQr.size && phoneQr.at(run, y)) ++run;
-              gfx::rect(g, px + (quiet + x) * mod, py + (quiet + y) * mod, (run - x) * mod, mod, rgb(0x0b0b0e));
-              x = run;
-            }
-          if (!ui::narrow) {
-            float tx = px + box + 20, tw = 652 - box - 20;
-            gfx::textBox(g, ui::F_BODY, gfx::ellipsize(g, ui::F_BODY, tr(K::PhoneSearchTitle), tw), tx, py + 4, tw, ui::TEXT);
-            float ty = py + 4 + g.fonts[ui::F_BODY].lineH + 6;
-            for (const auto& line : gfx::wrap(g, ui::F_SMALL, tr(K::PhoneSearchHelp), tw, 2)) {
-              gfx::textBox(g, ui::F_SMALL, line, tx, ty, tw, ui::MUTED); ty += g.fonts[ui::F_SMALL].lineH + 2;
-            }
-            gfx::textBox(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, phoneQrUrl.substr(7), tw), tx, ty + 4, tw, ui::FAINT);
-          } else {
-            float ty = py + box + 8;
-            for (const auto& line : gfx::wrap(g, ui::F_TINY, tr(K::PhoneSearchTitle), box, 3)) {
-              gfx::textBox(g, ui::F_TINY, line, px, ty, box, ui::MUTED); ty += g.fonts[ui::F_TINY].lineH;
-            }
-          }
-        }
+      // 6.4: o QR do celular foi para o menu Teléfono; aqui fica só uma pista de onde encontrá-lo.
+      if (!searchUI.filterOpen && !phoneSearch.url().empty()) {
+        const std::string tip = tr(K::PhoneSearchMoved);
+        const float tw = ui::narrow ? 220.f : std::min(652.f, gfx::textWidth(g, ui::F_SMALL, tip) + 64), lh = g.fonts[ui::F_SMALL].lineH;
+        const float px = ui::narrow ? ui::W - 64 - tw : ui::X0, py = ui::narrow ? 200.f : 540.f;
+        const auto lines = gfx::wrap(g, ui::F_SMALL, tip, tw - 60, ui::narrow ? 3 : 1);
+        const float th = std::max(44.f, lines.size() * lh + 18);
+        gfx::rect(g, px, py, tw, th, ui::alpha(rgb(0xffffff), .06f), 14);
+        gfx::rect(g, px + 10, py + th / 2 - 13, 26, 26, ui::alpha(ui::A1, .3f), 8);
+        icon(g, 2, px + 23, py + th / 2, rgb(0xffffff), ui::mix(ui::SURFACE, ui::A1, .3f));
+        float ly = py + (th - lines.size() * lh) / 2;
+        for (const auto& line : lines) { gfx::textBox(g, ui::F_SMALL, line, px + 48, ly, tw - 60, ui::MUTED); ly += lh; }
       }
     }
 
@@ -7289,21 +7271,38 @@ int run(int argc, char** argv) {
       // Pistas: A, B y Start siempre; las demás mientras quepan (4:3 y texto grande)
       const NowLayout L = nowLayout(g.rtlText);
       const bool queue = nav.nowZone == MusicNavigation::ZoneQueue, move = queue && nav.tab == 0 && nav.localQueue;
-      struct NowHint { const char* btn; Color c; std::string text; int priority; };
+      struct NowHint { const char* btn; Color c; std::string text; int priority; bool hot = false, fresh = false; };  // 6.4: hot = pílula animada (Karaoke, Fiesta); fresh = ainda dá +EXP na primeira vez
       std::vector<NowHint> row = {{"A", XA, tr(K::Open), 0}, {"B", XB, tr(K::Back), 0}, {"Start", XG, tr(pl.paused ? K::Resume : K::Pause), 0},
                                   {"LB RB", XG, tr(K::CtlPrevNext), 2}, {"LT RT", XG, tr(K::ShelfTabs), 3},
-                                  {"View", XG, tr(move ? K::MusicMoveTrack : K::CtlSongVideo), 1}, {"Y", XY, tr(K::Karaoke), 1}};
-      if (!(queue && nav.tab == 2 && nav.localQueue)) row.push_back({"X", XX, tr(K::Party), 1});
+                                  {"View", XG, tr(move ? K::MusicMoveTrack : K::CtlSongVideo), 1}, {"Y", XY, tr(K::Karaoke), 1, true, progress.firstTryOpen(0)}};
+      if (!(queue && nav.tab == 2 && nav.localQueue)) row.push_back({"X", XX, tr(K::Party), 1, true, progress.firstTryOpen(1)});
       if (queue && nav.tab == 2 && nav.localQueue) row.push_back({"X", XX, tr(K::CtlAddQueue), 1});
       if (nav.nowZone == MusicNavigation::ZoneSeek) row.push_back({tr(K::BtnHorizontal), XG, tr(K::MusicSeekBar), 0});
-      auto widthOf = [&]() { float w = 0; for (const auto& h : row) w += gfx::textWidth(g, ui::F_KEY, h.btn) + gfx::textWidth(g, ui::F_SMALL, h.text.c_str()) + 60; return w; };
+      const std::string freshXp = "+" + std::to_string(prog::Progress::FIRST_TRY_XP) + " EXP";
+      const float freshW = gfx::textWidth(g, ui::F_BADGE, freshXp) + 14 + 10, hotW = 26;  // selo; folga da pílula
+      auto widthOf = [&]() { float w = 0; for (const auto& h : row) w += gfx::textWidth(g, ui::F_KEY, h.btn) + gfx::textWidth(g, ui::F_SMALL, h.text.c_str()) + 60 + (h.hot ? hotW : 0) + (h.fresh ? freshW : 0); return w; };
       while (row.size() > 3 && ui::X0 + widthOf() > ui::W - 48) {
         size_t drop = 0;
         for (size_t k = 1; k < row.size(); ++k) if (row[k].priority > row[drop].priority) drop = k;
         row.erase(row.begin() + (long)drop);
       }
       float hx = ui::X0;
-      for (const auto& h : row) hx = hint(g, hx, L.hintY, h.btn, h.c, h.text.c_str());
+      for (const auto& h : row) {
+        if (!h.hot) { hx = hint(g, hx, L.hintY, h.btn, h.c, h.text.c_str()); continue; }
+        // 6.4: Karaoke e Fiesta: pílula na cor do botão que respira e texto claro; até a primeira abertura, selo dourado "+20 EXP"
+        const float d = ui::large ? std::max(36.f, g.fonts[ui::F_TINY].size + 10) : 24.f, gw = glyphWidth(g, h.btn);
+        const float lw = gfx::textWidth(g, ui::F_SMALL, h.text.c_str()), xw = gfx::textWidth(g, ui::F_BADGE, freshXp) + 14, bh = g.fonts[ui::F_BADGE].lineH + 6;
+        const float x0 = hx - 8, y0 = L.hintY - 5, ph = d + 10, pw = gw + 8 + lw + (h.fresh ? 10 + xw : 0) + 14;
+        const float pulse = ui::reduced() ? .5f : .5f + .5f * std::sin(float(t) * 3.2f + (h.c.b > h.c.r ? 1.6f : 0.f));
+        if (!ui::reduced()) gfx::rect(g, x0 - 4, y0 - 4, pw + 8, ph + 8, ui::alpha(h.c, .10f + .16f * pulse), ph / 2 + 4, 8);
+        gfx::hgrad(g, x0, y0, pw, ph, ui::alpha(h.c, .30f + .10f * pulse), ui::alpha(h.c, .10f), ph / 2);
+        buttonGlyph(g, hx, L.hintY, h.btn, h.c);
+        gfx::text(g, ui::F_SMALL, h.text.c_str(), hx + gw + 8, L.hintY + 2, ui::TEXT);
+        const float bx = hx + gw + 8 + lw + 10, by = L.hintY + (d - bh) / 2 - (ui::reduced() ? 0.f : 1.5f * pulse);
+        if (h.fresh) gfx::hgrad(g, bx, by, xw, bh, rgb(0xffd23f), rgb(0xff9f0a), bh / 2);
+        if (h.fresh) gfx::text(g, ui::F_BADGE, freshXp, bx + xw / 2, by + (bh - g.fonts[ui::F_BADGE].lineH) / 2, rgb(0x3b2300), 1);
+        hx = x0 + pw + 26;
+      }
       if (progress.active && progress.welcomed && !kara.open) {
         // Reto musical del día, arriba a la derecha: anillo, qué falta y la EXP; al completarlo brilla en dorado
         const int kind = progress.musicChalKind(), target = prog::Progress::musicChalTarget(kind), val = std::min(progress.musicChalValue(), target);
@@ -8221,27 +8220,153 @@ int run(int argc, char** argv) {
       gfx::text(g, ui::F_CHAN, tr(nav.actionPath.rfind("/api/nav/play?",0) == 0 ? K::StartingQueue : K::Saving), ui::W/2, 630, ui::TEXT, 1);
     }
     if (phonePanel) {
-      gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.72f});
-      float pw = 820, ph = ui::large ? 500 : 418, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
-      gfx::shadow(g, px, py + 10, pw, ph, 28, 40, 0.6f);
-      gfx::rect(g, px, py, pw, ph, ui::SURFACE, 28);
-      icon(g, 2, px + 56, py + 60, ui::TEXT, ui::SURFACE);
-      gfx::text(g, ui::F_BIG, tr(K::CastTitle), px + 92, py + 40, ui::TEXT);
-      float ty = py + 104;
-      for (auto& line : gfx::wrap(g, ui::F_BODY, std::string(tr(K::CastChoose)) + "YouTube 360.", pw - 96, 2)) {
-        gfx::textBox(g, ui::F_BODY, line, px + 48, ty, pw-96, ui::TEXT); ty += ui::large ? 32 : 25;
+      // 6.4: painel Teléfono com as duas formas de usar o celular. À esquerda (ou em cima, em 4:3 e texto grande), o
+      // controle pelo celular como opção recomendada: QR grande da página local com uma linha de leitura, borda RGB,
+      // selo "Recomendado", vantagens e passos. Ao lado, transmitir pelo app do YouTube com o código da TV, como antes.
+      {
+        auto url = phoneSearch.url();
+        if (url != phoneQrUrl) { phoneQrUrl = url; phoneQr = url.empty() ? qr::Code{} : qr::encode(url); }
       }
-      for (auto& line : gfx::wrap(g, ui::F_SMALL, tr(K::CastPath), pw - 96, 2)) {
-        gfx::textBox(g, ui::F_SMALL, line, px + 48, ty + 8, pw-96, ui::MUTED); ty += ui::large ? 30 : 22;
+      const float ft = float(t);
+      const float ek = ui::fxOff() ? 1.f : std::clamp(float(now - phonePanelAt) / 420.f, 0.f, 1.f), ee = 1 - (1 - ek) * (1 - ek) * (1 - ek);
+      gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.74f * ee});
+      gfx::Shift panelIn(g, 0, (1 - ee) * 26, ee);
+      const bool two = !ui::large && ui::W - 80 >= 1000;
+      const float pw = two ? std::min(1060.f, ui::W - 80) : std::min(900.f, ui::W - 48), ph = std::min(ui::H - 36.f, 640.f);
+      const float px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
+      gfx::shadow(g, px, py + 10, pw, ph, 30, 40, 0.6f);
+      gfx::rect(g, px, py, pw, ph, rgb(0x17171b), 30);
+      const float bigH = g.fonts[ui::F_BIG].lineH, smH = g.fonts[ui::F_SMALL].lineH, tyH = g.fonts[ui::F_TINY].lineH;
+      icon(g, 2, px + 52, py + 26 + bigH / 2, ui::TEXT, rgb(0x17171b));
+      gfx::text(g, ui::F_BIG, gfx::ellipsize(g, ui::F_BIG, tr(K::PhonePanelTitle), pw - 120), px + 84, py + 24, ui::TEXT);
+      gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, tr(K::PhonePanelSub), pw - 80), px + 40, py + 30 + bigH, ui::MUTED);
+      const float top = py + 30 + bigH + smH + 22, hintsY = py + ph - 50, bottom = hintsY - 16, gap = 22;
+      const float recW = two ? std::floor((pw - 80 - gap) * .62f) : pw - 80;
+      const float recH = two ? bottom - top : std::floor((bottom - top - 16) * .64f);
+      const float rx = px + 40, ry = top;
+      const float cx0 = two ? rx + recW + gap : rx, cy0 = two ? top : ry + recH + 16, cw = two ? pw - 80 - recW - gap : recW, ch = bottom - cy0;
+      // ---- opção recomendada: brilho que respira, borda RGB e cartão em degradê
+      if (!ui::reduced()) gfx::rect(g, rx - 18, ry - 18, recW + 36, recH + 36, ui::alpha(ui::A1, .10f + .07f * std::sin(ft * 2.6f)), 40, 24);
+      rgbRing(g, rx, ry, recW, recH, 24, 1, 9999, true);
+      gfx::hgrad(g, rx, ry, recW, recH, rgb(0x2a0b16), rgb(0x0c1a2c), 24);
+      const float pad = 22;
+      // QR grande; a linha vermelha de leitura sobe e desce
+      const float capH = smH + tyH + 10;
+      float q = std::min(two ? 250.f : 176.f, recH - 2 * pad - capH);
+      // altura do bloco de texto (títulos, parágrafo, vantagens e passos) para centrar tudo na vertical do cartão
+      const float tw0 = rx + recW - pad - (rx + pad + q + 24), fh0 = std::max(40.f, tyH + 22);
+      const float textH = 2 * g.fonts[ui::F_H2].lineH + 6 + gfx::wrap(g, ui::F_SMALL, tr(K::PhoneRemoteBody), tw0, two ? 3 : 2).size() * (smH + 1) + 10 + 2 * (fh0 + 10) * (tw0 >= 300 ? 1 : 2) + 4 + tyH + 8;
+      const float dy = std::max(0.f, (recH - 2 * pad - std::max(q + capH, textH)) / 2);
+      const float qx = rx + pad, qy = ry + pad + std::max(0.f, dy + (textH - q - capH) / 2 * (textH > q + capH ? 1.f : 0.f));
+      gfx::rect(g, qx, qy, q, q, rgb(0xffffff), 16);
+      if (phoneQr.size) {
+        const int quiet = 2; const float mod = std::floor((q - 16) / float(phoneQr.size + 2 * quiet) * 4) / 4;
+        const float side = mod * (phoneQr.size + 2 * quiet), ox = qx + (q - side) / 2, oy = qy + (q - side) / 2;
+        for (int y = 0; y < phoneQr.size; ++y)
+          for (int x = 0; x < phoneQr.size;) {
+            if (!phoneQr.at(x, y)) { ++x; continue; }
+            int run = x; while (run < phoneQr.size && phoneQr.at(run, y)) ++run;
+            gfx::rect(g, ox + (quiet + x) * mod, oy + (quiet + y) * mod, (run - x) * mod, mod, rgb(0x0b0b0e));
+            x = run;
+          }
+        if (!ui::reduced()) {
+          const float sy = qy + 9 + (q - 21) * (.5f - .5f * std::cos(ft * 2.6f));
+          gfx::rect(g, qx + 6, sy - 4, q - 12, 11, ui::alpha(ui::A1, .22f), 5, 5);
+          gfx::rect(g, qx + 6, sy, q - 12, 3, ui::alpha(ui::A1, .95f), 1.5f);
+        }
+      } else spinner(g, qx + q / 2, qy + q / 2, 16, t);
+      gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, tr(K::PhoneScanCam), q + 30), qx + q / 2, qy + q + 8, rgb(0xd4d4d8), 1);
+      if (phoneQrUrl.size() > 7) gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, phoneQrUrl.substr(7, phoneQrUrl.find('/', 7) - 7), q + 30), qx + q / 2, qy + q + 10 + smH, ui::FAINT, 1);
+      // selo "Recomendado" pendurado na borda, com uma estrela que gira e um leve pulo
+      {
+        const std::string rec = std::string(tr(K::PhoneRecommended));
+        const float bw = gfx::textWidth(g, ui::F_SMALL, rec) + 46, bh = smH + 12, bob = ui::reduced() ? 0.f : std::abs(std::sin(ft * 2.2f)) * 2.5f;
+        const float bx = rx + recW - pad - bw, by = ry - bh / 2 - bob;
+        gfx::shadow(g, bx, by + 4, bw, bh, bh / 2, 14, .45f);
+        gfx::hgrad(g, bx, by, bw, bh, rgb(0xffd23f), rgb(0xff9f0a), bh / 2);
+        progui::star(g, bx + 18, by + bh / 2, 7 + (ui::reduced() ? 0.f : std::sin(ft * 4) * 1.2f), rgb(0x3b2300));
+        gfx::text(g, ui::F_SMALL, rec, bx + 32, by + (bh - g.fonts[ui::F_SMALL].size) / 2 - 2, rgb(0x3b2300));
       }
-      if (!castCode.empty()) gfx::textGrad(g, ui::F_CODE, castCode, px + 48, py + (ui::large ? 252 : 186), ui::A1, ui::A2);
-      else gfx::text(g, ui::F_BODY, tr(K::CastLoading), px + 48, py + (ui::large ? 270 : 208), ui::FAINT);
-      gfx::textBox(g, ui::F_SMALL, gfx::ellipsize(g,ui::F_SMALL,tr(K::CastRemember),pw-96), px + 48, py + (ui::large ? 330 : 264), pw-96, ui::MUTED);
-      gfx::rect(g, px + 48, py + (ui::large ? 366 : 300), pw - 96, 1, ui::alpha(rgb(0xffffff), 0.08f));
-      std::string phoneLabel=!castWho.empty() ? tr(K::PhoneConnected)+castWho : std::string(tr(phoneStatus.online ? K::NoPhone : K::CastOffline));
-      gfx::textBox(g,ui::F_SMALL,gfx::ellipsize(g,ui::F_SMALL,phoneLabel,pw-96),px+48,py+(ui::large ? 386 : 320),pw-96,!castWho.empty() ? rgb(0x34c759) : ui::FAINT);
-      float hx = hint(g, px + 48, py + ph-52, "A", XA, tr(K::Close));
-      hint(g, hx, py + ph-52, "B", XB, tr(K::Back));
+      // textos e vantagens
+      const float tx = qx + q + 24, tw = rx + recW - pad - tx, h2 = g.fonts[ui::F_H2].lineH;
+      float ty = ry + pad + 4 + std::max(0.f, dy + (q + capH - textH) / 2 * (q + capH > textH ? 1.f : 0.f));
+      gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, tr(K::PhoneRemoteTitle1), tw), tx, ty, ui::TEXT); ty += h2;
+      gfx::textGrad(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, tr(K::PhoneRemoteTitle2), tw), tx, ty, rgb(0xff5a7a), rgb(0xffb03b)); ty += h2 + 6;
+      for (const auto& line : gfx::wrap(g, ui::F_SMALL, tr(K::PhoneRemoteBody), tw, two ? 3 : 2)) { gfx::textBox(g, ui::F_SMALL, line, tx, ty, tw, rgb(0xc4c4cc)); ty += smH + 1; }
+      ty += 10;
+      {
+        const K feats[4] = {K::PhoneFeatRemote, K::PhoneFeatVoice, K::PhoneFeatType, K::PhoneFeatSongs};
+        const uint32_t tint[4] = {0xff2d55, 0x0a84ff, 0x34c759, 0xbf5af2};
+        const int cols = tw >= 300 ? 2 : 1;
+        const float fw = (tw - (cols - 1) * 10) / cols, fh = std::max(40.f, tyH + 22);
+        const int hot = ui::reduced() ? -1 : int(std::fmod(ft / 1.1f, 4.f));
+        for (int i = 0; i < 4; ++i) {
+          const float fx = tx + (i % cols) * (fw + 10), fy = ty + (i / cols) * (fh + 10);
+          if (fy + fh > ry + recH - pad + 4) break;
+          const bool lit = i == hot; const float lift = lit ? 2.f : 0.f;
+          gfx::rect(g, fx, fy - lift, fw, fh, ui::alpha(rgb(0xffffff), lit ? .11f : .06f), 13);
+          const Color tc = rgb(tint[i]); const float ix = fx + 8 + 14, iy = fy - lift + fh / 2;
+          gfx::rect(g, ix - 14, iy - 14, 28, 28, ui::alpha(tc, lit ? .55f : .3f), 9);
+          const Color w = rgb(0xffffff), cut = ui::mix(rgb(0x1d1420), tc, lit ? .55f : .3f);
+          if (i == 0) { gfx::rect(g, ix - 2.5f, iy - 8, 5, 16, w, 1.5f); gfx::rect(g, ix - 8, iy - 2.5f, 16, 5, w, 1.5f); }
+          else if (i == 1) {
+            gfx::rect(g, ix - 3.5f, iy - 9, 7, 11, w, 3.5f);
+            gfx::strokeSegment(g, ix - 6, iy - 2, ix - 6, iy + 1, 1.8f, w); gfx::strokeSegment(g, ix + 6, iy - 2, ix + 6, iy + 1, 1.8f, w);
+            gfx::strokeSegment(g, ix - 6, iy + 1, ix, iy + 5, 1.8f, w); gfx::strokeSegment(g, ix, iy + 5, ix + 6, iy + 1, 1.8f, w);
+            gfx::rect(g, ix - 1, iy + 5, 2, 4, w); gfx::rect(g, ix - 4, iy + 8, 8, 2, w, 1);
+          } else if (i == 2) {
+            gfx::rect(g, ix - 10, iy - 7, 20, 14, w, 3); gfx::rect(g, ix - 8.5f, iy - 5.5f, 17, 11, cut, 2);
+            for (int r = 0; r < 2; ++r) for (int c = 0; c < 4; ++c) gfx::rect(g, ix - 6.5f + c * 3.8f, iy - 3.5f + r * 3.2f, 2.2f, 2.2f, w, .5f);
+            gfx::rect(g, ix - 4, iy + 3, 8, 1.8f, w, .9f);
+          } else icon(g, 5, ix, iy, w, cut);
+          gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(feats[i]), fw - 50), fx + 44, fy - lift + (fh - tyH) / 2, ui::TEXT);
+        }
+        ty += 2 * (fh + 10) * (cols == 2 ? 1 : 2) + 4;
+      }
+      if (ty + tyH + 8 <= ry + recH - pad + 6) {  // passos 1-2-3
+        const K steps[3] = {K::PhoneStep1, K::PhoneStep2, K::PhoneStep3};
+        float sx = tx;
+        for (int i = 0; i < 3; ++i) {
+          const std::string s = tr(steps[i]); const float sw = gfx::textWidth(g, ui::F_TINY, s) + 30;
+          if (sx + sw > tx + tw) break;
+          progui::circle(g, sx + 10, ty + tyH / 2, 10, ui::A1);
+          gfx::text(g, ui::F_BADGE, std::to_string(i + 1), sx + 10, ty + tyH / 2 - g.fonts[ui::F_BADGE].lineH / 2, rgb(0xffffff), 1);
+          gfx::text(g, ui::F_TINY, s, sx + 26, ty, ui::MUTED);
+          sx += sw + 14;
+        }
+      }
+      // ---- transmitir pelo app do YouTube (como antes, mais discreto)
+      gfx::rect(g, cx0 - 1, cy0 - 1, cw + 2, ch + 2, rgb(0x2a2a31), 25);
+      gfx::rect(g, cx0, cy0, cw, ch, rgb(0x1f1f25), 24);
+      {
+        const float cp = 22, cx = cx0 + cp, ccw = cw - 2 * cp, keyH = g.fonts[ui::F_KEY].lineH;
+        railGlyph(g, 15, cx + 13, cy0 + cp + keyH / 2, ui::TEXT, rgb(0x1f1f25), 0, 1, t);
+        gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, tr(K::PhoneCastTitle), ccw - 40), cx + 38, cy0 + cp, ui::TEXT);
+        float yy = cy0 + cp + keyH + 10;
+        const int codeFont = !castCode.empty() && gfx::textWidth(g, ui::F_CODE, castCode) <= ccw ? ui::F_CODE : ui::F_BIG;
+        if (two) {
+          for (const auto& line : gfx::wrap(g, ui::F_SMALL, std::string(tr(K::CastChoose)) + "YouTube 360.", ccw, 3)) { gfx::textBox(g, ui::F_SMALL, line, cx, yy, ccw, rgb(0xd4d4d8)); yy += smH; }
+          for (const auto& line : gfx::wrap(g, ui::F_TINY, tr(K::CastPath), ccw, 3)) { gfx::textBox(g, ui::F_TINY, line, cx, yy + 4, ccw, ui::MUTED); yy += tyH; }
+          yy += 18;
+          if (!castCode.empty()) gfx::textGrad(g, codeFont, castCode, cx, yy, ui::A1, ui::A2);
+          else gfx::text(g, ui::F_SMALL, tr(K::CastLoading), cx, yy + 8, ui::FAINT);
+          yy += g.fonts[codeFont].lineH + 6;
+          for (const auto& line : gfx::wrap(g, ui::F_TINY, tr(K::CastRemember), ccw, 3)) { gfx::textBox(g, ui::F_TINY, line, cx, yy, ccw, ui::FAINT); yy += tyH; }
+        } else {  // em cima o código, embaixo como escolher
+          if (!castCode.empty()) gfx::textGrad(g, ui::F_BIG, castCode, cx, yy - 2, ui::A1, ui::A2);
+          else gfx::text(g, ui::F_SMALL, tr(K::CastLoading), cx, yy + 4, ui::FAINT);
+          yy += bigH + 2;
+          gfx::textBox(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, std::string(tr(K::CastChoose)) + "YouTube 360.", ccw), cx, yy, ccw, ui::MUTED);
+        }
+        // estado do celular, no pé do cartão
+        const std::string phoneLabel = !castWho.empty() ? tr(K::PhoneConnected) + castWho : std::string(tr(phoneStatus.online ? K::NoPhone : K::CastOffline));
+        const float sy = cy0 + ch - cp - tyH;
+        if (two) gfx::rect(g, cx, sy - 12, ccw, 1, ui::alpha(rgb(0xffffff), .08f));
+        progui::circle(g, cx + 5, sy + tyH / 2, 4.5f, !castWho.empty() ? rgb(0x34c759) : rgb(0x52525b));
+        gfx::textBox(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, phoneLabel, ccw - 18), cx + 18, sy, ccw - 18, !castWho.empty() ? rgb(0x34c759) : ui::MUTED);
+      }
+      float hx = hint(g, px + 40, hintsY, "A", XA, tr(K::Close));
+      hint(g, hx, hintsY, "B", XB, tr(K::Back));
     }
     if (loginPanel || logoutPanel) {
       gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.78f});
