@@ -248,6 +248,10 @@ inline const char* arabic(Key key) {
     case Key::PhoneCastTitle: return "البث من YouTube";
     case Key::PhoneSearchMoved: return "استخدم هاتفك كلوحة مفاتيح: قائمة الهاتف";
     case Key::ProgWhyFirstTry: return "أول مرة";
+    case Key::HomeFeatured: return "مميز";
+    case Key::HomeWatchNow: return "شاهد الآن";
+    case Key::HomePreview: return "معاينة";
+    case Key::HomeTimeLeft: return "دقيقة متبقية";
     case Key::SettingSurroundLevel: return "عمق الصوت المحيطي";
     case Key::SurroundLevelClassic: return "كلاسيكي (كما كان)";
     case Key::SurroundLevelNormal: return "عادي";

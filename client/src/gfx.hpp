@@ -663,6 +663,11 @@ inline void imagePart(Gfx& g, const Tex& t, float x, float y, float w, float h, 
   float p[4] = {w, h, 0, 1};
   quad(g, IMAGE, t.set, p, x, y, w, h, tint, u0, v0, u1, v1);
 }
+// 6.7: recorte de textura com cantos arredondados (vista previa no cartão do Início).
+inline void imagePartRound(Gfx& g, const Tex& t, float x, float y, float w, float h, float u0, float v0, float u1, float v1, float radius, Color tint) {
+  float p[4] = {w, h, radius, 1};
+  quad(g, IMAGE, t.set, p, x, y, w, h, tint, u0, v0, u1, v1);
+}
 // Um texel da textura esticado num bloco (prévia pixelada): tamanho enorme no parâmetro para o recorte arredondado não cortar.
 inline void imageTexel(Gfx& g, const Tex& t, float x, float y, float w, float h, float u, float v, Color tint) {
   float p[4] = {1e6f, 1e6f, 0, 1};

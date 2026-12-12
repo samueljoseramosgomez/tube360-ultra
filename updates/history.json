@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61500,
+   "version": "7.0.0",
+   "notes": {
+    "en": "Live Home: a large cover with a preview of the focused video, bouncy cards, faster scrolling, minutes left, open zoom and flying XP.",
+    "pt": "Início vivo: capa grande com prévia do vídeo em foco, cartões com salto, rolagem mais rápida, minutos restantes, zoom ao abrir e EXP que voa.",
+    "es": "Inicio vivo: portada grande con vista previa del video enfocado, tarjetas con rebote, desplazamiento más rápido, minutos restantes, zoom al abrir y EXP que vuela."
+   }
+  },
+  {
    "build": 61401,
    "version": "6.6.1",
    "notes": {

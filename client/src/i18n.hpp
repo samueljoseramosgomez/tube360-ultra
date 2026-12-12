@@ -725,6 +725,10 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(GroupYtMusic, "YT Music", "YT Music", "YT Music") \
   X(SettingMusicVisual, "Visualizer", "Visualizador", "Visualizador") \
   X(MusicVisualHelp, "Bars and a glow that dance with the song on the Music screen.", "Barras e brilho que dançam com a música na tela da Música.", "Barras y brillo que bailan con la canción en la pantalla de Música.") \
+  X(HomeFeatured, "Featured", "Destaque", "Destacado") \
+  X(HomeWatchNow, "Watch now", "Assistir agora", "Ver ahora") \
+  X(HomePreview, "Preview", "Prévia", "Vista previa") \
+  X(HomeTimeLeft, "min left", "min restantes", "min restantes") \
   X(SettingSurroundLevel, "Surround depth", "Envolvência", "Envolvente") \
   X(SurroundLevelClassic, "Classic (as before)", "Clássico (como antes)", "Clásico (como antes)") \
   X(SurroundLevelNormal, "Normal", "Normal", "Normal") \

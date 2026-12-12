@@ -579,6 +579,8 @@ struct ProgressUI {
     // Chip do cabeçalho
     float chipXp = -1, chipFrom = 0; int chipTarget = -1; uint64_t chipTweenAt = 0, chipDrawnAt = 0;
     int floatAmount = 0; uint64_t floatAt = 0;
+    // 6.7: a EXP ganha sai voando do cartão focado no Início até o emblema do chip (a Home informa de onde, a cada quadro).
+    float flyFromX = -1, flyFromY = 0, flyX0 = 0, flyY0 = 0; uint64_t flyAt = 0; static constexpr uint64_t FLY_MS = 650;
     int lvFrom = 0, lvTo = 0; uint64_t lvAt = 0; bool lvPending = false;
     uint64_t weekAskAt = 0, weekReadAt = 0; int weekPos = 0;
     float chipX = 0, chipY = 0, chipW = 0, chipH = 0;
@@ -1275,9 +1277,11 @@ struct ProgressUI {
             floatAmount = (now - floatAt < 900 ? floatAmount : 0) + gain; floatAt = now;
             if (prog::levelOf(p->xp) > prog::levelOf(chipTarget)) { if (!lvPending) lvFrom = prog::levelOf(chipTarget); lvTo = prog::levelOf(p->xp); lvPending = true; }
             chipFrom = chipXp; chipTarget = p->xp; chipTweenAt = now;
-            play(uisound::ON, 1.35f);
+            if (flyFromX >= 0 && !ui::reduced()) { flyAt = now; flyX0 = flyFromX; flyY0 = flyFromY; chipTweenAt = now + FLY_MS; floatAt = now + FLY_MS; }  // a barra enche quando a EXP chega
+            else play(uisound::ON, 1.35f);
         }
-        const float k = ui::fxOff() || !chipTweenAt ? 1.f : easeOut(float(now - chipTweenAt) / 700.f);
+        if (flyAt && now >= chipTweenAt && now - chipTweenAt < 40) play(uisound::ON, 1.35f);
+        const float k = ui::fxOff() || !chipTweenAt ? 1.f : now < chipTweenAt ? 0.f : easeOut(float(now - chipTweenAt) / 700.f);
         chipXp = k >= 1 ? float(chipTarget) : chipFrom + (float(chipTarget) - chipFrom) * k;
         if (lvPending && k >= 1) { lvPending = false; lvAt = now; play(uisound::UPD_READY); }
         const int shown = int(chipXp + 0.5f), L = prog::levelOf(shown);
@@ -1334,7 +1338,7 @@ struct ProgressUI {
         const float by = ty + sH + 3, bw = infoW;
         gfx::rect(g, ix, by, bw, 6, ui::SURFACE2, 3);
         if (frac > 0) gfx::hgrad(g, ix, by, std::max(6.f, bw * frac), 6, ui::A1, ui::A2, 3);
-        const float sinceGain = chipTweenAt ? float(now - chipTweenAt) / 1000.f : 99.f;
+        const float sinceGain = chipTweenAt && now >= chipTweenAt ? float(now - chipTweenAt) / 1000.f : 99.f;
         if (!ui::reduced() && sinceGain < 0.8f) {  // brilho que corre pela barra
             const float sx = ix + (bw * frac) * (sinceGain / 0.8f);
             gfx::hgrad(g, std::max(ix, sx - 30), by, 30, 6, ui::alpha(rgb(0xffffff), 0), ui::alpha(rgb(0xffffff), 0.6f * (1 - sinceGain / 0.8f)), 3);
@@ -1363,7 +1367,19 @@ struct ProgressUI {
             gfx::text(g, ui::F_TINY, tr(K::ProgWeekShort), sx + 32 + ww, ecy - tH / 2 + 1, ui::MUTED);
         }
         // "+N EXP" subindo ao lado do chip (sem tapar o texto do nível)
-        if (!ui::reduced() && floatAmount > 0 && now - floatAt < 1400) {
+        if (flyAt && !ui::reduced()) {  // 6.7: esferas douradas em arco do cartão até o emblema
+          const float el = float(now - flyAt);
+          if (el > FLY_MS + 200) flyAt = 0;
+          else for (int d = 0; d < 7; ++d) {
+            const float kk = clamp01((el - d * 35.f) / float(FLY_MS - 6 * 35));
+            if (kk <= 0 || kk >= 1) continue;
+            const float e = kk * kk * (3 - 2 * kk), mx = (flyX0 + ecx) / 2 + (hash01(uint32_t(flyAt) + d) - .5f) * 120, my = std::min(flyY0, ecy) - 90 - d * 6;
+            const float bx = (1 - e) * (1 - e) * flyX0 + 2 * (1 - e) * e * mx + e * e * ecx, by = (1 - e) * (1 - e) * flyY0 + 2 * (1 - e) * e * my + e * e * ecy;
+            circle(g, bx, by, 11 - 4 * e, ui::alpha(rgb(0xffd23f), .25f), 6);
+            circle(g, bx, by, 6 - 2 * e, rgb(0xfde68a));
+          }
+        }
+        if (!ui::reduced() && floatAmount > 0 && now >= floatAt && now - floatAt < 1400) {
             const float kk = float(now - floatAt) / 1400.f, fa = kk < 0.15f ? kk / 0.15f : 1 - std::max(0.f, kk - 0.6f) / 0.4f;
             const string s = "+" + std::to_string(floatAmount) + " " + tr(K::ProgXp);
             const float fw = gfx::textWidth(g, ui::F_SMALL, s) + 18, fh = sH + 8;
@@ -1378,6 +1394,25 @@ struct ProgressUI {
         if (!p || !p->active || !lvAt || !chipVisible()) return;
         const uint64_t now = SDL_GetTicks(), el = now - lvAt;
         if (el > 3400) { lvAt = el > 5000 ? 0 : lvAt; return; }
+        if (!ui::reduced() && el < 1800) {  // 6.7: destello en la pantalla, "¡NIVEL N!" grande y confeti saliendo del chip
+          if (el < 500) gfx::rect(g, 0, 0, ui::W, ui::H, ui::alpha(rgb(0xffe9a8), .28f * (1 - float(el) / 500.f)));
+          const float ecx = chipX + chipH / 2, ecy = chipY + chipH / 2, kk = float(el) / 1800.f, tt = float(el) / 1000.f;
+          const Color cc[5] = {rgb(0xffd23f), rgb(0xff3d6e), rgb(0x4ade80), rgb(0x60a5fa), rgb(0xffffff)};
+          for (int i = 0; i < 46; ++i) {
+            const uint32_t sd = uint32_t(lvAt) + uint32_t(i) * 7919u;
+            const float ang = 3.14159f * (.08f + .84f * hash01(sd + 1)), sp = 260 + 380 * hash01(sd + 2);
+            const float px = ecx + std::cos(ang) * sp * tt, py = ecy - std::sin(ang) * sp * tt * .6f + 520 * tt * tt;
+            const float sz = 4 + 5 * hash01(sd + 3), spin = std::abs(std::sin(tt * (6 + 8 * hash01(sd + 4)) + i));
+            gfx::rect(g, px, py, sz * 1.2f * spin + 1, sz * .6f, ui::alpha(cc[i % 5], 1 - kk), 1.5f);
+          }
+          if (el < 1400) {
+            const string big = string(i18n::get(lang, K::ProgLevelUp)) + "  " + std::to_string(lvTo);
+            const float u = easeOut(clamp01(float(el) / 380.f)), fa = std::min(u, el < 1000 ? 1.f : 1 - float(el - 1000) / 400.f);
+            const float by = ui::H * .40f + (1 - u) * 40;
+            gfx::text(g, ui::F_HERO, big, ui::W / 2 + 3, by + 4, ui::alpha(rgb(0x000000), .5f * fa), 1);
+            gfx::text(g, ui::F_HERO, big, ui::W / 2, by, ui::alpha(rgb(0xffd23f), fa), 1);
+          }
+        }
         auto tr = [&](K k) { return i18n::get(lang, k); };
         const float in = ui::fxOff() ? 1 : easeOut(float(el) / 420.f), out = ui::fxOff() ? 1 : clamp01(float(3400 - el) / 300.f), a = std::min(in, out);
         const int r0 = prog::rankOf(lvFrom), r1 = prog::rankOf(lvTo);

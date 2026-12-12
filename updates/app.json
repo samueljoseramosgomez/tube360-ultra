@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61401,
-  "version": "6.6.1",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v6.6.1/tube360.xex",
-  "size": 16277504,
-  "sha256": "112123442c95c3a502374e017c4648f2313ee858a4ce635c5dde574b84ae2dbc",
+  "build": 61500,
+  "version": "7.0.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.0/tube360.xex",
+  "size": 16306176,
+  "sha256": "45cc42934a8e8e70257a104a6f03f9f74e903c8a1e9faf45eb14dd2820b9bd29",
   "notes": {
-    "en": "Videos recover on their own when YouTube refuses them or they freeze; damaged cache chunks are downloaded again.",
-    "pt": "Os vídeos se recuperam sozinhos quando o YouTube os recusa ou travam; pedaços estragados do cache são baixados de novo.",
-    "es": "Los videos se recuperan solos cuando YouTube los rechaza o se congelan; los trozos dañados de la caché se vuelven a bajar."
+    "en": "Live Home: a large cover with a preview of the focused video, bouncy cards, faster scrolling, minutes left, open zoom and flying XP.",
+    "pt": "Início vivo: capa grande com prévia do vídeo em foco, cartões com salto, rolagem mais rápida, minutos restantes, zoom ao abrir e EXP que voa.",
+    "es": "Inicio vivo: portada grande con vista previa del video enfocado, tarjetas con rebote, desplazamiento más rápido, minutos restantes, zoom al abrir y EXP que vuela."
   }
 }

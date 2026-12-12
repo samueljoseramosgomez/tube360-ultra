@@ -24,7 +24,7 @@ namespace seekprev {
 struct Level { std::string url, name, sigh; int index = -1, w = 0, h = 0, count = 0, cols = 0, rows = 0, intervalMs = 0; };
 
 // spec: "URL|w#h#quadros#colunas#linhas#intervalo_ms#nome#sigh|..." (um nível por parte, do menor ao maior).
-inline bool parseSpec(const std::string& spec, Level& out) {
+inline bool parseSpec(const std::string& spec, Level& out, int maxW = 180, int maxH = 120) {
   auto parts = net::split(spec, '|');
   if (parts.size() < 2 || parts[0].rfind("https://i.ytimg.com/", 0) != 0) return false;
   Level best;
@@ -35,7 +35,7 @@ inline bool parseSpec(const std::string& spec, Level& out) {
     L.w = std::atoi(f[0].c_str()); L.h = std::atoi(f[1].c_str()); L.count = std::atoi(f[2].c_str());
     L.cols = std::atoi(f[3].c_str()); L.rows = std::atoi(f[4].c_str()); L.intervalMs = std::atoi(f[5].c_str());
     L.name = f[6]; L.sigh = f[7];
-    if (L.w < 40 || L.w > 180 || L.h < 20 || L.h > 120 || L.cols < 1 || L.cols > 10 || L.rows < 1 || L.rows > 10 || L.count < 1 || L.count > 20000) continue;
+    if (L.w < 40 || L.w > maxW || L.h < 20 || L.h > maxH || L.w * L.cols > 2048 || L.h * L.rows > 2048 || L.cols < 1 || L.cols > 10 || L.rows < 1 || L.rows > 10 || L.count < 1 || L.count > 20000) continue;
     if (L.w > best.w) best = L;
   }
   if (best.index < 0) return false;
@@ -156,14 +156,14 @@ struct State {
   uint64_t ticket = 0;
   int sheetW = 0, sheetH = 0;
 
-  void start(Worker& w, const std::string& vid, const std::string& spec, double duration, const std::string& lang, bool wantHeat, bool live) {
+  void start(Worker& w, const std::string& vid, const std::string& spec, double duration, const std::string& lang, bool wantHeat, bool live, bool heatJob = true, int maxW = 180, int maxH = 120) {
     if (vid == id) { if (duration > 0) dur = duration; return; }
     id = vid; ++ticket; heat.clear(); chapters.clear(); keepHeat = wantHeat; pending.clear(); retryAt.clear(); w.drop();
     for (auto& s : sheets) s.index = -1;
-    hasLevel = !live && parseSpec(spec, level); dur = duration;
-    LOG("busca previa: %s %s (spec %u bytes)", vid.c_str(), hasLevel ? "miniaturas ok" : live ? "ao vivo" : "sem miniaturas", (unsigned)spec.size());
+    hasLevel = !live && parseSpec(spec, level, maxW, maxH); dur = duration;
+    LOG("busca previa: %s %s (spec %u bytes, %dx%d em %dx%d)", vid.c_str(), hasLevel ? "miniaturas ok" : live ? "ao vivo" : "sem miniaturas", (unsigned)spec.size(), level.w, level.h, level.cols, level.rows);
     sheetW = hasLevel ? level.w * level.cols : 0; sheetH = hasLevel ? level.h * level.rows : 0;
-    if (!live) { Worker::Job j; j.kind = 0; j.id = vid; j.lang = lang; j.ticket = ticket; w.add(j); }
+    if (!live && heatJob) { Worker::Job j; j.kind = 0; j.id = vid; j.lang = lang; j.ticket = ticket; w.add(j); }
   }
   void clear(Worker& w) { if (id.empty()) return; id.clear(); ++ticket; heat.clear(); hasLevel = false; pending.clear(); w.drop(); for (auto& s : sheets) s.index = -1; }
   bool hasHeat() const { return heat.size() >= 10 && dur > 0; }

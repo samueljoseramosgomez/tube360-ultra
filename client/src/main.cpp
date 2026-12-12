@@ -573,7 +573,11 @@ struct Input {
     held[b] = down;
   }
   void tick(uint64_t now) {
-    for (int b : {UP, DOWN, LEFT, RIGHT}) if (held[b] && now - since[b] > 380 && now - lastRep[b] > 90) { fired[b] = true; lastRep[b] = now; }
+    // 6.7: mantendo a direção, acelera (90 ms, depois 65 e 48 ms entre passos)
+    for (int b : {UP, DOWN, LEFT, RIGHT}) {
+      const uint64_t held_ = now - since[b], gap = held_ > 1900 ? 48 : held_ > 1100 ? 65 : 90;
+      if (held[b] && held_ > 380 && now - lastRep[b] > gap) { fired[b] = true; lastRep[b] = now; }
+    }
   }
   bool hit(int b) { bool f = fired[b]; fired[b] = false; return f; }
   void clear() { for (auto& f : fired) f = false; }
@@ -3631,7 +3635,13 @@ int run(int argc, char** argv) {
   Screen navReturn = HOME, searchBack = HOME; bool searchMusic = false, navReturnRail = false;
   int zone = 0;  // 0 grade, 1 categorias, 2 fileira "Para ti hoy"
   int stripSel = 0;
-  float scroll = 0; static float selAnim[600] = {};
+  float scroll = 0; static float selAnim[600] = {}, selVel[600] = {};
+  // 6.7: foco "com peso": mola com um pouco de passe (escala do cartão, anel) e tremida ao bater no limite
+  float homeRingVel[4] = {}; uint64_t homeBumpAt = 0, springMs = 0; float springDt = 1.f / 60;
+  auto spring = [&](float& x, float& v, float target, float k = 260, float d = 17) {
+    if (ui::reduced()) { x += (target - x) * ui::ease(.25f); v = 0; return; }
+    for (float left = springDt; left > 0; left -= 1.f / 120) { const float h = std::min(left, 1.f / 120); v += (k * (target - x) - d * v) * h; x += v * h; }
+  };
   bool railFocus = false; int railSel = 0; float railOpen = 0;
   // Menu lateral animado: cápsula com mola, pulso ao apertar A e destaque por item.
   float railY = -1, railV = 0, railPress = 0, railActY = -1, railHot[9] = {};
@@ -3699,6 +3709,13 @@ int run(int argc, char** argv) {
   SearchUI searchUI; searchUI.worker.init();
   playback::SeekHold seekHold;
   seekprev::Worker previewWorker; seekprev::State preview;  // 5.7.2: miniatura ao adiantar e "lo más visto"
+  // 6.7: vista previa no Início: parado 1,2 s num cartão, ele ganha zoom lento e, se o /player pré-carregado trouxe as
+  // folhas de miniaturas, passa cenas do vídeo (uma a cada 0,9 s), com o selo "Vista previa" e uma linha vermelha.
+  uint64_t openZoomAt = 0; std::string openZoomId; float openZoomFrom[4] = {}; bool openZoomDirect = false;  // 6.7: abrir com zoom desde o cartão
+  Video heroVid; std::string heroPrevId; uint64_t heroSwapAt = 0; float heroAnim = 0; bool heroDirect = false;  // 6.7: portada del Inicio
+  seekprev::Worker homePrevWorker; seekprev::State homePrev;
+  // 6.7: escenas nítidas da portada: os três quadros reais que o YouTube guarda de cada vídeo (hq1..hq3, 480x360 com faixas pretas)
+  seekprev::Worker heroShotWorker; struct HeroShots { std::string id; uint64_t ticket = 0; gfx::Tex tex[3]; bool made[3] = {}, ok[3] = {}; } heroShots; std::string homeFocusId; uint64_t homeFocusAt = 0, homePrevTry = 0; bool homePreviewOn = false;
   double jumpShowTo = 0, jumpShowFrom = 0; uint64_t jumpShowUntil = 0;
   int chapterToast = -1; uint64_t chapterToastAt = 0, chapterMoveAt = 0, chapterOpenAt = 0;  // capítulos: aviso do salto e lista  // miniatura por 1,5 s depois de ←/→/LB/RB
   PlayerUI playerUI; uint64_t& overlayUntil = playerUI.until;
@@ -4663,6 +4680,13 @@ int run(int argc, char** argv) {
     }
     thumbs.upload(g, frame, 2);
     preview.poll(g, previewWorker, SDL_GetTicks());
+    homePrev.poll(g, homePrevWorker, SDL_GetTicks());
+    for (seekprev::Worker::Result r; heroShotWorker.pop(r);) {
+      if (r.ticket != heroShots.ticket || !r.ok || r.w != 480 || r.h != 360 || r.sheet < 0 || r.sheet > 2 || r.rgba.size() != size_t(480) * 360 * 4) continue;
+      auto& tx = heroShots.tex[r.sheet];
+      if (!heroShots.made[r.sheet]) { tx = gfx::makeImage(g, 480, 360, VK_FORMAT_R8G8B8A8_UNORM, true); heroShots.made[r.sheet] = true; }
+      gfx::upload(g, tx, r.rgba.data(), r.rgba.size()); heroShots.ok[r.sheet] = true;
+    }
     {
       const bool watching = pl.state == player::PLAYING && !pl.paused && (screen == PLAYER || pip.on || mmini.on);
       if (pl.state == player::ENDED) yearRec.restart();
@@ -6238,6 +6262,11 @@ int run(int argc, char** argv) {
     }
     if (screen != loggedScreen) {
       LOG("navegacao: %s -> %s", screenNames[loggedScreen], screenNames[screen]);
+      // 6.7: do Início para o vídeo focado: a miniatura cresce do cartão até a tela inteira
+      if (loggedScreen == HOME && screen == PLAYER && !homeFocusId.empty() && playing.id == homeFocusId && homeRing[0] >= 0 && !ui::reduced()) {
+        openZoomAt = now; openZoomId = playing.id; for (int k = 0; k < 4; ++k) openZoomFrom[k] = homeRingTarget[k];
+        openZoomDirect = (inResults ? results : cats[(size_t)cat]).feed.direct;
+      }
       loggedScreen = screen;
     }
     // Teclado de busca: espaço, apagar, buscar e teclas têm sons próprios (inclusive X, Y e Menu).
@@ -6253,7 +6282,7 @@ int run(int argc, char** argv) {
       else if (soundB) uiSound.play(uisound::BACK);
       else if (soundRailFocus && railFocus && std::abs(railSel - soundRail) == 8) uiSound.play(uisound::WRAP, 1 + railSel * 0.03f);
       else if (moved) uiSound.play(uisound::MOVE, railFocus ? 1 + railSel * 0.04f : 1);
-      else uiSound.play(uisound::BUMP);
+      else { uiSound.play(uisound::BUMP); if (screen == HOME && !railFocus && soundDir) homeBumpAt = now; }
     }
     in.clear();
     Shelf& cur = inResults ? results : cats[(size_t)cat];
@@ -6270,6 +6299,27 @@ int run(int argc, char** argv) {
       }
     }
 
+    {  // 6.7: vista previa do cartão focado no Início
+      const std::string id = screen == HOME && zone != 2 && !progressUI.open && focusVid && !focusVid->shortForm ? focusVid->id : std::string();
+      if (id != homeFocusId) { homeFocusId = id; homeFocusAt = now; }
+      if (!id.empty() && id != heroVid.id) { heroPrevId = heroVid.id; heroVid = *focusVid; heroSwapAt = now; heroDirect = cur.feed.direct; }
+      else if (!id.empty()) heroVid.pos = focusVid->pos;
+      homePreviewOn = !id.empty() && now - homeFocusAt > 1200 && !ui::reduced();
+      if (homePreviewOn && heroShots.id != id) {  // pede os três quadros nítidos deste vídeo
+        heroShots.id = id; ++heroShots.ticket; for (bool& o : heroShots.ok) o = false; heroShotWorker.drop();
+        for (int i = 0; i < 3; ++i) {
+          seekprev::Worker::Job j; j.kind = 1; j.id = id; j.url = "https://i.ytimg.com/vi/" + id + "/hq" + std::to_string(i + 1) + ".jpg";
+          j.sheet = i; j.w = 480; j.h = 360; j.ticket = heroShots.ticket; heroShotWorker.add(j);
+        }
+      }
+      if (homePreviewOn && homePrev.id != id && now >= homePrevTry) {
+        homePrevTry = now + 300;
+        yt::Video mv; uint64_t until = 0;
+        const std::string audio = settings.originalAudio ? "original" : std::string("lang:") + i18n::code(settings.lang);
+        if (diskcache::memo.get(diskcache::MediaMemo::key(id, quality, settings.videoMode, audio), mv, SDL_GetTicks(), until) && !mv.storyboard.empty())
+          homePrev.start(homePrevWorker, id, mv.storyboard, mv.duration > 0 ? mv.duration : focusVid->dur, i18n::code(settings.lang), false, false, false, 320, 180);  // portada: o nível maior (320x180) quando há
+      }
+    }
     SDL_LockMutex(remote.mu);
     remote.playing = screen == PLAYER ? playing.id : ""; remote.pos = pl.position(); remote.dur = pl.duration; remote.paused = pl.paused;
     SDL_UnlockMutex(remote.mu);
@@ -6345,11 +6395,17 @@ int run(int argc, char** argv) {
     // brilho com 45% da opacidade dá a mesma cor final sem uma camada de tela cheia (2 milhões de pixels a 1080p).
     if (screen == SEARCH) glow(0.45f);
 
+    if (screen != HOME || progressUI.open) progressUI.flyFromX = -1;
     if (screen == HOME && !progressUI.open) {
       const int cols = ui::columns(settings.cols);
       const bool strip=homeStripOn();
       const float stripY=128, stripBottom=strip ? stripY+progressUI.stripH(g) : 0;
-      const float gap=24, cw=std::floor((ui::W-ui::X0-64-(cols-1)*gap)/cols), th=std::round(cw*9/16), rowH=th+(ui::large ? 128 : 106), top=strip ? stripBottom+26 : 150, clipTop=top-10;
+      const float gap=24, cw=std::floor((ui::W-ui::X0-64-(cols-1)*gap)/cols), th=std::round(cw*9/16), rowH=th+(ui::large ? 128 : 106);
+      // 6.7: portada grande del video enfocado; ocupa el lugar de la franja (que vuelve al subir a ella)
+      const bool heroWant=zone!=2 && !heroVid.id.empty() && !cur.feed.items.empty() && !cur.feed.loading;
+      heroAnim+=((heroWant ? 1.f : 0.f)-heroAnim)*(ui::fxOff() ? 1.f : ui::ease(.2f));
+      const float heroH=std::clamp(646-rowH-26-stripY,150.f,250.f);
+      const float topBase=strip ? stripBottom+26 : 150, top=topBase+(stripY+heroH+22-topBase)*heroAnim, clipTop=top-10;
       auto& grid=cur.feed.layout;
       if (!inResults && cat==0) {  // vídeo do dia: o primeiro do Início; se sumiu da lista (e o bônus não saiu), escolhe de novo
         bool present=false; for (const auto& v:cur.feed.items) present=present || progress.isDayVideo(v.id);
@@ -6362,15 +6418,23 @@ int run(int argc, char** argv) {
       if (zone==0) for (int row=0;row<grid.gridRow(cur.sel);++row) want+=grid.rows[row].shorts ? shortRowH : rowH;
       scroll+=(want-scroll)*ui::ease(.2f);
       float rowY=top-scroll;
+      springDt=springMs ? std::clamp((now-springMs)/1000.f,0.f,.05f) : 1.f/60; springMs=now;
+      int focRow=-1, focCol=-1;  // vizinhos do cartão focado se afastam um pouco
+      if (zone==0 && !railFocus) for (int ri=0;ri<(int)grid.rows.size() && focRow<0;++ri) for (int ci=0;ci<(int)grid.rows[ri].items.size();++ci) if (grid.rows[ri].items[ci]==cur.sel) { focRow=ri; focCol=ci; break; }
+      const float focAn=focRow>=0 ? std::clamp(selAnim[cur.sel%600],0.f,1.2f) : 0.f;
+      const float bumpU=homeBumpAt && !ui::reduced() ? std::clamp((now-homeBumpAt)/260.f,0.f,1.f) : 1.f;
+      const float bumpX=bumpU<1 ? 7*std::sin(bumpU*3.14159f*3)*(1-bumpU) : 0.f;
       // Anel RGB deslizante: segue o cartão focado registrado no quadro anterior.
       if (homeRingSeen) {
         for (int k=0;k<4;++k) {
-          if (homeRing[0]<0) homeRing[k]=homeRingTarget[k];
-          else { homeRing[k]+=(homeRingTarget[k]-homeRing[k])*ui::ease(.3f); if (std::abs(homeRingTarget[k]-homeRing[k])<.05f) homeRing[k]=homeRingTarget[k]; }
+          if (homeRing[0]<0) { homeRing[k]=homeRingTarget[k]; homeRingVel[k]=0; }
+          else { spring(homeRing[k],homeRingVel[k],homeRingTarget[k],300,22); if (std::abs(homeRingTarget[k]-homeRing[k])<.05f && std::abs(homeRingVel[k])<1) { homeRing[k]=homeRingTarget[k]; homeRingVel[k]=0; } }
         }
         if (homeRing[1]-24>=clipTop && homeRing[1]+homeRing[3]+32<=646) gfx::shadow(g,homeRing[0],homeRing[1]+10,homeRing[2],homeRing[3],14,22,.6f*homeRingAlpha);
         rgbRing(g,homeRing[0],homeRing[1],homeRing[2],homeRing[3],homeRingShort ? 8 : 12,homeRingAlpha);
       } else homeRing[0]=-1;
+      // 6.7: de onde sai a EXP voando (centro do cartão focado)
+      if (homeRingSeen && homeRing[0]>=0) { progressUI.flyFromX=homeRing[0]+homeRing[2]/2; progressUI.flyFromY=homeRing[1]+homeRing[3]/2; } else progressUI.flyFromX=-1;
       homeRingSeen=false;
       for (const auto& row:grid.rows) {
         float y=rowY;
@@ -6391,7 +6455,10 @@ int run(int argc, char** argv) {
         float artW=row.shorts ? shortW : wideCard ? 2*cw+gap : cw, artH=row.shorts ? shortH : th;
         float x=ui::X0+(row.shorts ? (col-first)*(artW+gap) : (col+(col>0 && grid.gridCols>=2 && !row.items.empty() && row.items[0]==grid.wideItem ? 1 : 0))*(cw+gap));
         bool focused=zone==0 && !railFocus && i==cur.sel;
-        float& an=selAnim[i%600]; an+=((focused ? 1.f : 0.f)-an)*ui::ease(.25f);
+        if (!row.shorts && (int)(&row-&grid.rows[0])==focRow && focCol>=0) {
+          if (col==focCol-1) x-=10*focAn; else if (col==focCol+1) x+=10*focAn; else if (focused) x+=bumpX;
+        }
+        float& an=selAnim[i%600]; spring(an,selVel[i%600],focused ? 1.f : 0.f); if (!focused && an<.002f && std::abs(selVel[i%600])<.01f) { an=0; selVel[i%600]=0; }
         float s=row.shorts ? 1 : 1+(wideCard ? .025f : .045f)*an, w=artW*s, h=artH*s, ix=x-(w-artW)/2, iy=y-(h-artH)/2;
         if (focused) {  // alvo do anel RGB no próximo quadro
           homeRingTarget[0]=ix; homeRingTarget[1]=iy; homeRingTarget[2]=w; homeRingTarget[3]=h;
@@ -6410,9 +6477,18 @@ int run(int argc, char** argv) {
         Navigation::artwork(g,thumbs,thumbsWorker,v.id,frame,ix,iy,w,h,false,false,cur.feed.direct,row.shorts,646);
         const auto* saved=(!account.signedIn() || cur.kind=="local_later" || cur.kind=="local_history")?local::Library::find(localUI.library.history,v.id):nullptr;
         double shownPos=saved?saved->position:v.pos, shownDuration=saved?saved->duration:v.dur;
-        if (shownPos>0 && shownDuration>0 && iy+h<=646) {
-          gfx::rect(g,ix+4,iy+h-5,w-8,4,{0,0,0,.6f},2);
-          gfx::rect(g,ix+4,iy+h-5,std::max(4.f,(w-8)*(float)std::clamp(shownPos/shownDuration,0.0,1.0)),4,ui::A1,2);
+        if (shownPos>0 && shownDuration>0 && iy+h<=646) {  // 6.7: barra mais grossa com brilho e "X min restantes"
+          const float frac=(float)std::clamp(shownPos/shownDuration,0.0,1.0), bw=std::max(6.f,(w-8)*frac);
+          gfx::rect(g,ix+4,iy+h-7,w-8,6,{0,0,0,.6f},3);
+          if (!ui::reduced()) gfx::rect(g,ix+4,iy+h-9,bw,10,ui::alpha(ui::A1,.35f),5,6);
+          gfx::rect(g,ix+4,iy+h-7,bw,6,ui::A1,3);
+          const int left=int((shownDuration-shownPos)/60+.5);
+          if (!row.shorts && frac<.97f && left>=1 && v.members==decltype(v.members){} && !progress.isDayVideo(v.id)) {
+            const std::string lt=std::to_string(left)+" "+tr(K::HomeTimeLeft);
+            const float lh=std::max(20.f,g.fonts[ui::F_TINY].lineH+4), lw=gfx::textWidth(g,ui::F_TINY,lt)+14;
+            gfx::rect(g,ix+8,iy+8,lw,lh,ui::A1,5);
+            gfx::text(g,ui::F_TINY,lt,ix+8+lw/2,iy+8+(lh-g.fonts[ui::F_TINY].lineH)/2,rgb(0xffffff),1);
+          }
         }
         if (cur.kind=="downloads" && iy+h<=646) {
           DownloadEntry de;
@@ -6481,6 +6557,19 @@ int run(int argc, char** argv) {
         if (ty+3+g.fonts[metaFont].lineH<=646) gfx::textBox(g,metaFont,gfx::ellipsize(g,metaFont,meta,artW),x,ty+3,artW,ui::MUTED);
         }
       }
+      if (cur.feed.loadingMore && !cur.feed.items.empty() && rowY>=clipTop && rowY+th<=646) {  // 6.7: tarjetas fantasma con brillo mientras llega más
+        for (int c=0;c<cols;++c) {
+          const float sx=ui::X0+c*(cw+gap);
+          gfx::rect(g,sx,rowY,cw,th,ui::SURFACE2,12);
+          gfx::rect(g,sx,rowY+th+16,cw*.85f,14,ui::SURFACE2,7);
+          gfx::rect(g,sx,rowY+th+40,cw*.55f,12,ui::alpha(ui::SURFACE2,.7f),6);
+          if (!ui::reduced()) {
+            const float k=float(std::fmod(t*.8+c*.12,1.4)/1.4), bx=sx-120+(cw+240)*k;
+            const float l=std::max(sx,bx), r=std::min(sx+cw,bx+120);
+            if (r>l) gfx::hgrad(g,l,rowY,r-l,th,Color{1,1,1,0},Color{1,1,1,.07f},0);
+          }
+        }
+      }
       if (grid.rows.empty()) {
         if (cur.feed.loading || cur.feed.loadingMore) { spinner(g, ui::X0 + (ui::W - ui::X0) / 2 - 32, 380, 22, t); gfx::text(g, ui::F_BODY, tr(K::LoadingVideos), ui::X0 + (ui::W - ui::X0) / 2 - 32, 420, ui::MUTED, 1); }
         else if (cur.feed.error != K::None) {
@@ -6506,10 +6595,97 @@ int run(int argc, char** argv) {
       }
       if (ui::large || ui::narrow) gfx::rect(g,96,648,ui::W-96,72,ui::BG);
       // topo fixo: o nome e as categorias (a grade passa por baixo)
-      const float coverH = strip ? stripBottom + 10 : 118;
+      const float coverBase = strip ? stripBottom + 10 : 118, coverH = coverBase + (stripY + heroH + 10 - coverBase) * heroAnim;
       gfx::rect(g, 0, 0, ui::W, coverH, ui::BG, 0);
       gfx::vgrad(g, 0, coverH, ui::W, 36, ui::BG, ui::alpha(ui::BG, 0));
-      if (strip) progressUI.drawHomeStrip(g, settings.lang, t, ui::X0, stripY, ui::W - ui::X0 - 64, zone == 2 && !railFocus ? stripSel : -1);
+      if (strip && heroAnim < .5f) progressUI.drawHomeStrip(g, settings.lang, t, ui::X0, stripY, ui::W - ui::X0 - 64, zone == 2 && !railFocus ? stripSel : -1);
+      if (heroAnim > .02f) {  // 6.7: portada
+        const float ha = std::clamp(heroAnim * 1.4f - .4f, 0.f, 1.f), hx = ui::X0, hy = stripY, hw = ui::W - ui::X0 - 64, hh = heroH;
+        const Color hbg = ui::mix(ui::SURFACE, ambient, .35f);
+        gfx::shadow(g, hx, hy + 10, hw, hh, 18, 30, .5f * ha);
+        gfx::rect(g, hx, hy, hw, hh, ui::alpha(hbg, ha), 18);
+        const float aw = std::min(hw * .62f, hh * 2.4f), ax = hx + hw - aw, ah = hh, r = aw / ah;
+        const float baseW = r > 16.f / 9 ? 1.f : r / (16.f / 9), baseH = r > 16.f / 9 ? (16.f / 9) / r : 1.f;
+        // recorte com zoom lento (z<1 aproxima) e deslocamento; (b*) = região da textura
+        auto kb = [&](const gfx::Tex& tex, float bu0, float bv0, float bu1, float bv1, float z, float px, float py, float alpha) {
+          const float fw = baseW * z, fh = baseH * z;
+          const float fu0 = std::clamp(.5f + px - fw / 2, 0.f, 1 - fw), fv0 = std::clamp(.5f + py - fh / 2, 0.f, 1 - fh);
+          gfx::imagePartRound(g, tex, ax, hy, aw, ah, bu0 + (bu1 - bu0) * fu0, bv0 + (bv1 - bv0) * fv0, bu0 + (bu1 - bu0) * (fu0 + fw), bv0 + (bv1 - bv0) * (fv0 + fh), 18, {1, 1, 1, alpha * ha});
+        };
+        const float kt = float(now - heroSwapAt) / 1000.f, swap = ui::fxOff() ? 1.f : std::clamp(kt / .35f, 0.f, 1.f);
+        const bool calm = ui::reduced();
+        const float e = calm ? 0.f : .5f - .5f * std::cos(kt * .35f), z = 1 / (1 + .12f * e), pxk = calm ? 0.f : .04f * std::sin(kt * .23f);
+        if (swap < 1 && !heroPrevId.empty()) if (const auto* sp = thumbs.get(thumbsWorker, heroPrevId, frame, heroDirect)) kb(sp->tex, 0, 0, 1, 1, 1, 0, 0, 1);
+        if (const auto* st = thumbs.get(thumbsWorker, heroVid.id, frame, heroDirect)) kb(st->tex, 0, 0, 1, 1, z, pxk, 0, swap);
+        // vista previa: escenas del video que van pasando con fundido y zoom propio
+        int shots[3], nShots = 0;
+        if (heroShots.id == heroVid.id) for (int i = 0; i < 3; ++i) if (heroShots.ok[i]) shots[nShots++] = i;
+        const bool pvOn = homePreviewOn && homeFocusId == heroVid.id && (nShots > 0 || (homePrev.id == heroVid.id && homePrev.hasLevel && homePrev.dur > 0));
+        float pvA = 0, pu = 0;
+        if (pvOn) {
+          pu = float(now - homeFocusAt - 1200) / 1000.f; pvA = std::clamp(pu / .5f, 0.f, 1.f);
+          const float STEP = 1.6f; const int k = int(pu / STEP) % 12; const float sp = std::fmod(pu, STEP) / STEP;
+          auto scene = [&](int kk, float s, float alpha) {
+            if (nShots > 0) {  // quadros nítidos (sem as faixas pretas de cima e de baixo), alternando com a miniatura
+              const float zz = 1 / (1 + .10f * s), px2 = (kk % 2 ? .03f : -.03f) * s, py2 = .02f * s;
+              const int slot = kk % (nShots + 1);
+              if (slot == nShots) { if (const auto* st2 = thumbs.get(thumbsWorker, heroVid.id, frame, heroDirect)) kb(st2->tex, 0, 0, 1, 1, zz, px2, py2, alpha); else return false; }
+              else kb(heroShots.tex[shots[slot]], 0, .125f, 1, .875f, zz, px2, py2, alpha);
+              return true;
+            }
+            int cell = 0; const auto* sh = homePrev.frame(homePrevWorker, homePrev.dur * (.05 + .9 * kk / 11.0), cell, now);
+            if (!sh) return false;
+            const auto& L = homePrev.level; const int c0 = cell % L.cols, r0 = cell / L.cols;
+            kb(sh->tex, float(c0 * L.w) / homePrev.sheetW, float(r0 * L.h) / homePrev.sheetH, float((c0 + 1) * L.w) / homePrev.sheetW, float((r0 + 1) * L.h) / homePrev.sheetH,
+               1 / (1 + .10f * s), (kk % 2 ? .03f : -.03f) * s, .02f * s, alpha);
+            return true;
+          };
+          if (!scene(k, sp, pvA)) pvA = 0;
+          else if (sp > .78f) scene((k + 1) % 12, 0, pvA * (sp - .78f) / .22f);
+        }
+        // degradês: da cor da portada sobre a esquerda da imagem, e escuro embaixo
+        gfx::hgrad(g, ax - 1, hy, aw * .45f, hh, ui::alpha(hbg, ha), ui::alpha(hbg, 0), 0);
+        gfx::vgrad(g, ax + aw * .2f, hy + hh * .6f, aw * .8f, hh * .4f, Color{0, 0, 0, 0}, Color{0, 0, 0, .4f * ha}, 0);
+        if (heroVid.dur > 0) {
+          const std::string d = fmtTime(heroVid.dur);
+          const float dw = gfx::textWidth(g, ui::F_TINY, d) + 14, bh = std::max(22.f, g.fonts[ui::F_TINY].lineH + 6);
+          gfx::rect(g, hx + hw - dw - 14, hy + hh - bh - 14, dw, bh, Color{0, 0, 0, .8f * ha}, 6);
+          gfx::text(g, ui::F_TINY, d, hx + hw - dw / 2 - 14, hy + hh - bh - 14 + (bh - g.fonts[ui::F_TINY].lineH) / 2, ui::alpha(rgb(0xffffff), ha), 1);
+        }
+        if (pvA > 0) {  // selo e linha vermelha
+          const std::string pv = tr(K::HomePreview);
+          const float ph = std::max(24.f, g.fonts[ui::F_TINY].lineH + 8), pw = gfx::textWidth(g, ui::F_TINY, pv) + ph + 14, bx = hx + hw - pw - 14, by = hy + 14;
+          gfx::rect(g, bx, by, pw, ph, Color{0, 0, 0, .7f * pvA * ha}, ph / 2);
+          gfx::rect(g, bx + ph * .32f, by + ph * .35f, ph * .3f, ph * .3f, ui::alpha(rgb(0xef4444), (.55f + .45f * float(std::sin(t * 6))) * pvA * ha), ph * .15f);
+          gfx::text(g, ui::F_TINY, pv, bx + ph * .8f, by + (ph - g.fonts[ui::F_TINY].lineH) / 2, ui::alpha(ui::TEXT, pvA * ha));
+          gfx::rect(g, ax + 18, hy + hh - 4, (aw - 36) * std::fmod(pu / 19.2f, 1.f), 4, ui::alpha(rgb(0xef4444), pvA * ha), 2);
+        }
+        // textos à esquerda, centrados na vertical; sem espaço, some o botão e depois a linha de dados
+        const float tx = hx + 28, tw = hw * .46f, ta = ha * (ui::fxOff() ? 1.f : .35f + .65f * swap), rise = (1 - swap) * 8;
+        const int left = heroVid.dur > 0 && heroVid.pos > 0 ? int((heroVid.dur - heroVid.pos) / 60 + .5) : 0;
+        const std::string tag = left >= 1 ? std::to_string(left) + " " + tr(K::HomeTimeLeft) : std::string(tr(K::HomeFeatured));
+        const std::string meta = heroVid.channel + (heroVid.views.empty() ? "" : "  \xC2\xB7  " + heroVid.views);
+        const float tagH = g.fonts[ui::F_TINY].lineH, tl = g.fonts[ui::F_H2].lineH, mh = g.fonts[ui::F_SMALL].lineH, bh = std::max(40.f, g.fonts[ui::F_SMALL].lineH + 16);
+        auto lines = gfx::wrap(g, ui::F_H2, heroVid.title, tw, 2);
+        float need = tagH + 8 + lines.size() * tl + 6 + mh + 14 + bh;
+        bool btn = true, showMeta = true;
+        if (need > hh - 28) { btn = false; need -= 14 + bh; }
+        if (need > hh - 28 && lines.size() > 1) { lines.resize(1); lines[0] = gfx::ellipsize(g, ui::F_H2, lines[0] + "\xE2\x80\xA6", tw); need -= tl; }
+        if (need > hh - 28) { showMeta = false; need -= 6 + mh; }
+        float ty = hy + (hh - need) / 2 + rise;
+        gfx::text(g, ui::F_TINY, tag, tx, ty, ui::alpha(left >= 1 ? ui::A1 : rgb(0xffd23f), ta)); ty += tagH + 8;
+        for (const auto& l : lines) { gfx::textBox(g, ui::F_H2, l, tx, ty, tw, ui::alpha(ui::TEXT, ta)); ty += tl; }
+        if (showMeta) { ty += 6; gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, meta, tw), tx, ty, ui::alpha(ui::MUTED, ta)); ty += mh; }
+        if (btn) {
+          ty += 14;
+          const char* wl = tr(K::HomeWatchNow);
+          const float gs = bh - 14, bw = gs + 10 + gfx::textWidth(g, ui::F_SMALL, wl) + 30;
+          gfx::rect(g, tx, ty, bw, bh, ui::alpha(rgb(0xffffff), ta), bh / 2);
+          gfx::rect(g, tx + 7, ty + 7, gs, gs, ui::alpha(XA, ta), gs / 2);
+          gfx::text(g, ui::F_SMALL, "A", tx + 7 + gs / 2, ty + (bh - g.fonts[ui::F_SMALL].lineH) / 2, ui::alpha(rgb(0xffffff), ta), 1);
+          gfx::text(g, ui::F_SMALL, wl, tx + gs + 18, ty + (bh - g.fonts[ui::F_SMALL].lineH) / 2, ui::alpha(ui::INK, ta));
+        }
+      }
       const float brandW = wordmark(g, ui::X0, 22, 1, ui::BG);
       {
         float hw = 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::Refresh)) + 26 + 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::Search)) + 26 + 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::MoreOptions));
@@ -8784,6 +8960,17 @@ int run(int argc, char** argv) {
         }
       }
     }
+    if (openZoomAt && screen == PLAYER && playing.id == openZoomId) {  // 6.7: a miniatura cresce do cartão até a tela inteira e some
+      const float u = std::clamp((now - openZoomAt) / 460.f, 0.f, 1.f), e = 1 - (1 - u) * (1 - u) * (1 - u);
+      if (u >= 1) openZoomAt = 0;
+      else if (const auto* st = thumbs.get(thumbsWorker, openZoomId, frame, openZoomDirect)) {
+        const float zx = openZoomFrom[0] * (1 - e), zy = openZoomFrom[1] * (1 - e);
+        const float zw = openZoomFrom[2] + (ui::W - openZoomFrom[2]) * e, zh = openZoomFrom[3] + (ui::H - openZoomFrom[3]) * e;
+        const float a = u < .7f ? 1.f : 1 - (u - .7f) / .3f;
+        gfx::rect(g, 0, 0, ui::W, ui::H, Color{0, 0, 0, .55f * e * a});
+        gfx::image(g, st->tex, zx, zy, zw, zh, 12 * (1 - e), {1, 1, 1, a});
+      }
+    } else openZoomAt = 0;
     if (!toast.empty() && now < toastUntil) {
       std::string shown = gfx::ellipsize(g, ui::F_BODY, toast, ui::W - 100);
       float w = gfx::textWidth(g, ui::F_BODY, shown) + 52;
