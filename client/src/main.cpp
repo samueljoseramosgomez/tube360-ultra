@@ -3294,6 +3294,7 @@ static int auroraArtMain(void* data) {
 #include "progress.hpp"
 #include "rank.hpp"
 #include "progress_ui.hpp"
+#include "music_hub.hpp"
 #include <set>
 // Plaquinha de contador (menu lateral): vermelha, com borda da cor do fundo; passa de 99 vira "+99".
 // Salto da plaquinha: aparece com um pulo ao abrir o app e pula de novo quando o número sobe.
@@ -3790,6 +3791,7 @@ int run(int argc, char** argv) {
   struct Pip { bool on = false; int mode = 0; float x = -1, y = -1; uint64_t at = 0; } pip;
   // 6.5: mini reproductor de música en segundo plano. advance: el próximo startVideo es la cola avanzando y sigue en el mini.
   struct SpeakerTest { bool on = false; int step = 0, mask = 0x3F; uint64_t next = 0, litAt = 0; } spkTest;  // 6.6: prueba de altavoces
+  musichub::Stats musicStats; musichub::Game mg; musichub::Hub hub;  // 7.1: centro de la Música
   struct MusicMini { bool on = false, advance = false; int style = 0; float x = -1, y = -1; uint64_t at = 0, songAt = 0; std::string songId; } mmini;
   // altura da tarjeta e da isla conforme a fonte (texto grande e TV SD têm letras maiores)
   auto miniCardH = [&]() { return std::max(128.f, 16 + g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_SMALL].lineH + 14 + 4 + 8 + g.fonts[ui::F_TINY].lineH + 14); };
@@ -3801,6 +3803,7 @@ int run(int argc, char** argv) {
   // Progreso: EXP, racha, rangos, objetos e ranking compartilhado (progress.hpp, progress_ui.hpp, rank.hpp).
   // Só com sessão iniciada: cada conta tem o seu arquivo (progress-<hash>.txt) e aparece no ranking com o nome da conta.
   prog::Progress progress; progress.dir = assets;
+  auto musicDay = [&]() { return progress.date.valid ? progress.date.day : int(std::time(nullptr) / 86400); };
   // ---- Música 5.7.7: visualizador, karaoke, fiesta, reto del día y artistas
   musicfun::Visual musicVis;
   musicfun::LyricsWorker syncLyrics; syncLyrics.start();
@@ -3931,6 +3934,29 @@ int run(int argc, char** argv) {
   bool latinKeyboard=false;
   Input in; SDL_Gamepad* pad = nullptr;
   bool quit = false, quitPanel = false; uint64_t frame = 0, runStart = SDL_GetTicks(); int shotFrame = std::getenv("XT_SHOT_FRAME") ? std::atoi(std::getenv("XT_SHOT_FRAME")) : 90;
+  int hubZone = -1; uint64_t hubStamp = 0;
+  bool musicGuest = false;  // 7.1: franja del Inicio de la Música (regalo sin sesión / centro de la Música)
+  auto hubCover = [&](gfx::Gfx& gg) {
+    return musichub::Cover([&](const std::string& id, float x, float y, float w, float h, bool round) { Navigation::artwork(gg, thumbs, thumbsWorker, id, frame, x, y, w, h, true, round); });
+  };
+  auto drawMusicHub = [&](gfx::Gfx& gg, float x, float y, float w, bool f) {
+    const uint64_t tn = SDL_GetTicks(); const int day = musicDay();
+    musicStats.roll(day);
+    musichub::HubInfo hi; hi.lang = settings.lang; hi.now = tn; hi.t = tn / 1000.0;
+    hi.streak = musicStats.liveStreak(day); hi.combo = musicStats.liveCombo(tn); hi.comboSongs = musicStats.liveComboSongs(tn);
+    hi.chal = progress.active && progress.welcomed;
+    if (hi.chal) { const int kind = progress.musicChalKind(); hi.chalTarget = prog::Progress::musicChalTarget(kind); hi.chalVal = std::min(progress.musicChalValue(), hi.chalTarget); hi.chalDone = progress.mDayDone; }
+    hi.chalKind = hi.chal ? progress.musicChalKind() : 0;
+    hi.mixIndex = (day + hub.mixShift) % 6;
+    { const std::time_t tt = std::time(nullptr); const std::tm* lt = std::localtime(&tt); hi.mixHours = lt ? 24 - lt->tm_hour : 24; }
+    const auto top = musicStats.top(5);
+    if (!top.empty()) { const auto& sd = top[(size_t)(day + hub.mixShift) % top.size()]; hi.mixCover = sd.image.empty() ? sd.id : sd.image; }
+    else if (!musicStats.liked.empty()) hi.mixCover = musicStats.liked.front().image;
+    hi.weekLeft = musichub::weekDaysLeft(day);
+    // el centro se esconde (con un fundido) mientras se recorren los estantes de abajo
+    gfx::Shift fadeHub(gg, 0, -(1 - hub.open) * 30, hub.open * hub.open);
+    if (hub.open > .02f) musichub::drawHub(gg, hub, hi, musicStats, x, y, w, f, musichub::hubMinTop(), hubCover(gg));
+  };
 #ifndef __XSDK__
   if (const char* s = std::getenv("XT_SCREEN")) {
     if (!std::strcmp(s, "search")) { screen = SEARCH; query = "flamengo 0x3 palmeiras"; recent = {"palmeiras 4x1 corinthians", "reações dos corintianos", "flamengo 0x3 palmeiras"}; }
@@ -4037,6 +4063,7 @@ int run(int argc, char** argv) {
     seekHold.cancel();
     if (pipStay) return;  // continua na miniatura, na tela onde a pessoa está
     if (miniStay) return;  // 6.5: la siguiente canción suena en el mini, en la pantalla donde está la persona
+    if (mg.audio && screen != PLAYER) return;  // 7.1: vista previa de Descubrir / Adivina: suena sin salir del juego
     if (screen != PLAYER) { backTo = screen; nav.musicNow = nav.musicSession; }
     screen = PLAYER; playerUI.reset(SDL_GetTicks());
   };
@@ -4130,6 +4157,172 @@ int run(int argc, char** argv) {
     mmini.on = true; mmini.at = SDL_GetTicks(); kara.open = false; party.panel = false; nav.moving = false;
     screen = backTo == PLAYER ? HOME : backTo;
     LOG("musica mini: %s en segundo plano (estilo %d)", playing.id.c_str(), settings.musicMini);
+  };
+  // ---- 7.1: centro de la Música (juegos con vista previa, mezcla del día, Radio sin fin) ----
+  auto gameStop = [&]() {
+    if (!mg.audio) return;
+    mg.audio = false;
+    const Screen keep = screen; const bool rf = railFocus; stopVideo(); screen = keep; railFocus = rf;
+    nav.musicSession = nav.musicNow = false;
+  };
+  auto gamePlay = [&](const musichub::Song& s) {
+    if (mmini.on) { const Screen keep = screen; const bool rf = railFocus; mmini.on = false; leaveMusic(); screen = keep; railFocus = rf; }
+    nav.musicSession = nav.musicNow = true; nav.videoMode = false; mg.audio = true; mg.played = 0;
+    Video v; v.id = s.id; v.title = s.title; v.channel = s.artist;
+    LOG("musica juego: vista previa %s", s.id.c_str());
+    startVideo(v, 40, false);  // el estribillo suele estar más adelante que el comienzo
+  };
+  auto startRadio = [&](const std::string& id, const std::string& title) {
+    gameStop(); mg.mode = musichub::NONE;
+    if (mmini.on) { const Screen keep = screen; const bool rf = railFocus; mmini.on = false; leaveMusic(); screen = keep; railFocus = rf; }
+    phonePlaybackSerial = 0; nav.queueStart = id; nav.cancelQueue = false; nav.musicSession = true; nav.musicNow = false; nav.queueTitle = title;
+    nav.action(navWorker, "/api/nav/play?kind=radio&id=" + net::urlEncode(id) + "&lang=" + i18n::code(settings.lang));
+    LOG("musica hub: radio de %s (%s)", id.c_str(), title.c_str());
+  };
+  auto playList = [&](const std::vector<musichub::Song>& list, const std::string& title) {
+    gameStop(); mg.mode = musichub::NONE;
+    if (list.empty()) return;
+    if (mmini.on) { const Screen keep = screen; const bool rf = railFocus; mmini.on = false; leaveMusic(); screen = keep; railFocus = rf; }
+    nav.resetNow(); nav.videoMode = false; nav.queue.clear();
+    for (const auto& s : list) { NavItem it; it.type = "video"; it.id = s.id; it.title = s.title; it.channel = s.artist; it.image = s.image; nav.queue.push_back(it); }
+    nav.nowId.clear(); nav.ownsQueue = true; nav.localQueue = true; nav.queueIndex = 0; nav.queueSel = 0; nav.continuing = false; nav.cancelQueue = false;
+    nav.musicSession = true; nav.musicNow = false; nav.queueTitle = title; phonePlaybackSerial = 0;
+    startVideo(nav.queue[0].video(), 0, false);
+  };
+  // Canciones para los juegos: las del Inicio de la Música abierto, más (si se pide) las escuchadas y las favoritas.
+  auto hubPool = [&](bool heard, bool unheard) {
+    std::vector<musichub::Song> pool; std::set<std::string> seen, skip;
+    if (!unheard) for (const auto& s : musicStats.songs) skip.insert(s.id);
+    if (!unheard) for (const auto& s : musicStats.liked) skip.insert(s.id);
+    auto add = [&](const musichub::Song& s) { if (s.id.size() == 11 && !s.title.empty() && !skip.count(s.id) && seen.insert(s.id).second) pool.push_back(s); };
+    for (const auto& pg : nav.pages)
+      if (pg.music) for (const auto& it : pg.items)
+        if (it.type == "video" && !it.shortForm) add({it.id, it.title, musicfun::cleanArtist(it.channel.empty() ? it.byline : it.channel), it.image, 0});
+    if (heard) { for (const auto& s : musicStats.songs) add(s); for (const auto& s : musicStats.liked) add(s); }
+    std::mt19937 rng((unsigned)SDL_GetTicks()); std::shuffle(pool.begin(), pool.end(), rng);
+    return pool;
+  };
+  auto mixSeed = [&]() -> musichub::Song {
+    const auto top = musicStats.top(3);
+    if (!top.empty()) return top[(size_t)musicDay() % top.size()];
+    if (!musicStats.liked.empty()) return musicStats.liked.front();
+    auto pool = hubPool(true, true); return pool.empty() ? musichub::Song{} : pool.front();
+  };
+  auto quizRound = [&]() {
+    mg.answerAt = 0; mg.picked4 = -1; mg.gained = 0; mg.timeUp = false; mg.sel = 0; mg.played = 0;
+    if (mg.pool.size() < 4) { gameStop(); return; }
+    std::mt19937 rng((unsigned)SDL_GetTicks() * 2654435761u);
+    const musichub::Song right = mg.pool[mg.idx++ % mg.pool.size()];
+    std::vector<musichub::Song> opts{right};
+    for (int tries = 0; opts.size() < 4 && tries < 400; ++tries) {
+      const auto& c = mg.pool[rng() % mg.pool.size()];
+      if (std::none_of(opts.begin(), opts.end(), [&](const musichub::Song& o) { return o.id == c.id || o.title == c.title; })) opts.push_back(c);
+    }
+    std::shuffle(opts.begin(), opts.end(), rng);
+    mg.opts = opts; mg.right = 0;
+    for (size_t i = 0; i < opts.size(); ++i) if (opts[i].id == right.id) mg.right = (int)i;
+    gamePlay(right);
+  };
+  auto quizAnswer = [&](int pick) {
+    if (mg.answerAt) return;
+    mg.answerAt = SDL_GetTicks(); mg.picked4 = pick; mg.timeUp = pick < 0;
+    if (pick == mg.right) {
+      ++mg.streak; musicStats.best = std::max(musicStats.best, mg.streak); musicStats.dirty = true;
+      mg.gained = musicStats.grant(std::min(5 * mg.streak, 25), musicDay()); progress.add(mg.gained, prog::R_MUSIC, 12);
+      uiSound.play(uisound::UPD_READY, 1 + .05f * std::min(mg.streak, 6));
+    } else { mg.streak = 0; mg.shakeAt = mg.answerAt; uiSound.play(uisound::BUMP); }
+    LOG("musica adivina: %s (racha %d)", pick == mg.right ? "acierto" : "fallo", mg.streak);
+  };
+  auto discoverNext = [&](bool like) {
+    if (mg.done || mg.idx >= mg.pool.size()) return;
+    const uint64_t t = SDL_GetTicks();
+    const auto s = mg.pool[mg.idx];
+    mg.fly = s; mg.flyDir = like ? 1 : -1; mg.flyAt = t;
+    if (like) { ++mg.likes; mg.picked.push_back(s); mg.likeAt = t; musicStats.like(s); uiSound.play(uisound::SELECT, 1 + .08f * mg.likes); }
+    else uiSound.play(uisound::MOVE);
+    ++mg.idx;
+    if (mg.likes >= musichub::LIKES_GOAL || mg.idx >= mg.pool.size()) {
+      gameStop();
+      if (!mg.picked.empty()) {
+        mg.done = true; mg.flyAt = t;
+        const int day = musicDay();
+        if (mg.likes >= musichub::LIKES_GOAL && musicStats.discoverDay != day) { musicStats.discoverDay = day; mg.doneXp = musicStats.grant(30, day); progress.add(mg.doneXp, prog::R_MUSIC, 11); }
+        uiSound.play(uisound::UPD_READY);
+      }
+      musicStats.save();
+      return;
+    }
+    mg.cardAt = t; gamePlay(mg.pool[mg.idx]);
+  };
+  auto hubAction = [&](int what, int arg) {  // what: 0 mezcla, 1 Descubrir, 2 Adivina, 3 Radio sin fin, 4 canción del Top 5, 5 artista del Álbum
+    static const K mixes[6] = {K::MusicMix0, K::MusicMix1, K::MusicMix2, K::MusicMix3, K::MusicMix4, K::MusicMix5};
+    const uint64_t t = SDL_GetTicks(); const int day = musicDay();
+    const bool keepEndless = mg.endless; const int keepMs = mg.endlessMs;
+    auto fresh = [&](int mode) { gameStop(); mg = musichub::Game{}; mg.endless = keepEndless; mg.endlessMs = keepMs; mg.mode = mode; mg.at = mg.cardAt = t; };
+    auto noSongs = [&]() { toast = tr(K::MusicNoSongs); toastUntil = t + 3500; uiSound.play(uisound::BUMP); };
+    musicStats.roll(day);
+    if (what == 0) {
+      const auto top = musicStats.top(5);
+      musichub::Song seed = !top.empty() ? top[(size_t)(day + hub.mixShift) % top.size()] : mixSeed();
+      if (seed.id.empty()) return noSongs();
+      startRadio(seed.id, std::string(tr(K::MusicMixToday)) + ": " + tr(mixes[(day + hub.mixShift) % 6]));
+    } else if (what == 1) {
+      fresh(musichub::DISCOVER); mg.pool = hubPool(false, false);
+      if (mg.pool.size() < 3) mg.pool = hubPool(true, true);  // ya escuchó todo lo de la portada: repite con lo suyo
+      if (mg.pool.size() > 30) mg.pool.resize(30);
+      if (!mg.pool.empty()) gamePlay(mg.pool[0]);
+    } else if (what == 2) {
+      auto pool = hubPool(true, true);
+      if (pool.size() < 4) return noSongs();
+      fresh(musichub::QUIZ); mg.pool = std::move(pool); quizRound();
+    } else if (what == 3 || what == 5) {
+      const auto al = musicStats.album();
+      const size_t k = what == 5 ? (size_t)arg : 0;
+      const auto seed = k < al.size() && !al[k].second.songId.empty() ? musichub::Song{al[k].second.songId, "", al[k].second.name, "", 0} : mixSeed();
+      if (seed.id.empty() || (what == 5 && k >= al.size())) return noSongs();
+      startRadio(seed.id, std::string(tr(K::MusicRadio)) + (seed.artist.empty() ? "" : ": " + seed.artist));
+      mg.endless = true; mg.endlessMs = 0;
+    } else if (what == 4) {
+      const auto top = musicStats.top(5);
+      if ((size_t)arg >= top.size()) return noSongs();
+      startRadio(top[(size_t)arg].id, std::string(tr(K::MusicMixOf)) + " " + top[(size_t)arg].title);
+    }
+    uiSound.play(uisound::SELECT);
+    LOG("musica hub: accion %d (%d)", what, arg);
+  };
+  // Mando dentro del centro de la Música. Devuelve -1/1 cuando el foco sale por arriba/abajo.
+  auto hubInput = [&](bool l, bool r, bool u, bool d, bool a, bool x) -> int {
+    const uint64_t t = SDL_GetTicks();
+    auto move = [&](int& v, int nv, int n) { if (nv >= 0 && nv < n) { v = nv; uiSound.play(uisound::MOVE, 1 + v * .04f); return true; } return false; };
+    auto bump = [&]() { hub.bumpAt = t; uiSound.play(uisound::BUMP); };
+    const int topN = (int)musicStats.top((size_t)musichub::hubLayout(g).rows).size(), albN = musichub::ALBUM_SLOTS;
+    if (hub.row == 0) {
+      if (u) return -1;
+      if (d) { hub.row = 1; uiSound.play(uisound::MOVE); }
+      if (l || r) bump();
+      if (a) hubAction(0, 0);
+      if (x) { ++hub.mixShift; uiSound.play(uisound::SELECT); }
+    } else if (hub.row == 1) {
+      if (u) { hub.row = 0; uiSound.play(uisound::MOVE); }
+      if (d) { hub.row = 2; hub.col = hub.game == 2 ? 1 : 0; uiSound.play(uisound::MOVE); }
+      if (l && !move(hub.game, hub.game - 1, 3)) bump();
+      if (r && !move(hub.game, hub.game + 1, 3)) bump();
+      if (a) hubAction(1 + hub.game, 0);
+    } else if (hub.col == 0) {  // Top 5
+      if (u) { if (topN && hub.topSel > 0) move(hub.topSel, hub.topSel - 1, topN); else { hub.row = 1; uiSound.play(uisound::MOVE); } }
+      if (d) { if (hub.topSel + 1 < topN) move(hub.topSel, hub.topSel + 1, topN); else return 1; }
+      if (r) { hub.col = 1; hub.albumSel = 0; uiSound.play(uisound::MOVE); }
+      if (l) bump();
+      if (a && topN) hubAction(4, hub.topSel);
+    } else {  // Álbum (4 x 2)
+      if (u) { if (hub.albumSel >= 4) move(hub.albumSel, hub.albumSel - 4, albN); else { hub.row = 1; uiSound.play(uisound::MOVE); } }
+      if (d) { if (hub.albumSel + 4 < albN) move(hub.albumSel, hub.albumSel + 4, albN); else return 1; }
+      if (l) { if (hub.albumSel % 4 == 0) { hub.col = 0; uiSound.play(uisound::MOVE); } else move(hub.albumSel, hub.albumSel - 1, albN); }
+      if (r && (hub.albumSel % 4 == 3 || !move(hub.albumSel, hub.albumSel + 1, albN))) bump();
+      if (a) { if (hub.albumSel < (int)musicStats.artists.size()) hubAction(5, hub.albumSel); else bump(); }
+    }
+    hub.topSel = std::clamp(hub.topSel, 0, std::max(0, topN - 1));
+    return 0;
   };
   auto openNav = [&](const std::string& kind, const std::string& id = "", const std::string& q = "", bool music = false, yt::search::Filters filters = {}) {
     if (screen != NAV) { navReturn = screen == SEARCH ? searchBack : screen; navReturnRail = railFocus; nav.pages.clear(); }
@@ -4729,8 +4922,26 @@ int run(int argc, char** argv) {
       const bool listening = inMusic && pl.state == player::PLAYING && !pl.paused && !playing.id.empty();
       const int dms = musicTick ? int(std::min<uint64_t>(now - musicTick, 1000)) : 0; musicTick = now;
       pl.leveler.on = settings.musicLevel;
-      if (!nav.guestBand) nav.guestBand = [&](gfx::Gfx& gg, float x, float y, float w, bool f) { progressUI.drawGuestBand(gg, settings.lang, SDL_GetTicks() / 1000.0, x, y, w, f); };
-      nav.guestBandH = !progress.active && !account.signedIn() && accountKnown ? progressUI.stripH(g) : 0;
+      // Franja del Inicio de la Música: sin sesión, el regalo de bienvenida; con sesión, el centro de la Música (7.1)
+      musicGuest = !progress.active && !account.signedIn() && !std::getenv("XT_MUSIC_HUB");  // XT_MUSIC_HUB: pruebas sin cuenta
+      if (!nav.guestBand) nav.guestBand = [&](gfx::Gfx& gg, float x, float y, float w, bool f) {
+        if (musicGuest) progressUI.drawGuestBand(gg, settings.lang, SDL_GetTicks() / 1000.0, x, y, w, f);
+        else drawMusicHub(gg, x, y, w, f);
+      };
+      if (!musicGuest && screen == NAV && !nav.pages.empty() && nav.page().kind == "music" && nav.page().query.empty()) {
+        auto& hp = nav.page();
+        const int base = musicTopChips(hp) ? 1 : 0;
+        if (hp.stamp != hubStamp && !hp.shelves.empty()) {  // página nueva: sin chips de ánimo arriba, el foco empieza en el centro
+          hubStamp = hp.stamp; hub.row = 0; hub.scrollY = 0; hub.ringX = -1;
+          if (hp.zone == 3 && hp.shelf == base) { hp.zone = 4; hubZone = 4; hub.open = 1; }  // el foco empieza en el centro
+        }
+        if (hp.zone == 4 && hubZone != 4) { hub.row = hubZone == 3 && hp.shelf >= base ? 2 : 0; hub.ringX = -1; }
+        hubZone = hp.zone;
+        const float want = hp.zone == 3 && hp.shelf >= base ? 0.f : 1.f;
+        hub.open += (want - hub.open) * ui::ease(.25f);
+        if (std::fabs(want - hub.open) < .01f) hub.open = want;
+      }
+      nav.guestBandH = !accountKnown ? 0 : musicGuest ? progressUI.stripH(g) : std::max(1.f, musichub::hubHeight(g) * hub.open);
       const bool showVis = screen == PLAYER && nav.musicNow;
       musicdsp::analyzer().enabled = showVis;
       if (showVis) {
@@ -4740,6 +4951,11 @@ int run(int argc, char** argv) {
       } else nav.vis = nullptr;
       nav.clock = now / 1000.0;
       if (progress.active) { musicArtists.open(assets + "music-" + progress.file); progress.musicRoll(); }
+      musicStats.open(assets + "musichub-" + (progress.active && !progress.file.empty() ? progress.file : std::string("local")));
+      if (mg.endless) {  // 7.1: Radio sin fin: +20 EXP por cada hora escuchando
+        if (!nav.musicSession) { mg.endless = false; mg.endlessMs = 0; }
+        else if (listening && (mg.endlessMs += dms) >= 3600000) { mg.endlessMs -= 3600000; progress.add(musicStats.grant(20, musicDay()), prog::R_MUSIC, 13); }
+      }
       if (listening) {
         progress.musicListen(dms);
         if (songId != playing.id) { songId = playing.id; songSec = 0; songCounted = false; }
@@ -4751,6 +4967,20 @@ int run(int argc, char** argv) {
             progress.musicArtist(fresh.first, fresh.second); musicArtists.save();
           }
           LOG("musica: cancion contada (%d hoy)", progress.mDaySongs);
+          {  // 7.1: Top 5 de la semana, álbum de artistas, racha de días y combo de escucha
+            const NavItem* qi = nav.queueIndex < nav.queue.size() && nav.queue[nav.queueIndex].id == playing.id ? &nav.queue[nav.queueIndex] : nullptr;
+            const std::string img = qi && !qi->image.empty() ? qi->image : nav.nowImage;
+            const int day = musicDay();
+            const auto h = musicStats.heard(playing.id, playing.title.empty() ? pl.title : playing.title, musicfun::cleanArtist(playing.channel), img,
+                                            musicfun::Artists::key(playing.channel), day, now);
+            if (h.sticker) { toast = std::string(tr(K::MusicStickerGot)) + h.artist; toastUntil = now + 4000; uiSound.play(uisound::UPD_READY); progress.add(musicStats.grant(15, day), prog::R_MUSIC, 14); }
+            if (h.comboUp) {
+              if (!h.sticker) { char b[96]; std::snprintf(b, sizeof b, tr(K::MusicComboUp), h.comboUp); toast = b; toastUntil = now + 3000; }
+              progress.add(musicStats.grant(h.comboUp == 2 ? 5 : 10, day), prog::R_MUSIC, 10);
+            }
+            musicStats.save();
+            LOG("musica hub: %s (semana %d, combo x%d, racha %d)", playing.id.c_str(), musicStats.week, musicStats.combo, musicStats.streak);
+          }
         }
       }
       if (pl.state == player::ENDED) songId.clear();
@@ -5012,6 +5242,16 @@ int run(int argc, char** argv) {
         uiSound.testTone(1 << ch, std::pow(10.f, db / 20.f)); spkTest.mask = 1 << ch; spkTest.litAt = now; spkTest.next = now + 1500;
       }
     }
+    // 7.1: juegos de la Música: avanzan con el tiempo que la vista previa sonó de verdad
+    if (mg.mode && screen != NAV) mg.mode = musichub::NONE;
+    if (mg.audio && !mg.mode) gameStop();
+    if (mg.audio) {
+      if (pl.state == player::PLAYING && !pl.paused && !pl.waiting()) mg.played += ui::dt60 * 16.667f;
+      const bool over = pl.state == player::ENDED || pl.state == player::FAILED;
+      if (mg.mode == musichub::DISCOVER && !mg.done && (mg.played >= musichub::PREVIEW_MS || over)) discoverNext(false);
+      else if (mg.mode == musichub::QUIZ && !mg.answerAt) { if (over && mg.played < 1000) quizRound(); else if (mg.played >= musichub::QUIZ_MS || over) quizAnswer(-1); }
+    }
+    if (mg.mode == musichub::QUIZ && mg.answerAt && now - mg.answerAt > 1800) quizRound();
     if (mmini.on && (screen == PLAYER || settings.musicMini == 0 || !nav.musicSession)) {
       mmini.on = false;  // abrió la canción, apagó la opción o la música terminó por otro camino
       LOG("musica mini: se apaga (pantalla %d, opcion %d, sesion %d, cola local %d, estado %d)", int(screen), settings.musicMini, int(nav.musicSession), int(nav.localQueue), int(pl.state));
@@ -5249,6 +5489,25 @@ int run(int argc, char** argv) {
           nextView.idleAt = now; uiSound.play(uisound::MOVE);
         } else uiSound.play(uisound::BUMP);
       }
+    } else if (mg.mode && screen == NAV) {  // 7.1: juegos y listas de la Música
+      const bool a = in.hit(Input::A), b = in.hit(Input::B), x = in.hit(Input::X);
+      const bool l = in.hit(Input::LEFT), r = in.hit(Input::RIGHT), u = in.hit(Input::UP), d = in.hit(Input::DOWN);
+      if (b) { gameStop(); mg.mode = musichub::NONE; musicStats.save(); uiSound.play(uisound::BACK); }
+      else if (mg.mode == musichub::DISCOVER) {
+        if (mg.done) { if (a) { playList(mg.picked, tr(K::MusicDiscovered)); uiSound.play(uisound::SELECT); } }
+        else if (a || r) discoverNext(true);
+        else if (x || l) discoverNext(false);
+      } else if (mg.mode == musichub::QUIZ) {
+        if (!mg.answerAt) {
+          const int before = mg.sel;
+          if (r && mg.sel % 2 == 0 && mg.sel + 1 < (int)mg.opts.size()) ++mg.sel;
+          if (l && mg.sel % 2 == 1) --mg.sel;
+          if (d && mg.sel + 2 < (int)mg.opts.size()) mg.sel += 2;
+          if (u && mg.sel >= 2) mg.sel -= 2;
+          if (mg.sel != before) uiSound.play(uisound::MOVE); else if (l || r || u || d) uiSound.play(uisound::BUMP);
+          if (a) quizAnswer(mg.sel);
+        } else if (a && now - mg.answerAt > 300) quizRound();
+      }
     } else if (loginPanel) {
       if (in.hit(Input::B)) {
         loginPanel = false; accountAt = now + 60000;
@@ -5397,9 +5656,11 @@ int run(int argc, char** argv) {
         if (!nav.bandHere(p)) p.zone = 3;
         else {
           const bool chipsTop = musicTopChips(p);
-          if (up) { if (chipsTop) { p.zone = 3; p.shelf = 0; p.sel = p.shelves[0].selected; } else p.zone = 1; }
-          else if (down) { p.zone = 3; p.shelf = std::min(chipsTop ? 1 : 0, (int)p.shelves.size() - 1); p.sel = p.shelves[(size_t)p.shelf].selected; }
-          if (a) { progressUI.stripAction(0); uiSound.play(uisound::SELECT); }
+          // 7.1: el centro de la Música se recorre por dentro; sólo sale por arriba de la mezcla o por abajo del Top 5 / Álbum
+          const int leave = musicGuest ? (up ? -1 : down ? 1 : 0) : hubInput(left, right, up, down, a, in.hit(Input::X));
+          if (leave < 0) { if (chipsTop) { p.zone = 3; p.shelf = 0; p.sel = p.shelves[0].selected; } else p.zone = 1; }
+          else if (leave > 0) { p.zone = 3; p.shelf = std::min(chipsTop ? 1 : 0, (int)p.shelves.size() - 1); p.sel = p.shelves[(size_t)p.shelf].selected; }
+          if (musicGuest && a) { progressUI.stripAction(0); uiSound.play(uisound::SELECT); }
         }
       } else {
         if (p.musicHome() && !p.shelves.empty()) {
@@ -6403,7 +6664,7 @@ int run(int argc, char** argv) {
 #endif
     gfx::begin(g);
     g.clearColor = ui::BG;  // o fundo vem da limpeza do quadro, sem pintar um retângulo de tela cheia
-    if (screen == PLAYER || pip.on || mmini.on) {  // take() também move o reprodutor (áudio, estado): o mini de música precisa dele
+    if (screen == PLAYER || pip.on || mmini.on || mg.audio) {  // take() também move o reprodutor (áudio, estado): o mini de música precisa dele
       if (player::Frame* f = pl.take()) {
         if (f->surface) gfx::videoUse(g,videoTex,f->surface,f->pts);
         else {
@@ -8803,6 +9064,12 @@ int run(int argc, char** argv) {
       float hx = hint(g, px + 40, hintsY, "A", XA, tr(K::Close));
       hint(g, hx, hintsY, "B", XB, tr(K::Back));
     }
+    if (mg.mode && screen == NAV) {  // 7.1: juegos y listas de la Música
+      const bool loading = mg.audio && (pl.state != player::PLAYING || pl.waiting());
+      const auto cv = hubCover(g); const double ts = now / 1000.0;
+      if (mg.mode == musichub::DISCOVER) musichub::drawDiscover(g, mg, settings.lang, now, mg.played, loading, ts, cv);
+      else if (mg.mode == musichub::QUIZ) musichub::drawQuiz(g, mg, settings.lang, now, std::max(0.f, float(musichub::QUIZ_MS) - mg.played), loading && !mg.answerAt, ts);
+    }
     if (accountsPanel) {  // 7.1: Cuentas
       gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.78f});
       const int n = (int)savedAccounts.size(), rows = n + (n < 6 ? 1 : 0);
@@ -9348,7 +9615,7 @@ int run(int argc, char** argv) {
   gfx::videoDestroy(g,videoTex);
   LOG("miniaturas: %u bytes GPU, pico de RGBA aguardando upload %u bytes", (unsigned)(thumbs.slots.size() * thumbs.slotBytes + thumbs.bannerBytes), (unsigned)thumbs.peakPending);
   progress.tick(SDL_GetTicks(), true);
-  musicArtists.save(); syncLyrics.close();
+  musicArtists.save(); musicStats.save(); syncLyrics.close();
   rankNet.shutdown();
   yearRec.flush();
   LOG("%s saindo", brandName.c_str());

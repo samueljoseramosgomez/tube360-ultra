@@ -396,6 +396,60 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(AccountsRemoved, "Account removed", "Conta removida", "Cuenta eliminada") \
   X(AccountsFull, "Up to 6 accounts", "Até 6 contas", "Hasta 6 cuentas") \
   X(AccountsNow, "Now using ", "Agora usando ", "Ahora usas ") \
+  X(MusicDays, "%d days", "%d dias", "%d días") \
+  X(MusicCombo, "Combo x%d", "Combo x%d", "Combo x%d") \
+  X(MusicMixToday, "Today's mix", "Mix de hoje", "Tu mezcla de hoy") \
+  X(MusicMix0, "Neon night", "Noite neon", "Noche de neón") \
+  X(MusicMix1, "Slow Sunday", "Domingo lento", "Domingo lento") \
+  X(MusicMix2, "Full energy", "Energia total", "Energía total") \
+  X(MusicMix3, "Deep focus", "Foco total", "Para concentrarte") \
+  X(MusicMix4, "Road trip", "Pé na estrada", "De viaje") \
+  X(MusicMix5, "Good morning", "Bom dia", "Buenos días") \
+  X(MusicMixRenew, "New in %d h", "Renova em %d h", "Se renueva en %d h") \
+  X(MusicDiscover, "Discover", "Descobrir", "Modo Descubrir") \
+  X(MusicQuiz, "Guess the song", "Adivinhe a música", "Adivina la canción") \
+  X(MusicQuizStreak, "Streak %d", "Sequência %d", "Racha %d") \
+  X(MusicRadio, "Endless radio", "Rádio sem fim", "Radio sin fin") \
+  X(MusicTopTitle, "Your Top 5 this week", "Seu Top 5 da semana", "Tu Top 5 de la semana") \
+  X(MusicTopEnds, "Closes in %d d", "Fecha em %d d", "Se cierra en %d d") \
+  X(MusicTopEmpty, "Listen to songs this week to build your Top 5", "Ouça músicas esta semana para montar seu Top 5", "Escucha canciones esta semana para armar tu Top 5") \
+  X(MusicPlays, "%d plays", "%d vezes", "%d veces") \
+  X(MusicNewEntry, "NEW", "NOVO", "NUEVO") \
+  X(MusicAlbum, "Artist album", "Álbum de artistas", "Álbum de artistas") \
+  X(MusicAlbumSub, "5 songs = 1 sticker", "5 músicas = 1 figurinha", "5 canciones = 1 pegatina") \
+  X(MusicListReady, "Your list is ready!", "Sua lista está pronta!", "¡Tu lista está lista!") \
+  X(MusicPlayNow, "Play now", "Ouvir agora", "Escuchar ahora") \
+  X(MusicNoSongs, "No songs yet: wait for Music to load", "Ainda sem músicas: espere a Música carregar", "Aún no hay canciones: espera a que cargue Música") \
+  X(MusicLike, "Like", "Curtir", "Me gusta") \
+  X(MusicSkip, "Next", "Próxima", "Siguiente") \
+  X(MusicAnswer, "Answer", "Responder", "Responder") \
+  X(MusicRight, "Correct!", "Certo!", "¡Correcto!") \
+  X(MusicWrong, "Not this time", "Não foi desta vez", "No era esa") \
+  X(MusicTimeUp, "Time's up", "Tempo esgotado", "Se acabó el tiempo") \
+  X(MusicQuizAsk, "Which song is playing?", "Qual música está tocando?", "¿Qué canción suena?") \
+  X(MusicListen, "Listen", "Ouvir", "Escuchar") \
+  X(MusicStickerGot, "New sticker: ", "Nova figurinha: ", "Nueva pegatina: ") \
+  X(MusicComboUp, "Listening combo x%d", "Combo de escuta x%d", "Combo de escucha x%d") \
+  X(MusicDiscovered, "Your discoveries", "Suas descobertas", "Tus descubiertas") \
+  X(MusicXpCombo, "Listening combo", "Combo de escuta", "Combo de escucha") \
+  X(MusicComboMax, "Combo x%d · max: triple EXP", "Combo x%d · máximo: EXP tripla", "Combo x%d · máximo: EXP triple") \
+  X(MusicComboNext, "Combo x%d · %d more songs for x%d", "Combo x%d · mais %d músicas para x%d", "Combo x%d · %d canciones más para x%d") \
+  X(MusicRingMin, "of %d min", "de %d min", "de %d min") \
+  X(MusicRingSongs, "of %d songs", "de %d músicas", "de %d canciones") \
+  X(MusicRingArtists, "of %d artists", "de %d artistas", "de %d artistas") \
+  X(MusicRingToday, "today's challenge", "desafio de hoje", "reto de hoy") \
+  X(MusicOtherMix, "Another mix", "Outro mix", "Otra mezcla") \
+  X(MusicMixDesc, "A radio made from what you played most this week", "Uma rádio feita com o que você mais ouviu esta semana", "Una radio hecha con lo que más escuchaste esta semana") \
+  X(MusicDiscoverDesc, "15 seconds of each song. A like, X next. 5 favorites = new list.", "15 segundos de cada música. A curtir, X próxima. 5 favoritas = lista nova.", "15 segundos de cada canción. A me gusta, X siguiente. 5 favoritas = lista nueva.") \
+  X(MusicQuizDesc, "A clip plays: pick the title within 10 s. Answer streak = more EXP.", "Toca um trecho: escolha o título em 10 s. Sequência de acertos = mais EXP.", "Suena un fragmento: elige el título antes de 10 s. Racha de aciertos = más EXP.") \
+  X(MusicRadioDesc, "Your favorite artist and the music never stops. Every hour adds EXP.", "Seu artista favorito e a música não acaba. Cada hora soma EXP.", "Tu artista favorito y la música no se acaba. Cada hora suma EXP.") \
+  X(MusicXp30, "+30 EXP", "+30 EXP", "+30 EXP") \
+  X(MusicXpHit, "+5 EXP per hit", "+5 EXP por acerto", "+5 EXP por acierto") \
+  X(MusicXpHour, "+20 EXP per hour", "+20 EXP por hora", "+20 EXP por hora") \
+  X(MusicAlbumCount, "%d of %d", "%d de %d", "%d de %d") \
+  X(MusicStickerOk, "%s: sticker collected", "%s: figurinha conquistada", "%s: pegatina conseguida") \
+  X(MusicStickerTip, "%s: %d more songs for the sticker", "%s: mais %d músicas para a figurinha", "%s: escucha %d canciones más para la pegatina") \
+  X(MusicStickerSecret, "Secret artist: keep listening to new music", "Artista secreto: continue ouvindo música nova", "Artista secreto: sigue escuchando música nueva") \
   X(SignOutTitle, "Sign out of YouTube?", "Desconectar do YouTube?", "¿Cerrar sesión en YouTube?") \
   X(SignOutBody, "Your personal lists will be removed from this console.", "Suas listas pessoais deixarão de aparecer neste console.", "Tus listas personales dejarán de aparecer en esta consola.") \
   X(Confirm, "Confirm", "Confirmar", "Confirmar") \

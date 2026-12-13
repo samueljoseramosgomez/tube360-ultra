@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61501,
-  "version": "7.0.1",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.0.1/tube360.xex",
-  "size": 16338944,
-  "sha256": "bd3729cc7cfd87667e4ef96ccaeb2e75f8808d77abb2add4385c8fda084c9640",
+  "build": 61600,
+  "version": "7.1.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1/tube360.xex",
+  "size": 16490496,
+  "sha256": "f7f4e1e6ee2d1b9d8c2d6141e49290c00a70fa3a8c830eff0364512cf5dbbea4",
   "notes": {
-    "en": "Accounts: keep up to 6 YouTube accounts, switch between them and remove them, with an animated panel.",
-    "pt": "Contas: guarde até 6 contas do YouTube, troque entre elas e remova-as, com um painel animado.",
-    "es": "Cuentas: guarda hasta 6 cuentas de YouTube, cambia entre ellas y elimínalas, con un panel animado."
+    "en": "Music hub: today's mix, Discover, Guess the song, Endless radio, your weekly Top 5 and the artist album.",
+    "pt": "Central da Música: mix de hoje, Descobrir, Adivinhe a música, Rádio sem fim, seu Top 5 da semana e o álbum de artistas.",
+    "es": "Centro de Música: tu mezcla de hoy, Modo Descubrir, Adivina la canción, Radio sin fin, tu Top 5 de la semana y el álbum de artistas."
   }
 }

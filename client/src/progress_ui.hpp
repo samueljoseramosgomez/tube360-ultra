@@ -1487,6 +1487,10 @@ struct ProgressUI {
         if (cur.notice()) { drawNotice(g, lang, t, a, in); return; }
         const string amount = "+" + std::to_string(cur.xp) + " " + tr(K::ProgXp);
         string why = tr(reasonKey(cur.why));
+        if (cur.why == prog::R_MUSIC && cur.item >= 10) {  // 7.1: juegos y combo de la Música
+            static const K mk[5] = {K::MusicXpCombo, K::MusicDiscover, K::MusicQuiz, K::MusicRadio, K::MusicAlbum};
+            why = tr(mk[std::min(cur.item - 10, 4)]);
+        }
         if (cur.why == prog::R_PASS) why = fmtN(tr(K::ProgPassReward), cur.item);
         if (cur.why == prog::R_MISSION && cur.item == 3) why = tr(K::ProgWhyMissionAll);
         else if (cur.why == prog::R_ACHIEVE && cur.item >= 0) why = why + ": " + prog::achInfo(cur.item).name.get(lang);

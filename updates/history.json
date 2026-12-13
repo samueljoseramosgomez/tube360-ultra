@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61600,
+   "version": "7.1.0",
+   "notes": {
+    "en": "Music hub: today's mix, Discover, Guess the song, Endless radio, your weekly Top 5 and the artist album.",
+    "pt": "Central da Música: mix de hoje, Descobrir, Adivinhe a música, Rádio sem fim, seu Top 5 da semana e o álbum de artistas.",
+    "es": "Centro de Música: tu mezcla de hoy, Modo Descubrir, Adivina la canción, Radio sin fin, tu Top 5 de la semana y el álbum de artistas."
+   }
+  },
+  {
    "build": 61501,
    "version": "7.0.1",
    "notes": {
