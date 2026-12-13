@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61501,
+   "version": "7.0.1",
+   "notes": {
+    "en": "Accounts: keep up to 6 YouTube accounts, switch between them and remove them, with an animated panel.",
+    "pt": "Contas: guarde até 6 contas do YouTube, troque entre elas e remova-as, com um painel animado.",
+    "es": "Cuentas: guarda hasta 6 cuentas de YouTube, cambia entre ellas y elimínalas, con un panel animado."
+   }
+  },
+  {
    "build": 61500,
    "version": "7.0.0",
    "notes": {

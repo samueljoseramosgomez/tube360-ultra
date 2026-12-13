@@ -407,6 +407,54 @@ struct ConsoleAccount::Impl {
         tokenDirty=!ok;
         return ok;
     }
+    // 7.1: várias contas. A ativa fica em `path`; até 5 guardadas em `path.1` .. `path.5`, no mesmo formato.
+    static constexpr int SLOTS=5;
+    string slotPath(int i) const { return path+"."+std::to_string(i); }
+    bool slotToken(int i,string* who=nullptr,string* refresh=nullptr) {
+        J j; if (!parse(read(slotPath(i)),j)) return false;
+        auto r=str(j,"refresh_token"); if (r.empty()) return false;
+        if (who) *who=str(j,"name");
+        if (refresh) *refresh=r;
+        return true;
+    }
+    // Linhas "a\tvaga\tnome\tativa" (vaga 0 = a conta em uso). Uma guardada igual à ativa (entrou de novo) é descartada.
+    string accounts() {
+        string out;
+        if (!tokens.refresh.empty()) out+="a\t0\t"+clean(name)+"\t1\n";
+        for (int i=1;i<=SLOTS;++i) {
+            string who; if (!slotToken(i,&who)) continue;
+            if (!tokens.refresh.empty() && !name.empty() && who==name) { std::remove(slotPath(i).c_str()); continue; }
+            out+="a\t"+std::to_string(i)+"\t"+clean(who)+"\t0\n";
+        }
+        return out;
+    }
+    void revoke(const string& token) {
+        if (token.empty()) return;
+        Request r; r.url=policy->s("webOrigin")+policy->s("tvOAuthPath")+policy->s("revokeRoute"); r.body="token="+enc(token); r.form=true; r.agent=policy->tv.agent;
+        net.send(r);
+    }
+    void reopen() { clear(); loaded=false; load(); }
+    // Troca a ativa pela vaga i (a ativa, se houver, vai para a vaga i).
+    string swapIn(int i) {
+        if (i<1 || i>SLOTS || !slotToken(i)) return "invalid_account";
+        const string slot=slotPath(i), temp=path+".swap";
+        std::remove(temp.c_str());
+        const bool had=!tokens.refresh.empty() && std::rename(path.c_str(),temp.c_str())==0;
+        if (std::rename(slot.c_str(),path.c_str())!=0) { if (had) std::rename(temp.c_str(),path.c_str()); return "account_switch_failed"; }
+        if (had && std::rename(temp.c_str(),slot.c_str())!=0) std::remove(temp.c_str());
+        reopen();
+        return {};
+    }
+    // Guarda a ativa numa vaga livre e fica sem sessão (para entrar com outra).
+    string stash() {
+        if (tokens.refresh.empty()) return {};
+        int free=0; for (int i=1;i<=SLOTS && !free;++i) if (!slotToken(i)) free=i;
+        if (!free) return "accounts_full";
+        std::remove(slotPath(free).c_str());
+        if (std::rename(path.c_str(),slotPath(free).c_str())!=0) return "account_switch_failed";
+        clear(); code={};
+        return {};
+    }
     void clear() {
         code={}; tokens={}; name.clear(); avatar.clear(); visitor.clear(); identityKnown=false; tokenDirty=false;
         retryRefresh=0; lists.clear(); tracking.clear(); images.clear();
@@ -766,6 +814,7 @@ ConsoleAccount::~ConsoleAccount()=default;
 bool ConsoleAccount::supports(const string& path) {
     auto q=path.find('?'); auto route=path.substr(0,q);
     if (route=="/api/account" || route=="/api/account/login" || route=="/api/account/logout" || route=="/api/account/watched" ||
+        route=="/api/account/switch" || route=="/api/account/add" || route=="/api/account/remove" ||
         route=="/api/nav/action" || route=="/api/nav/channel" || route=="/api/nav/transport") return true;
     if (route.compare(0,11,"/api/video/")==0) return route.size()>=27 && (route.find("/next")!=string::npos || route.find("/rate")!=string::npos);
     if (route!="/api/nav" && route!="/api/feed" && route!="/api/nav/play") return false;
@@ -791,16 +840,38 @@ AccountReply ConsoleAccount::request(const string& path,int64_t wall,int64_t mon
     auto q=path.find('?'); auto route=path.substr(0,q); auto p=params(q==string::npos ? "" : path.substr(q+1));
     auto language=localeLanguage(p["lang"]);
     s.language=language;
-    if (route=="/api/account" || route=="/api/account/login") return s.status(route=="/api/account/login");
-    if (route=="/api/account/logout") {
+    auto withList=[&](AccountReply r) { if (r.ok()) r.body+=s.accounts(); return r; };
+    if (route=="/api/account" || route=="/api/account/login") return withList(s.status(route=="/api/account/login"));
+    auto logoutActive=[&]() -> string {
         auto token=s.tokens.refresh;
-        if (std::remove(s.path.c_str())!=0 && errno!=ENOENT) return {{}, "token_remove_failed"};
+        if (std::remove(s.path.c_str())!=0 && errno!=ENOENT) return "token_remove_failed";
         std::remove((s.path+".tmp").c_str()); s.clear();
-        if (!token.empty()) {
-            Request r; r.url=s.policy->s("webOrigin")+s.policy->s("tvOAuthPath")+s.policy->s("revokeRoute"); r.body="token="+enc(token); r.form=true; r.agent=s.policy->tv.agent;
-            s.net.send(r);
+        s.revoke(token);
+        return {};
+    };
+    if (route=="/api/account/logout") {
+        auto e=logoutActive(); if (!e.empty()) return {{},e};
+        return {"ok\tsigned_out\t\t\t\n"+s.accounts(),{}};
+    }
+    if (route=="/api/account/switch") {  // 7.1: usar outra conta guardada
+        auto e=s.swapIn(std::atoi(p["slot"].c_str())); if (!e.empty()) return {{},e};
+        return withList(s.status(false));
+    }
+    if (route=="/api/account/add") {  // 7.1: guarda a atual e começa a entrada de outra
+        auto e=s.stash(); if (!e.empty()) return {{},e};
+        return withList(s.status(true));
+    }
+    if (route=="/api/account/remove") {  // 7.1: tirar uma conta da consola (a em uso: entra a próxima guardada)
+        const int k=std::atoi(p["slot"].c_str());
+        if (k==0) {
+            auto e=logoutActive(); if (!e.empty()) return {{},e};
+            for (int i=1;i<=Impl::SLOTS;++i) if (s.slotToken(i)) { s.swapIn(i); break; }
+        } else {
+            string token; if (k<1 || k>Impl::SLOTS || !s.slotToken(k,nullptr,&token)) return {{}, "invalid_account"};
+            if (std::remove(s.slotPath(k).c_str())!=0) return {{}, "token_remove_failed"};
+            s.revoke(token);
         }
-        return {"ok\tsigned_out\t\t\t\n",{}};
+        return withList(s.status(false));
     }
     if (route=="/api/nav/transport") return {"ok\n",{}};
     if (route=="/api/feed" || route=="/api/nav" || route=="/api/nav/play") return s.listing(p,route=="/api/feed",route=="/api/nav/play");

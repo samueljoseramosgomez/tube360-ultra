@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61500,
-  "version": "7.0.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.0/tube360.xex",
-  "size": 16306176,
-  "sha256": "45cc42934a8e8e70257a104a6f03f9f74e903c8a1e9faf45eb14dd2820b9bd29",
+  "build": 61501,
+  "version": "7.0.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.0.1/tube360.xex",
+  "size": 16338944,
+  "sha256": "bd3729cc7cfd87667e4ef96ccaeb2e75f8808d77abb2add4385c8fda084c9640",
   "notes": {
-    "en": "Live Home: a large cover with a preview of the focused video, bouncy cards, faster scrolling, minutes left, open zoom and flying XP.",
-    "pt": "Início vivo: capa grande com prévia do vídeo em foco, cartões com salto, rolagem mais rápida, minutos restantes, zoom ao abrir e EXP que voa.",
-    "es": "Inicio vivo: portada grande con vista previa del video enfocado, tarjetas con rebote, desplazamiento más rápido, minutos restantes, zoom al abrir y EXP que vuela."
+    "en": "Accounts: keep up to 6 YouTube accounts, switch between them and remove them, with an animated panel.",
+    "pt": "Contas: guarde até 6 contas do YouTube, troque entre elas e remova-as, com um painel animado.",
+    "es": "Cuentas: guarda hasta 6 cuentas de YouTube, cambia entre ellas y elimínalas, con un panel animado."
   }
 }

@@ -248,6 +248,16 @@ inline const char* arabic(Key key) {
     case Key::PhoneCastTitle: return "البث من YouTube";
     case Key::PhoneSearchMoved: return "استخدم هاتفك كلوحة مفاتيح: قائمة الهاتف";
     case Key::ProgWhyFirstTry: return "أول مرة";
+    case Key::AccountsTitle: return "الحسابات";
+    case Key::AccountsInUse: return "قيد الاستخدام";
+    case Key::AccountsAdd: return "إضافة حساب";
+    case Key::AccountsUse: return "استخدام";
+    case Key::AccountsRemove: return "حذف";
+    case Key::AccountsRemoveTitle: return "حذف هذا الحساب من الجهاز؟";
+    case Key::AccountsRemoveBody: return "سيتم تسجيل خروجه هنا. يمكنك إضافته مرة أخرى في أي وقت.";
+    case Key::AccountsRemoved: return "تم حذف الحساب";
+    case Key::AccountsFull: return "حتى 6 حسابات";
+    case Key::AccountsNow: return "تستخدم الآن ";
     case Key::HomeFeatured: return "مميز";
     case Key::HomeWatchNow: return "شاهد الآن";
     case Key::HomePreview: return "معاينة";

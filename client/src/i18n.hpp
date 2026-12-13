@@ -386,6 +386,16 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(LoginExpired, "Code expired. Press A to get a new one.", "O código expirou. Aperte A para gerar outro.", "El código venció. Presiona A para obtener otro.") \
   X(AccountError, "Could not update your account. Press A to retry.", "Não deu para atualizar a conta. Aperte A para tentar de novo.", "No se pudo actualizar la cuenta. Presiona A para reintentar.") \
   X(AccountUnavailable, "Account unavailable. Press A to retry.", "Conta indisponível. Aperte A para tentar de novo.", "Cuenta no disponible. Presiona A para reintentar.") \
+  X(AccountsTitle, "Accounts", "Contas", "Cuentas") \
+  X(AccountsInUse, "In use", "Em uso", "En uso") \
+  X(AccountsAdd, "Add account", "Adicionar conta", "Agregar cuenta") \
+  X(AccountsUse, "Use", "Usar", "Usar") \
+  X(AccountsRemove, "Remove", "Remover", "Eliminar") \
+  X(AccountsRemoveTitle, "Remove this account from the console?", "Remover esta conta do console?", "¿Eliminar esta cuenta de la consola?") \
+  X(AccountsRemoveBody, "It is signed out here. You can add it again anytime.", "A sessão dela é encerrada aqui. Você pode adicioná-la de novo quando quiser.", "Se cierra su sesión aquí. Puedes volver a agregarla cuando quieras.") \
+  X(AccountsRemoved, "Account removed", "Conta removida", "Cuenta eliminada") \
+  X(AccountsFull, "Up to 6 accounts", "Até 6 contas", "Hasta 6 cuentas") \
+  X(AccountsNow, "Now using ", "Agora usando ", "Ahora usas ") \
   X(SignOutTitle, "Sign out of YouTube?", "Desconectar do YouTube?", "¿Cerrar sesión en YouTube?") \
   X(SignOutBody, "Your personal lists will be removed from this console.", "Suas listas pessoais deixarão de aparecer neste console.", "Tus listas personales dejarán de aparecer en esta consola.") \
   X(Confirm, "Confirm", "Confirmar", "Confirmar") \

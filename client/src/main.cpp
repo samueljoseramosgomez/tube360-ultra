@@ -424,6 +424,7 @@ struct Worker {
         }
       }
       bool safeFallback = feedJob || accountPath == "/api/account" || accountPath == "/api/account/login" ||
+          accountPath.rfind("/api/account/switch", 0) == 0 || accountPath.rfind("/api/account/add", 0) == 0 || accountPath.rfind("/api/account/remove", 0) == 0 ||
           accountPath.rfind("/api/nav?", 0) == 0 || accountPath.rfind("/api/nav/channel?", 0) == 0 || accountPath.ends_with("/next");
       if (accountRoute && safeFallback && r.feed.error == K::NoResponse) {
         consoleAccount->select(true);
@@ -3686,6 +3687,21 @@ int run(int argc, char** argv) {
   CommentsView commentsView;
   bool phonePanel = false; uint64_t phonePanelAt = 0;  // 6.4: entrada animada do painel Teléfono
   int settingsRow = 0; bool loginPanel = false, logoutPanel = false;
+  // 7.1: varias cuentas en la consola (la en uso y las guardadas), panel para cambiar, agregar y eliminar
+  struct SavedAccount { int slot = 0; std::string name; bool active = false; };
+  std::vector<SavedAccount> savedAccounts; bool accountsPanel = false; int accountsSel = 0, accountsAsk = -1; uint64_t accountsOpenAt = 0;
+  // animação: resaltado e filas com mola, tremida ao pedir eliminar, troca de conta em tela cheia
+  float accFocusY = -1, accFocusV = 0, accRowY[8] = {}, accRowV[8] = {}, accPop[8] = {}, accPopV[8] = {}; uint64_t accAnimMs = 0, accShakeAt = 0, accAskAt = 0, accSwitchAt = 0;
+  int accSwitchSlot = -1; std::string accSwitchName; bool accRowsInit = false, accFromAdd = false;
+  auto accColor = [](const std::string& nm) {
+    static const Color palette[6] = {rgb(0xef4444), rgb(0x3b82f6), rgb(0x22c55e), rgb(0xf59e0b), rgb(0xa855f7), rgb(0x06b6d4)};
+    uint32_t h = 2166136261u; for (unsigned char ch : nm) h = (h ^ ch) * 16777619u; return palette[h % 6];
+  };
+  auto accInitial = [](const std::string& nm) {
+    if (nm.empty()) return std::string("?");
+    size_t len = (unsigned char)nm[0] < 0x80 ? 1 : (unsigned char)nm[0] < 0xE0 ? 2 : (unsigned char)nm[0] < 0xF0 ? 3 : 4;
+    std::string c = nm.substr(0, std::min(len, nm.size())); if (len == 1) c[0] = (char)std::toupper((unsigned char)c[0]); return c;
+  };
   float settingsScroll = 0;  // rolagem animada da lista de Configurações
   // Configurações agrupadas (Configurações → Diseño): 7 grupos com os índices das linhas de sempre, então os
   // tratadores e as prévias por settingsRow continuam iguais. A linha "Cor da barra Android" (27) só existe com o
@@ -4006,7 +4022,7 @@ int run(int argc, char** argv) {
     playing = v; playerFromRemote = fromRemote;
     if(localOpening)localRecording=!account.signedIn();
     videoTex.ready = false;
-    if (!miniStay) phonePanel = loginPanel = logoutPanel = false;
+    if (!miniStay) phonePanel = loginPanel = logoutPanel = accountsPanel = false;
     pl.nestOffset = nestOffsetMs / 1000.0;
     if (screen != PLAYER) nav.musicNow = nav.musicSession;
     pl.audioOnly = nav.musicSession && nav.musicNow && !nav.videoMode;
@@ -4367,7 +4383,7 @@ int run(int argc, char** argv) {
     }
     {
       // Ordem na Home livre: aviso do USB, depois o "obrigado" da atualização, depois o do cache cheio.
-      const bool homeFree = introMode != 1 && screen == HOME && !updateUI.open && !loginPanel && !logoutPanel;
+      const bool homeFree = introMode != 1 && screen == HOME && !updateUI.open && !loginPanel && !logoutPanel && !accountsPanel;
       if (usbNotice.pending && homeFree) usbNotice.show();
       if (homeFree && !recap.open && !recap.prompt && !recapPromptAt && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && !progressUI.welcomePending && !progressUI.welcomeOpen && !progressUI.open) {
         recapPromptAt = 1;  // uma vez por sessão: do 1 de dezembro ao 15 de janeiro, se houver dados e ainda não viu
@@ -4530,15 +4546,28 @@ int run(int argc, char** argv) {
         accountBusy = false;
         Account next; bool ok = r.feed.error == K::None && next.parse(r.feed.title);
         if (ok) {
-          bool changed = account.signedIn() != next.signedIn();
+          const bool swapped = account.signedIn() && next.signedIn() && !account.name.empty() && !next.name.empty() && account.name != next.name;
+          bool changed = account.signedIn() != next.signedIn() || swapped;
           account = next; accountKnown = true; accountFailed = false;
+          {  // lista de cuentas (líneas "a\tvaga\tnome\tativa" después del estado)
+            std::vector<SavedAccount> list;
+            for (const auto& line : net::split(r.feed.title, '\n')) {
+              auto f = net::split(line, '\t');
+              if (f.size() >= 4 && f[0] == "a") { SavedAccount a; a.slot = std::atoi(f[1].c_str()); a.name = f[2]; a.active = f[3] == "1"; list.push_back(a); }
+            }
+            savedAccounts = std::move(list);
+            accountsSel = std::clamp(accountsSel, 0, (int)savedAccounts.size());
+          }
           if (changed) {
             rebuildCats(); scroll = 0;
-            if (accountKnown && !account.signedIn()) { nav.pages.clear(); nav.queue.clear(); if (screen == NAV) screen = HOME; }
+            if (accountKnown && (!account.signedIn() || swapped)) { nav.pages.clear(); nav.queue.clear(); if (screen == NAV) screen = HOME; }
+            if (swapped) { if (ui::fxOff()) { toast = tr(K::AccountsNow) + account.name; toastUntil = now + 4000; } else { accSwitchAt = now; accSwitchName = account.name; uiSound.play(uisound::UPD_READY); } }
           }
+          if (r.key.rfind("/api/account/switch", 0) == 0) accountsPanel = false;
+          if (r.key.rfind("/api/account/remove", 0) == 0) { accountsAsk = -1; if (!swapped) { toast = tr(K::AccountsRemoved); toastUntil = now + 3000; } if (savedAccounts.empty()) accountsPanel = false; }
           if (account.signedIn()) {
             if (changed && loginPanel) { toast = tr(K::SignedInAs) + account.name; toastUntil = now + 4000; }
-            loginPanel = false; loginError = K::None;
+            loginPanel = false; loginError = K::None; accFromAdd = false;
           } else if (loginPanel && account.state == Account::SIGNED_OUT) loginError = r.key == "/api/account/login" ? K::AccountError : K::LoginExpired;
           if (r.key == "/api/account/logout") { logoutPanel = false; toast = tr(K::SignedOutToast); toastUntil = now + 3000; }
           accountAt = now + (loginPanel && account.state == Account::PENDING ? 3000 : 60000);
@@ -4546,7 +4575,7 @@ int run(int argc, char** argv) {
         } else {
           accountFailed = true;
           if (loginPanel) loginError = K::AccountError;
-          if (logoutPanel) { toast = tr(K::AccountError); toastUntil = now + 4000; }
+          if (logoutPanel || accountsPanel) { toast = tr(r.key.rfind("/api/account/add", 0) == 0 && savedAccounts.size() >= 6 ? K::AccountsFull : K::AccountError); toastUntil = now + 4000; accountsAsk = -1; }
           accountAt = now + (loginPanel && account.state == Account::PENDING ? 3000 : 60000);
         }
       }
@@ -5043,7 +5072,7 @@ int run(int argc, char** argv) {
     } else if (progressUI.chestInput(in)) {
     } else if (cacheNotice.input(in)) {
     } else if (thanksUI.input(in)) {
-    } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel)) {
+    } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !accountsPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel && !accountsPanel)) {
     } else if (sleepWarning) {
       if (in.hit(Input::A) && !sleepPending) { requestSleep("/api/sleep/add?min=15"); sleepApplied = sleepChoice = 1; uiSound.play(uisound::ON); }
       if (in.hit(Input::B) && !sleepPending) { requestSleep("/api/sleep/cancel"); sleepApplied = sleepChoice = 0; uiSound.play(uisound::OFF); }
@@ -5221,10 +5250,35 @@ int run(int argc, char** argv) {
         } else uiSound.play(uisound::BUMP);
       }
     } else if (loginPanel) {
-      if (in.hit(Input::B)) { loginPanel = false; accountAt = now + 60000; }
+      if (in.hit(Input::B)) {
+        loginPanel = false; accountAt = now + 60000;
+        if (accFromAdd) { accFromAdd = false; accountAt = now; accountsPanel = true; accountsAsk = -1; accountsSel = 0; accountsOpenAt = now; accRowsInit = false; accFocusY = -1; }  // 7.1: cancelou "Agregar cuenta": volta às contas
+      }
       if (in.hit(Input::A) && !accountBusy && loginError != K::None) {
         loginError = K::None;
         requestAccount(account.state == Account::PENDING ? "/api/account" : "/api/account/login");
+      }
+    } else if (accountsPanel) {  // 7.1: Cuentas
+      const int rows = (int)savedAccounts.size() + (savedAccounts.size() < 6 ? 1 : 0);
+      accountsSel = std::clamp(accountsSel, 0, std::max(0, rows - 1));
+      if (accountsAsk >= 0) {
+        if (in.hit(Input::B) && !accountBusy) { accountsAsk = -1; uiSound.play(uisound::BACK); }
+        if (in.hit(Input::A) && !accountBusy && accountsAsk < (int)savedAccounts.size()) {
+          const std::string path = "/api/account/remove?slot=" + std::to_string(savedAccounts[(size_t)accountsAsk].slot);
+          requestAccount(path.c_str());
+        }
+      } else if (!accountBusy) {
+        if (in.hit(Input::B)) accountsPanel = false;
+        if (in.hit(Input::UP)) { if (accountsSel > 0) { --accountsSel; uiSound.play(uisound::MOVE, 1 + accountsSel * .05f); } else { uiSound.play(uisound::BUMP); accShakeAt = now; } }
+        if (in.hit(Input::DOWN)) { if (accountsSel < rows - 1) { ++accountsSel; uiSound.play(uisound::MOVE, 1 + accountsSel * .05f); } else { uiSound.play(uisound::BUMP); accShakeAt = now; } }
+        const bool onAdd = accountsSel >= (int)savedAccounts.size();
+        if (in.hit(Input::A)) {
+          if (onAdd) { accountsPanel = false; loginPanel = true; loginError = K::None; accFromAdd = true; requestAccount("/api/account/add"); }
+          else if (savedAccounts[(size_t)accountsSel].active) accountsPanel = false;
+          else { const std::string path = "/api/account/switch?slot=" + std::to_string(savedAccounts[(size_t)accountsSel].slot); requestAccount(path.c_str()); accSwitchSlot = savedAccounts[(size_t)accountsSel].slot; }
+          uiSound.play(uisound::SELECT); accPopV[accountsSel & 7] += 9;
+        }
+        if (in.hit(Input::X) && !onAdd) { accountsAsk = accountsSel; accShakeAt = now; accAskAt = now; uiSound.play(uisound::BUMP); }
       }
     } else if (logoutPanel) {
       if (in.hit(Input::B) && !accountBusy) logoutPanel = false;
@@ -5452,7 +5506,7 @@ int run(int argc, char** argv) {
         settings.settingsLayout=(settings.settingsLayout+(direction<0 ? 2 : 1))%3; setEnterAt=now; playerBarAt=now; saveSettings();
       }
       if (settingsRow == 0 && !accountBusy && in.hit(Input::A)) {
-        if (account.signedIn()) logoutPanel = true;
+        if (account.signedIn() || !savedAccounts.empty()) { accountsPanel = true; accountsAsk = -1; accountsSel = 0; accountsOpenAt = now; accRowsInit = false; accFocusY = -1; uiSound.play(uisound::ON); }
         else beginLogin();
       }
       if (settingsRow == 33 && in.hit(Input::A)) {  // Vincular otra Xbox: abre Progreso > Amigos > Otra Xbox
@@ -8749,6 +8803,127 @@ int run(int argc, char** argv) {
       float hx = hint(g, px + 40, hintsY, "A", XA, tr(K::Close));
       hint(g, hx, hintsY, "B", XB, tr(K::Back));
     }
+    if (accountsPanel) {  // 7.1: Cuentas
+      gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.78f});
+      const int n = (int)savedAccounts.size(), rows = n + (n < 6 ? 1 : 0);
+      const float kH = g.fonts[ui::F_KEY].lineH, tH = g.fonts[ui::F_TINY].lineH, bigH = g.fonts[ui::F_BIG].lineH, hintH = std::max(48.f, g.fonts[ui::F_SMALL].lineH + 26);
+      const float pw = std::min(880.f, ui::W - 80), head = 48 + bigH + 22, foot = hintH + 30;
+      const float rh = std::min(std::max(58.f, kH + 24), (ui::H - 60 - head - foot) / std::max(1, rows) - 10);
+      const float ph = head + rows * (rh + 10) + foot, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
+      const float in = ui::fxOff() ? 1.f : std::clamp((now - accountsOpenAt) / 220.f, 0.f, 1.f), lift = (1 - in) * (1 - in) * 24;
+      gfx::shadow(g, px, py + 12 + lift, pw, ph, 28, 40, 0.7f);
+      gfx::rect(g, px, py + lift, pw, ph, ui::SURFACE, 28);
+      gfx::hgrad(g, px + 48, py + 24 + lift, 56, 4, ui::A1, ui::A2, 2);
+      gfx::text(g, ui::F_BIG, tr(K::AccountsTitle), px + 48, py + 44 + lift, ui::TEXT);
+      // molas (passo fixo, como o resto da interface)
+      const float dt = accAnimMs ? std::clamp((now - accAnimMs) / 1000.f, 0.f, .05f) : 1.f / 60; accAnimMs = now;
+      auto spr = [&](float& x, float& v, float target, float k, float d) {
+        if (ui::reduced()) { x = target; v = 0; return; }
+        for (float left = dt; left > 0; left -= 1.f / 120) { const float hh = std::min(left, 1.f / 120); v += (k * (target - x) - d * v) * hh; x += v * hh; }
+      };
+      const float top0 = py + head + lift;
+      if (!accRowsInit) { for (int i = 0; i < 8; ++i) { accRowY[i] = top0 + i * (rh + 10); accRowV[i] = 0; accPop[i] = 0; accPopV[i] = 0; } accRowsInit = true; }
+      const float shake = accShakeAt && !ui::reduced() && now - accShakeAt < 320 ? 8 * std::sin((now - accShakeAt) / 320.f * 3.14159f * 4) * (1 - (now - accShakeAt) / 320.f) : 0.f;
+      // resaltado que desliza entre as filas
+      const float fyT = top0 + accountsSel * (rh + 10);
+      if (accFocusY < 0) { accFocusY = fyT; accFocusV = 0; } else spr(accFocusY, accFocusV, fyT, 320, 24);
+      const float rx = px + 32, rw = pw - 64;
+      if (accountsAsk < 0) {
+        rgbRing(g, rx + shake, accFocusY, rw, rh, 14, 1, 9999);
+        gfx::rect(g, rx + shake, accFocusY, rw, rh, ui::SURFACE2, 14);
+      }
+      for (int i = 0; i < rows; ++i) {
+        const bool f = i == accountsSel && accountsAsk < 0, add = i >= n;
+        spr(accRowY[i & 7], accRowV[i & 7], top0 + i * (rh + 10), 260, 22);
+        spr(accPop[i & 7], accPopV[i & 7], f ? 1.f : 0.f, 300, 16);
+        // entrada: cada fila chega da direita, uma depois da outra
+        const float ent = ui::fxOff() ? 1.f : std::clamp((float(now - accountsOpenAt) - 60.f * i - 80) / 260.f, 0.f, 1.f), ee = 1 - (1 - ent) * (1 - ent) * (1 - ent);
+        const float ox = (1 - ee) * 60 + (f ? shake : 0), ry = accRowY[i & 7], al = ee;
+        if (al <= 0.01f) continue;
+        if (!f) gfx::rect(g, rx + ox, ry, rw, rh, ui::alpha(ui::SURFACE2, .45f * al), 14);
+        const float pop = accPop[i & 7], cr = std::min(rh * .34f, 22.f) * (1 + .14f * pop), ccx = rx + ox + 18 + std::min(rh * .34f, 22.f), ccy = ry + rh / 2;
+        if (add) {
+          progui::circle(g, ccx, ccy, cr, ui::alpha(f ? ui::A1 : rgb(0xffffff), (f ? .9f : .12f) * al));
+          const float ang = ui::reduced() ? 0.f : pop * 1.5708f + (f ? float(t) * .8f : 0), ca = std::cos(ang) * cr * .48f, sa = std::sin(ang) * cr * .48f;
+          gfx::strokeSegment(g, ccx - ca, ccy - sa, ccx + ca, ccy + sa, 3, ui::alpha(ui::TEXT, al));
+          gfx::strokeSegment(g, ccx + sa, ccy - ca, ccx - sa, ccy + ca, 3, ui::alpha(ui::TEXT, al));
+          gfx::text(g, ui::F_KEY, tr(K::AccountsAdd), ccx + std::min(rh * .34f, 22.f) + 16 + 6 * pop, ccy - kH / 2, ui::alpha(f ? ui::TEXT : ui::MUTED, al));
+        } else {
+          const auto& a = savedAccounts[(size_t)i];
+          const Color ac = accColor(a.name);
+          if (f && !ui::reduced()) progui::circle(g, ccx, ccy, cr + 6 + 2 * float(std::sin(t * 4)), ui::alpha(ac, .25f * al), 8);
+          progui::circle(g, ccx, ccy, cr, ui::alpha(ac, al));
+          gfx::text(g, ui::F_KEY, accInitial(a.name), ccx, ccy - kH / 2, ui::alpha(rgb(0xffffff), al), 1);
+          if (accountBusy && accSwitchSlot == a.slot && !ui::fxOff()) {  // trocando: arco girando em volta do avatar
+            const float a0 = float(t) * 6;
+            for (int d = 0; d < 10; ++d) { const float aa = a0 + d * .25f; progui::circle(g, ccx + std::cos(aa) * (cr + 7), ccy + std::sin(aa) * (cr + 7), 2.6f, ui::alpha(rgb(0xffffff), (d + 1) / 10.f * al)); }
+          }
+          float tagW = 0;
+          if (a.active) {
+            const std::string tg = tr(K::AccountsInUse); tagW = gfx::textWidth(g, ui::F_TINY, tg) + 34;
+            const float th2 = tH + 8, tx0 = rx + ox + rw - 16 - tagW;
+            gfx::rect(g, tx0, ccy - th2 / 2, tagW, th2, ui::alpha(rgb(0x22c55e), .2f * al), th2 / 2);
+            const float pulse = ui::reduced() ? 0.f : .5f + .5f * float(std::sin(t * 3));
+            progui::circle(g, tx0 + 13, ccy, 4 + 3 * pulse, ui::alpha(rgb(0x4ade80), .3f * al));
+            progui::circle(g, tx0 + 13, ccy, 4, ui::alpha(rgb(0x4ade80), al));
+            gfx::text(g, ui::F_TINY, tg, tx0 + 24, ccy - tH / 2, ui::alpha(rgb(0x4ade80), al));
+          }
+          const float nx = ccx + std::min(rh * .34f, 22.f) + 16 + 6 * pop;
+          gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, a.name.empty() ? std::string("YouTube") : a.name, rx + ox + rw - 32 - tagW - nx), nx, ccy - kH / 2, ui::alpha(f || a.active ? ui::TEXT : ui::MUTED, al));
+        }
+      }
+      if (accountBusy) spinner(g, px + pw - 60, py + 44 + lift + bigH / 2, 14, t);
+      const float hy = py + ph - hintH - 8 + lift + (hintH - 40) / 2;
+      const bool onAdd = accountsSel >= n, onActive = !onAdd && savedAccounts[(size_t)accountsSel].active;
+      float hx = hint(g, px + 48, hy, "A", XA, tr(onAdd ? K::AccountsAdd : onActive ? K::Close : K::AccountsUse));
+      if (!onAdd) hx = hint(g, hx, hy, "X", XX, tr(K::AccountsRemove));
+      hint(g, hx, hy, "B", XB, tr(K::Back));
+      if (accountsAsk >= 0 && accountsAsk < n) {  // confirmar eliminar
+        gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.55f});
+        const float bH = g.fonts[ui::F_BODY].lineH, cw2 = std::min(720.f, ui::W - 120);
+        auto tl = gfx::wrap(g, ui::F_H2, tr(K::AccountsRemoveTitle), cw2 - 96, 2);
+        auto bl = gfx::wrap(g, ui::F_BODY, tr(K::AccountsRemoveBody), cw2 - 96, 3);
+        const float h2 = g.fonts[ui::F_H2].lineH, ch2 = 44 + tl.size() * h2 + 12 + kH + 14 + bl.size() * bH + 24 + hintH + 20;
+        const float au = ui::fxOff() ? 1.f : std::clamp((now - accAskAt) / 320.f, 0.f, 1.f), bounce = (1 - au) * std::cos(au * 9.f) * 40;
+        const float cx2 = (ui::W - cw2) / 2, cy2 = (ui::H - ch2) / 2 + bounce;
+        gfx::shadow(g, cx2, cy2 + 10, cw2, ch2, 24, 36, .7f);
+        gfx::rect(g, cx2, cy2, cw2, ch2, ui::SURFACE, 24);
+        gfx::rect(g, cx2 + 48, cy2 + 22, 56, 4, rgb(0xef4444), 2);
+        float yy = cy2 + 40;
+        for (const auto& l : tl) { gfx::text(g, ui::F_H2, l, cx2 + 48, yy, ui::TEXT); yy += h2; }
+        yy += 12; gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, savedAccounts[(size_t)accountsAsk].name, cw2 - 96), cx2 + 48, yy, ui::A2); yy += kH + 14;
+        for (const auto& l : bl) { gfx::text(g, ui::F_BODY, l, cx2 + 48, yy, ui::MUTED); yy += bH; }
+        if (accountBusy) spinner(g, cx2 + cw2 - 60, cy2 + 52, 14, t);
+        const float hy2 = cy2 + ch2 - hintH - 6 + (hintH - 40) / 2;
+        float hx2 = hint(g, cx2 + 48, hy2, "A", XA, tr(K::AccountsRemove));
+        hint(g, hx2, hy2, "B", XB, tr(K::Cancel));
+      }
+    }
+    if (accSwitchAt && now - accSwitchAt < 1900) {  // 7.1: cambio de cuenta: avatar grande, ondas, chispas y "Ahora usas"
+      const float el = float(now - accSwitchAt), u = el / 1900.f;
+      const float fade = std::min(std::clamp(el / 200.f, 0.f, 1.f), std::clamp((1900 - el) / 350.f, 0.f, 1.f));
+      gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, .82f * fade});
+      const Color ac = accColor(accSwitchName);
+      const float cx = ui::W / 2, cy = ui::H * .42f, k = std::clamp(el / 520.f, 0.f, 1.f);
+      const float sc = k >= 1 ? 1.f : 1 - std::cos(k * 7.5f) * std::exp(-k * 5.f), R = 72 * sc;
+      for (int wv = 0; wv < 3; ++wv) {  // ondas
+        const float kk = std::clamp((el - wv * 160.f) / 900.f, 0.f, 1.f);
+        if (kk <= 0 || kk >= 1) continue;
+        const float rr = 76 + kk * 150;
+        for (int d = 0; d < 32; ++d) { const float a = d * .19635f + wv * .1f; progui::circle(g, cx + std::cos(a) * rr, cy + std::sin(a) * rr, 2.6f * (1 - kk) + .6f, ui::alpha(ac, (1 - kk) * fade)); }
+      }
+      for (int i = 0; i < 18; ++i) {  // chispas
+        const float a = i * .349f + .2f, kk = std::clamp((el - 120) / 800.f, 0.f, 1.f), dist = 90 + kk * (120 + 40 * (i % 3));
+        if (kk > 0 && kk < 1) progui::circle(g, cx + std::cos(a) * dist, cy + std::sin(a) * dist, 4 * (1 - kk) + 1, ui::alpha(i % 2 ? rgb(0xffd23f) : rgb(0xffffff), (1 - kk) * fade));
+      }
+      progui::circle(g, cx, cy, R + 10, ui::alpha(ac, .3f * fade), 14);
+      progui::circle(g, cx, cy, R, ui::alpha(ac, fade));
+      if (R > 20) gfx::text(g, ui::F_HERO, accInitial(accSwitchName), cx, cy - g.fonts[ui::F_HERO].lineH / 2, ui::alpha(rgb(0xffffff), fade), 1);
+      const float tu = std::clamp((el - 260) / 300.f, 0.f, 1.f), rise = (1 - tu) * 16;
+      gfx::text(g, ui::F_SMALL, tr(K::AccountsNow), cx, cy + 100 + rise, ui::alpha(ui::MUTED, tu * fade), 1);
+      gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, accSwitchName, ui::W - 160), cx, cy + 104 + g.fonts[ui::F_SMALL].lineH + rise, ui::alpha(ui::TEXT, tu * fade), 1);
+      (void)u;
+    } else accSwitchAt = 0;
     if (loginPanel || logoutPanel) {
       gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.78f});
       float pw = 880, ph = logoutPanel ? 330 : 488 + 96, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
@@ -8983,12 +9158,12 @@ int run(int argc, char** argv) {
       drawSleep(g, sleepView, sleepPanel, sleepWarning, shutdownAt, sleepChoice, info, sleepLeft, settings.lang, now);
     }
 
-    if ((screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt) || (screen==SETTINGS && updateUI.showing())) updateUI.draw(g,settings.lang);
+    if ((screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !accountsPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt) || (screen==SETTINGS && updateUI.showing())) updateUI.draw(g,settings.lang);
     thanksUI.rewardXp = progress.active && progress.updBuild >= int(updates::buildId) ? prog::UPDATE_XP : 0;
     thanksUI.draw(g,settings.lang);  // por cima de tudo menos da intro
     {
       const bool guideSpot = (screen == HOME || screen == SETTINGS || screen == SEARCH || screen == NAV) && introMode != 1 && !progressUI.welcomeOpen && !progressUI.open &&
-                             !usbNotice.open && !thanksUI.open && !cacheNotice.open && !updateUI.showing() && !quitPanel && !phonePanel && !loginPanel && !logoutPanel;
+                             !usbNotice.open && !thanksUI.open && !cacheNotice.open && !updateUI.showing() && !quitPanel && !phonePanel && !loginPanel && !logoutPanel && !accountsPanel;
       progressUI.drawGuide(g, settings.lang, guideSpot);
       progressUI.drawLevelBanner(g, settings.lang, t);
       progressUI.drawToast(g, settings.lang, t);
