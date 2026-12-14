@@ -136,7 +136,7 @@ struct AccentInfo { int level; Name name; uint32_t c1, c2; };
 inline constexpr int ACCENT_COUNT = 21;
 inline const AccentInfo& accentInfo(int i) {
     static const AccentInfo table[ACCENT_COUNT] = {
-        {1,  {{"Tube360 red", "Vermelho Tube360", "Rojo Tube360", "أحمر Tube360"}}, 0xff0f3c, 0xff5a52},
+        {1,  {{"Replay red", "Vermelho Replay", "Rojo Replay", "أحمر Replay"}}, 0xff0f3c, 0xff5a52},
         {2,  {{"Ocean blue", "Azul oceano", "Azul océano", "أزرق المحيط"}}, 0x2563eb, 0x38bdf8},
         {4,  {{"Mint green", "Verde menta", "Verde menta", "أخضر النعناع"}}, 0x16a34a, 0x4ade80},
         {6,  {{"Violet", "Violeta", "Violeta", "بنفسجي"}}, 0x7c3aed, 0xc084fc},

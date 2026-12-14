@@ -52,7 +52,7 @@ class Lounge {
     void incoming(int, const picojson::array&);
 public:
     string code, who;
-    explicit Lounge(yt::Transport& t, string identity, string savedScreen = {}, string screenName = "Tube360");
+    explicit Lounge(yt::Transport& t, string identity, string savedScreen = {}, string screenName = "Replay 360");
     bool begin(uint64_t now, const string& selectedTheme = "cl");
     bool receive(const string& frame);
     bool flush();

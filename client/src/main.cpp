@@ -772,7 +772,7 @@ static void padHints(gfx::Gfx& g, float x, float y, const PadHint* h, int n, int
 // Padrão: "Tube360" com play em círculo. marca.txt ao lado do .xex troca: 1ª linha o nome, 2ª linha "retangulo" para o
 // play num retângulo arredondado.
 static bool brandRect = false;
-static std::string brandName = "Tube360";
+static std::string brandName = "Replay 360";
 static Color hsv(float h, float s, float v, float a);
 
 // Selo "ULTRA" depois do nome (Configurações → Estilo de Ultra). Cada estilo tem entrada própria ao abrir (repete ao
@@ -3319,7 +3319,7 @@ static void reportsPreview(gfx::Gfx& g, bool on, float px, float py, float pw, f
   gfx::rect(g, X(905), Y(300), 250 * k, 96 * k, ui::alpha(cloud, .9f * a), 48 * k);
   gfx::rect(g, X(950), Y(240), 116 * k, 116 * k, ui::alpha(cloud, .9f * a), 58 * k);
   gfx::rect(g, X(1035), Y(262), 92 * k, 92 * k, ui::alpha(cloud, .9f * a), 46 * k);
-  gfx::text(g, lf, "Tube360 Ultra", X(1030), Y(430), ui::alpha(ui::MUTED, a), 1);
+  gfx::text(g, lf, "Replay 360 Ultra", X(1030), Y(430), ui::alpha(ui::MUTED, a), 1);
   // caminho
   for (int i = 0; i < 9; ++i) {
     float lit = on ? std::clamp(1 - std::fabs((380 + i * 60.f) - (240 + 660 * t)) / 120.f, 0.f, 1.f) : 0.f;
@@ -3466,7 +3466,7 @@ int run(int argc, char** argv) {
     char line[64] = {0};
     if (std::fgets(line, sizeof(line), f)) { brandName = line; while (!brandName.empty() && (brandName.back() == '\n' || brandName.back() == '\r')) brandName.pop_back(); }
     if (std::fgets(line, sizeof(line), f) && !std::strncmp(line, "retangulo", 9)) brandRect = true;
-    if (brandName.empty()) brandName = "Tube360";
+    if (brandName.empty()) brandName = "Replay 360";
     std::fclose(f);
   }
   LOG("%s iniciando", brandName.c_str());
@@ -3492,7 +3492,7 @@ int run(int argc, char** argv) {
   const char* shotPath = std::getenv("XT_SHOT");
   g.readback = shotPath != nullptr;
   boot_event("begin","gpu.init","requested_output=%dp",settings.outputHeight);
-  if (!gfx::init(g, (settings.outputHeight==480 ? 640 : settings.outputHeight*16/9), settings.outputHeight, "Tube360")) return startup::fail(K::StartupVideo,SDL_GetError());
+  if (!gfx::init(g, (settings.outputHeight==480 ? 640 : settings.outputHeight*16/9), settings.outputHeight, "Replay 360 Ultra")) return startup::fail(K::StartupVideo,SDL_GetError());
 #ifndef __XSDK__
   if(startupTest && !std::strcmp(startupTest,"video"))return startup::fail(K::StartupVideo,"GPU initialization (fixture)");
 #endif
@@ -9637,7 +9637,7 @@ int run(int argc, char** argv) {
         if (lv >= prog::MAX_LEVEL) si.xpIn = si.xpNeed;
       } else si.level = 0;
       si.title = playing.title; si.channel = playing.channel; si.pos = pl.position(); si.dur = pl.duration;
-      if (saverForced && *saverForced == 'p' && si.title.empty()) { si.title = "Tube360 Ultra"; si.channel = "Tube360"; si.pos = 504; si.dur = 1197; }
+      if (saverForced && *saverForced == 'p' && si.title.empty()) { si.title = "Replay 360 Ultra"; si.channel = "Replay 360"; si.pos = 504; si.dur = 1197; }
       if (!playing.id.empty() && !si.paused) {
         si.lastTitle = playing.title; si.lastChannel = playing.channel;
         if (const auto* slot = thumbs.get(thumbsWorker, playing.id, frame)) si.lastThumb = &slot->tex;

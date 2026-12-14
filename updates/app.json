@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61607,
-  "version": "7.1.7",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1.7/tube360.xex",
+  "build": 61608,
+  "version": "7.1.8",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1.8/tube360.xex",
   "size": 16547840,
-  "sha256": "678197565b18d19d97b2cb813fa5469f26c34c990377a8089ba9fef8a2305568",
+  "sha256": "2685d62971ea9b6e59a12d796ef98db2ce46a5a965cb394ea23a4794f64c6cf8",
   "notes": {
-    "en": "Error reports: turn them on or off in Settings, with an animated preview. Crash reports go only to Tube360 Ultra. Install the full zip to enable sending.",
-    "pt": "Relatórios de erro: ligue ou desligue em Configurações, com prévia animada. Vão só para o Tube360 Ultra. Instale o zip completo para ativar o envio.",
-    "es": "Informes de errores: enciéndelos o apágalos en Configuración, con vista previa animada. Solo van a Tube360 Ultra. Instala el zip completo para activar el envío."
+    "en": "New name: Replay 360 Ultra (formerly Tube360 Ultra). Based on Tube360 by Pedro Henrique Quadro; the credit now shows in Settings, the intros and the Aurora cover.",
+    "pt": "Novo nome: Replay 360 Ultra (antes Tube360 Ultra). Baseado no Tube360 de Pedro Henrique Quadro; o crédito agora aparece em Configurações, nas intros e na capa do Aurora.",
+    "es": "Nuevo nombre: Replay 360 Ultra (antes Tube360 Ultra). Basado en Tube360 de Pedro Henrique Quadro; el crédito ahora sale en Configuración, las intros y la carátula de Aurora."
   }
 }

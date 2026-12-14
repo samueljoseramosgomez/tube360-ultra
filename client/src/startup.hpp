@@ -129,7 +129,7 @@ inline std::string wrap(const std::string& text,size_t columns) {
 #else
   // Software + fonte bitmap embutida: funciona mesmo com Vulkan e todos os TTF ausentes.
   SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_GAMEPAD);
-  SDL_Window* win=SDL_CreateWindow("Tube360",1280,720,0);
+  SDL_Window* win=SDL_CreateWindow("Replay 360 Ultra",1280,720,0);
   SDL_Renderer* renderer=win?SDL_CreateRenderer(win,"software"):nullptr;
   if(!renderer){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,tr(i18n::Key::StartupTitle),body.c_str(),win);std::_Exit(1);}
   auto draw=[&](const std::string& value,int x,int y,int scale){

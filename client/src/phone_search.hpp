@@ -133,7 +133,7 @@ struct PhoneSearch {
         auto j = [&](i18n::Key k) { return js(i18n::get(l, k)); };
         bool rtl = l == i18n::Lang::AR;
         std::string out = std::string("<!doctype html><html lang=\"") + i18n::code(l) + "\"" + (rtl ? " dir=\"rtl\"" : "") + "><head><meta charset=\"utf-8\">"
-            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,user-scalable=no\"><title>Tube360</title><style>";
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,user-scalable=no\"><title>Replay 360 Ultra</title><style>";
         out += R"CSS(
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 body{margin:0;font-family:system-ui,sans-serif;background:#0b0b0e;color:#f5f5f7;display:flex;min-height:100vh;align-items:center;justify-content:center}
@@ -205,7 +205,7 @@ document.querySelectorAll('[data-k]').forEach(function(b){var wait,rep;
         auto j = [&](i18n::Key k) { return js(i18n::get(l, k)); };
         bool rtl = l == i18n::Lang::AR;
         std::string out = std::string("<!doctype html><html lang=\"") + i18n::code(l) + "\"" + (rtl ? " dir=\"rtl\"" : "") + "><head><meta charset=\"utf-8\">"
-            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,user-scalable=no\"><title>Tube360</title><style>";
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,user-scalable=no\"><title>Replay 360 Ultra</title><style>";
         out += R"CSS(
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:system-ui,sans-serif;color:#f5f5f7;min-height:100vh;background:#0b0b0e;overflow-x:hidden}

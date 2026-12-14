@@ -28,7 +28,7 @@ target_link_options(tube360 PRIVATE -Wl,--wrap=pthread_create -Wl,--wrap=xsdk_au
 include(../ffmpeg.cmake)
 include(../youtube.cmake)
 # title ID próprio ("XTUB"), o nome e o ícone (title-image.png, 64x64) que o Aurora e o FSD mostram
-set(APP_NAME "Tube360 Ultra" CACHE STRING "Nome que o Aurora e o painel mostram")
+set(APP_NAME "Replay 360 Ultra" CACHE STRING "Nome que o Aurora e o painel mostram")
 xsdk_add_xex(tube360 TITLE_ID 0x58545542 NAME "${APP_NAME}" VERSION 1.0.0.0 IMAGE "${CMAKE_CURRENT_SOURCE_DIR}/title-image.png")
 
 add_executable(tube360-launcher ../src/update/launcher.cpp ../src/update/launcher_x360.cpp)

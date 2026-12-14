@@ -127,7 +127,7 @@ def main():
         files["licenses/" + name] = read_file(ROOT / source)
     # SDL's notice is in its matching source checkout, located via its build cache.
     title = re.search(r"^APP_NAME:[^=]+=(.+)$", cache, re.M)
-    app_name = args.app_name or (title[1] if title else "Tube360")
+    app_name = args.app_name or (title[1] if title else "Replay 360 Ultra")
     match = re.search(r"^SDL3_DIR:[^=]+=(.+)$", cache, re.M)
     if not match:
         raise ValueError("SDL3_DIR is missing from the Xbox CMake cache")
@@ -164,21 +164,23 @@ def main():
     for art in sorted((ROOT / "client/x360/aurora").glob("*.png")):
         files["aurora-assets/" + art.name] = read_file(art)
     files["aurora-assets/LEEME.txt"] = (
-        "Tube360 Ultra - artwork for Aurora / Arte para Aurora\n\n"
+        "Replay 360 Ultra - artwork for Aurora / Arte para Aurora\n\n"
         "ES: El icono y el nombre ya van dentro de default.xex: Aurora y FSD los muestran solos.\n"
         "Para ver tambien la caratula, el fondo y el banner como en un juego:\n"
         "  1. En el PC abre Aurora Asset Editor y conectalo por FTP a la consola (Aurora con FTP activado).\n"
-        "  2. Busca el titulo Tube360 Ultra (Title ID 58545542).\n"
+        "  2. Busca el titulo Replay 360 Ultra (Title ID 58545542).\n"
         "  3. Carga boxart-900x600.png (caratula), background-1280x720.png (fondo),\n"
         "     banner-420x96.png (banner) e icon-64x64.png (icono) y guarda/sube los cambios.\n"
         "  Si no ves el icono nuevo, vuelve a escanear la carpeta en Aurora.\n\n"
         "EN: The icon and name are already inside default.xex; Aurora and FSD show them on their own.\n"
         "For the cover, background and banner: open Aurora Asset Editor on a PC, connect to the console over FTP,\n"
-        "pick Tube360 Ultra (Title ID 58545542), load the PNG files from this folder and save/upload them.\n"
+        "pick Replay 360 Ultra (Title ID 58545542), load the PNG files from this folder and save/upload them.\n"
         "This folder is optional: the app does not use it.\n"
     ).encode()
     files["START-HERE.txt"] = (
-        f"Tube360 Ultra {args.version} - Xbox 360\n\n"
+        f"Replay 360 Ultra {args.version} - Xbox 360\n"
+        "Based on Tube360 by Pedro Henrique Quadro (Revive360): https://github.com/revive360/tube360\n"
+        "Unofficial community version; report problems at https://github.com/samueljoseramosgomez/tube360-ultra/issues\n\n"
         "EN: Copy this entire folder to writable Xbox storage. Open default.xex with Aurora, FSD or XeXMenu.\n"
         "Keep default.xex (launcher), tube360.xex (app) and all eight fonts (inter-*.ttf + noto-sans-arabic-*.ttf) together.\n"
         "Arabic: Settings > Language; connected letters and RTL text, controller navigation stays the same.\n"
@@ -189,7 +191,7 @@ def main():
         "Allow three app copies of free space. YouTube rule fixes also arrive signed automatically.\n"
         "v0.3.2 is the last version with a companion server. Example files are inactive until renamed.\n"
         "PRIVACY: Automatic error reports are ON. After a crash/hang, the next launch sends sanitized diagnostics\n"
-        "to the Tube360 Ultra server (never the original project); kept 90 days, read only by the maintainer.\n"
+        "to the Replay 360 Ultra server (never the original project); kept 90 days, read only by the maintainer.\n"
         "No IPs, video IDs, Cast names or tokens. Disable in Settings > Error reports or create\n"
         "no-error-reports.txt beside default.xex BEFORE launching. Details and scrubber: docs/PRIVACY.md.\n"
         "Nest: host + port on line 1, display name on line 2. Use your speaker's real LAN IP.\n"
@@ -206,7 +208,7 @@ def main():
         "Reserve espaco para tres copias do app. As regras do YouTube tambem chegam assinadas sozinhas.\n"
         "A v0.3.2 e a ultima com servidor auxiliar. Exemplos sao inativos ate renomear.\n"
         "PRIVACIDADE: Relatorios de erro LIGADOS. Apos falha/travamento, o launcher envia diagnosticos limpos\n"
-        "ao servidor do Tube360 Ultra (nunca ao projeto original); guardados 90 dias, so o mantenedor le.\n"
+        "ao servidor do Replay 360 Ultra (nunca ao projeto original); guardados 90 dias, so o mantenedor le.\n"
         "Sem IPs, IDs de video, nomes Cast ou tokens. Desligue em Configuracoes > Relatorios de erro ou crie\n"
         "no-error-reports.txt junto do default.xex ANTES de abrir. Detalhes e limpeza: docs/PRIVACY.md.\n"
         "Nest: host + porta na linha 1, nome na linha 2. Use o IP local real da caixa.\n"
@@ -217,7 +219,7 @@ def main():
         "Keep the license notices. Matching source/relink materials accompany the public release.\n"
     ).encode()
     if args.test_package:
-        files["TEST-ONLY.txt"] = b"Disposable signing key and LAN HTTP. Never publish or copy over your normal Tube360 folder.\n"
+        files["TEST-ONLY.txt"] = b"Disposable signing key and LAN HTTP. Never publish or copy over your normal Replay 360 Ultra folder.\n"
     revision = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
     manifest = {
         "version": args.version, "source_commit": revision,
@@ -239,7 +241,7 @@ def main():
     for name, data in (("tube360.xex", executable),):
         (args.output_dir / name).write_bytes(data)
         (args.output_dir / (name + ".sha256")).write_text(f"{digest(data)}  {name}\n")
-    folder_name = "Tube360 Teste" if args.test_package else "Tube360 Ultra"
+    folder_name = "Replay 360 Teste" if args.test_package else "Replay 360 Ultra"
     output = args.output_dir / f"tube360-v{args.version}-xbox360.zip"
     fd, temporary = tempfile.mkstemp(prefix=output.name + ".", dir=args.output_dir)
     try:
