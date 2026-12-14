@@ -81,7 +81,8 @@ YouTube account on the TV · Home, search, subscriptions and library · YouTube 
 
 | Version | |
 |---|---|
-| **7.1.8** 🆕 | ✨ New name: Replay 360 Ultra (formerly Tube360 Ultra), with visible credit to Tube360 in the app, intros and Aurora cover |
+| **7.1.9** 🆕 | 🎬 Cleaner startup intros: just the new logo |
+| **7.1.8** | ✨ New name: Replay 360 Ultra (formerly Tube360 Ultra), with visible credit to Tube360 in the app and Aurora cover |
 | **7.1.7** | 🛟 Error reports you can turn on and off: crashes reach us with a code you can share |
 | **7.1.6** | 📱 Phone animations: green Phone icon while connected, animated search hint and a **Phone connected** banner |
 | **7.1.5** | 📅 Weekly music challenges: four goals, a chest and gold trophies |

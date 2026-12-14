@@ -195,7 +195,7 @@ body.render > :not(#rs) { display: none !important; }
 <script>
 const RENDER = location.search.includes('render');
 const letters = (s, cls) => [...s].map((c, i) => `<span style="--i:${i}" class="${cls ? cls(i) : ''}">${c}</span>`).join('');
-const logo = () => `<div class="logo"><div class="lw"><div class="play"><i></i></div><div class="word">${letters('Replay360', i => i > 5 ? 'n' : '')}<div class="ultra">${letters('ULTRA')}</div></div></div></div><div class="tag">BASED ON TUBE360 BY PEDRO HENRIQUE QUADRO</div>`;
+const logo = () => `<div class="logo"><div class="lw"><div class="play"><i></i></div><div class="word">${letters('Replay360', i => i > 5 ? 'n' : '')}<div class="ultra">${letters('ULTRA')}</div></div></div></div>`;
 
 /* Dibuja el logo en un canvas aparte y devuelve sus píxeles como destinos de partículas */
 function logoTargets(W, H, step) {

@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61609,
+   "version": "7.1.9",
+   "notes": {
+    "en": "Replay 360 Ultra 7.1.9: cleaner startup intros with just the new logo (they come in the full zip).",
+    "pt": "Replay 360 Ultra 7.1.9: intros de abertura mais limpas, só com o novo logo (vêm no zip completo).",
+    "es": "Replay 360 Ultra 7.1.9: intros de inicio más limpias, solo con el logo nuevo (vienen en el zip completo)."
+   }
+  },
+  {
    "build": 61608,
    "version": "7.1.8",
    "notes": {
