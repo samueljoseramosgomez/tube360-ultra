@@ -1,92 +1,116 @@
-# Tube360 Ultra
+<h1 align="center">🎮 Tube360 Ultra</h1>
 
-**YouTube on Xbox 360. No PC needed.**
-
-🌐 **Website:** [samueljoseramosgomez.github.io/tube360-ultra](https://samueljoseramosgomez.github.io/tube360-ultra/) · ⬇️ **[Download the latest version](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** · 🇪🇸 App de YouTube para Xbox 360 (RGH/JTAG)
-
-> [!NOTE]
-> **Tube360 Ultra is a community fork of [Tube360](https://github.com/revive360/tube360)** by Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), MIT licensed. It is not the official version, and all credit for the original project goes to its author (that is why he appears under *Contributors*: this history includes his work).
-> It adds animated comments, downloads, phone voice search, navigation sounds, new player bars, a performance monitor, lighter 1080p rendering and more: see [CHANGELOG.md](CHANGELOG.md) (Unreleased).
-> **In this fork error reports are off and nothing is sent** (the privacy note below is about the original project), and the app no longer offers the original project's builds as updates.
-> Fork downloads: [Releases of this fork](https://github.com/samueljoseramosgomez/tube360-ultra/releases). Problems with this fork: [issues here](https://github.com/samueljoseramosgomez/tube360-ultra/issues), not in the original repository.
->
-> 🇪🇸 **Tube360 Ultra es un fork comunitario de [Tube360](https://github.com/revive360/tube360)**, creado por Pedro Henrique Quadro ([Revive360](https://github.com/revive360)), con licencia MIT. No es la versión oficial y todo el crédito del proyecto original es de su autor (por eso aparece en *Contributors*: el historial incluye su trabajo). Los informes de errores están desactivados y no se envía nada.
-
-
-> [!WARNING]
-> **Use at your own risk.** This fork is provided "as is", without warranty. Its maintainer and the original authors are **not responsible** for damage to your console or hardware, data loss, Xbox Live bans or any other harm. Running homebrew requires a modified console, and that choice is yours. Not affiliated with Google, YouTube, Microsoft or Revive360. Full text: **[DISCLAIMER.md](DISCLAIMER.md)**
->
-> 🇪🇸 **Úsalo bajo tu propio riesgo.** Se ofrece "tal cual", sin garantía. No nos hacemos responsables de daños a tu consola o hardware, pérdida de datos, baneos de Xbox Live ni ningún otro perjuicio. [Aviso legal completo](DISCLAIMER.md#español).
-
-<!-- fork-gallery -->
-## ✨ What's new in this fork
-
-<table>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/miniatura.png" width="100%" alt="📺 Mini player"><br><b>📺 Mini player</b><br><sub>R3 keeps the video playing in a small window while you browse, at 480p or 360p. Move it with the right stick.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/aurora-caratula.png" width="100%" alt="🎮 Aurora cover"><br><b>🎮 Aurora icon and cover</b><br><sub>Its own icon and name in Aurora and FSD, plus a box cover, background and banner in the zip (aurora-assets).</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/actualizar-exp.png" width="100%" alt="🎁 Update and earn XP"><br><b>🎁 Update and earn XP</b><br><sub>Every new version gives +100 XP the first time you open it. The update notice now stands out.</sub></td><td width="50%" valign="top"></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/progreso-invitar.png" width="100%" alt="🎁 Invite friends"><br><b>🎁 Invite friends</b><br><sub>Share your 8-character code. Your friend types it on an on-screen keyboard or on the phone: you get +150 XP and they get +100 XP.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/progreso-perfil.png" width="100%" alt="👤 Progress profile"><br><b>👤 Progress profile</b><br><sub>Level, rank, streak, daily goal and the next unlock. Progress is saved per signed-in account.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/progreso-cabecera.png" width="100%" alt="🏆 Level in the header"><br><b>🏆 Level in the header</b><br><sub>Level, rank, XP and streak next to the logo. The counter climbs when you earn XP, and leveling up plays an animation with what you unlocked.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/progreso-ranking.png" width="100%" alt="🌍 Ranking with your account"><br><b>🌍 Ranking with your account name</b><br><sub>Weekly and global ranking with your YouTube account name (or a nickname), your avatar frame and your title.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/progreso-objetos.png" width="100%" alt="🎨 63 items"><br><b>🎨 63 items to unlock</b><br><sub>App colors (including an animated Rainbow), Home effects, avatar frames, titles and video bar skins.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/progreso-logros.png" width="100%" alt="🏅 Achievements and weekly missions"><br><b>🏅 Achievements and weekly missions</b><br><sub>3 new missions every Monday (+40, +60, +80 XP and +50 for all three) and 21 achievements to unlock.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/comments.gif" width="100%" alt="💬 Animated comments"><br><b>💬 Animated comments</b><br><sub>Side panel with the video still visible, replies with A, Top/Newest with LB/RB, automatic paging.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/bar.gif" width="100%" alt="🎛️ Android player bar"><br><b>🎛️ Android player bar</b><br><sub>Buttons open into a pill with their name, wavy progress, particles on press. Six bar styles.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/sleep.gif" width="100%" alt="🌙 Sleep timer"><br><b>🌙 Sleep timer</b><br><sub>Dial that fills up, live countdown and a warning before the console turns off.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/upnext.gif" width="100%" alt="⏭️ Up next"><br><b>⏭️ Up next</b><br><sub>Countdown ring, three more suggestions, pause and pick another one.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/quality.gif" width="100%" alt="📺 Quality"><br><b>📺 Quality</b><br><sub>Sharpness bars, pixelated preview and estimated Xbox load and data per hour.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/speed.gif" width="100%" alt="⏩ Speed"><br><b>⏩ Speed</b><br><sub>Slider with eight speeds, how long the video lasts and how much time you save.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/settings.gif" width="100%" alt="⚙️ TV output and 1080p warning"><br><b>⚙️ TV output and 1080p warning</b><br><sub>Live preview of 480p/720p/1080p, pixels and GPU load; 1080p warns it is heavy and recommends 720p.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/home.gif" width="100%" alt="🌈 RGB selector"><br><b>🌈 RGB selector</b><br><sub>Animated rainbow border that slides between cards and chips (or Classic white).</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/search.png" width="100%" alt="📱 Search from your phone"><br><b>📱 Search from your phone</b><br><sub>Scan the QR code and type or dictate searches on your phone over your Wi-Fi.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/surround.png" width="100%" alt="🔊 Surround sound"><br><b>🔊 Surround sound: wide, 3D and 5.1</b><br><sub>Settings → Surround sound, with a live preview: Wide stereo for TV speakers, 3D for headphones (virtual 5.1 around your head) or real 5.1 with voices to the center, bass to the subwoofer and ambience to the rear.</sub></td></tr>
-</table>
-
-✨ **ULTRA badge** with 7 animated styles · 🔊 **Navigation sounds** (Classic or Bubble) · ⬇️ **Downloads** to watch offline · ⚡ **Disk cache and prefetch** for faster thumbnails · ⏭️ **SponsorBlock categories** you choose · 📊 **Performance monitor** · 🚀 **Lighter 1080p** (much less GPU work in the player and comments)
-
-<details>
-<summary>🇪🇸 <b>Novedades de este fork (español)</b></summary>
-
-<table>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/miniatura.png" width="100%" alt="📺 Miniatura"><br><b>📺 Miniatura</b><br><sub>R3 deja el vídeo en una ventana pequeña mientras navegas, en 480p o 360p. Muévela con el joystick derecho.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/aurora-caratula.png" width="100%" alt="🎮 Carátula para Aurora"><br><b>🎮 Icono y carátula para Aurora</b><br><sub>Icono y nombre propios en Aurora y FSD, y en el zip una carátula, fondo y banner (aurora-assets).</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/actualizar-exp.png" width="100%" alt="🎁 Actualiza y gana EXP"><br><b>🎁 Actualiza y gana EXP</b><br><sub>Cada versión nueva da +100 EXP la primera vez que la abres. El aviso de actualización ahora destaca.</sub></td><td width="50%" valign="top"></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/progreso-invitar.png" width="100%" alt="🎁 Invita a tus amigos"><br><b>🎁 Invita a tus amigos</b><br><sub>Comparte tu código de 8 caracteres. Tu amigo lo escribe con un teclado en pantalla o desde el móvil: tú ganas +150 EXP y él +100 EXP.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/progreso-perfil.png" width="100%" alt="👤 Perfil de Progreso"><br><b>👤 Perfil de Progreso</b><br><sub>Nivel, rango, racha, meta diaria y el próximo desbloqueo. El progreso se guarda por cada cuenta con sesión iniciada.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/progreso-cabecera.png" width="100%" alt="🏆 Nivel en la cabecera"><br><b>🏆 Nivel en la cabecera</b><br><sub>Nivel, rango, EXP y racha junto al logo. El contador sube cuando ganas EXP y al subir de nivel sale una animación con lo que desbloqueaste.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/progreso-ranking.png" width="100%" alt="🌍 Ranking con tu cuenta"><br><b>🌍 Ranking con el nombre de tu cuenta</b><br><sub>Ranking semanal y global con el nombre de tu cuenta de YouTube (o un apodo), tu marco y tu título.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/progreso-objetos.png" width="100%" alt="🎨 63 objetos"><br><b>🎨 63 objetos para desbloquear</b><br><sub>Colores de la app (con Arcoíris animado), efectos del inicio, marcos, títulos y estilos de la barra del vídeo.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/progreso-logros.png" width="100%" alt="🏅 Logros y misiones semanales"><br><b>🏅 Logros y misiones semanales</b><br><sub>3 misiones nuevas cada lunes (+40, +60, +80 EXP y +50 por completar las tres) y 21 logros por desbloquear.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/comments.gif" width="100%" alt="💬 Comentarios animados"><br><b>💬 Comentarios animados</b><br><sub>Panel lateral con el video visible, respuestas con A, Más relevantes/Más recientes con LB/RB y carga automática.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/bar.gif" width="100%" alt="🎛️ Barra estilo Android"><br><b>🎛️ Barra estilo Android</b><br><sub>Los botones se abren en una píldora con su nombre, progreso ondulado y partículas al pulsar. Seis estilos.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/sleep.gif" width="100%" alt="🌙 Temporizador de apagado"><br><b>🌙 Temporizador de apagado</b><br><sub>Dial que se llena, cuenta regresiva en vivo y aviso antes de apagar la consola.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/upnext.gif" width="100%" alt="⏭️ A continuación"><br><b>⏭️ A continuación</b><br><sub>Anillo de cuenta regresiva, tres sugerencias más, pausa y elige otra.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/quality.gif" width="100%" alt="📺 Calidad"><br><b>📺 Calidad</b><br><sub>Barras de nitidez, vista previa pixelada, carga estimada en la Xbox y datos por hora.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/speed.gif" width="100%" alt="⏩ Velocidad"><br><b>⏩ Velocidad</b><br><sub>Deslizador con ocho velocidades, cuánto dura el video y cuánto tiempo ahorras.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/settings.gif" width="100%" alt="⚙️ Salida de TV y aviso de 1080p"><br><b>⚙️ Salida de TV y aviso de 1080p</b><br><sub>Vista previa de 480p/720p/1080p, píxeles y carga de la GPU; 1080p avisa que consume mucho y recomienda 720p.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/home.gif" width="100%" alt="🌈 Selector RGB"><br><b>🌈 Selector RGB</b><br><sub>Borde arcoíris animado que se desliza entre tarjetas y categorías (o Clásico blanco).</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/img/fork/search.png" width="100%" alt="📱 Busca desde el móvil"><br><b>📱 Busca desde el móvil</b><br><sub>Escanea el código QR y escribe o dicta búsquedas en tu móvil por tu Wi-Fi.</sub></td><td width="50%" valign="top"><img src="docs/img/fork/surround.png" width="100%" alt="🔊 Sonido envolvente"><br><b>🔊 Sonido envolvente: amplio, 3D y 5.1</b><br><sub>Configuración → Sonido envolvente, con vista previa: Estéreo amplio para los parlantes de la TV, 3D para audífonos (5.1 virtual alrededor de tu cabeza) o 5.1 real con voces al centro, graves al subwoofer y ambiente atrás.</sub></td></tr>
-</table>
-
-✨ **Sello ULTRA** con 7 estilos animados · 🔊 **Sonidos de navegación** (Clásico o Burbuja) · ⬇️ **Descargas** para ver sin conexión · ⚡ **Caché en disco y precarga** para miniaturas más rápidas · ⏭️ **Categorías de SponsorBlock** a tu elección · 📊 **Monitor de rendimiento** · 🚀 **1080p más ligero** (mucho menos trabajo de la GPU en el reproductor y los comentarios)
-
-</details>
-
-⬇️ **[Download the latest version](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** · <sub>Captures from the PC build of the app; on the Xbox it looks the same.</sub>
-
----
-
+<h3 align="center">YouTube on your Xbox 360 — animated, musical and addictive. No PC needed. 🔥</h3>
 
 <p align="center">
-  <img src="docs/img/hero.jpg" alt="Tube360 running on an Xbox 360: a YouTube-style home grid" width="100%">
+  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest"><img src="https://img.shields.io/github/v/release/samueljoseramosgomez/tube360-ultra?style=for-the-badge&color=ff0f3c&label=%F0%9F%9A%80%20latest" alt="Latest release"></a>
+  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases"><img src="https://img.shields.io/github/downloads/samueljoseramosgomez/tube360-ultra/total?style=for-the-badge&color=ff5a52&label=%E2%AC%87%EF%B8%8F%20downloads" alt="Total downloads"></a>
+  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/stargazers"><img src="https://img.shields.io/github/stars/samueljoseramosgomez/tube360-ultra?style=for-the-badge&color=ffd23f&label=%E2%AD%90%20stars" alt="Stars"></a>
+  <img src="https://img.shields.io/badge/Xbox%20360-RGH%20%2F%20JTAG-107C10?style=for-the-badge&logo=xbox&logoColor=white" alt="Xbox 360 RGH/JTAG">
+  <img src="https://img.shields.io/badge/price-FREE-34c759?style=for-the-badge" alt="Free">
 </p>
 
 <p align="center">
-  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.3.3"></a>
-  <img src="docs/img/badges/xbox360.svg" alt="Xbox 360">
-  <img src="docs/img/badges/console-first.svg" alt="Console-first H.264">
-  <a href="LICENSE"><img src="docs/img/badges/license.svg" alt="MIT"></a>
+  <a href="https://samueljoseramosgomez.github.io/tube360-ultra/"><img src="docs/img/fork/hero-readme.gif" width="100%" alt="Tube360 Ultra running: Home, Music, phone connected and Progress"></a>
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README.pt-BR.md">Português</a>
+  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest"><b>⬇️ DOWNLOAD FREE</b></a> &nbsp;·&nbsp;
+  <a href="https://samueljoseramosgomez.github.io/tube360-ultra/"><b>🌐 Website + 1-minute video</b></a> &nbsp;·&nbsp;
+  <a href="#-en-español"><b>🇪🇸 Español</b></a>
 </p>
 
 > [!TIP]
-> **Tube360 is free and MIT licensed.** If it brought your old console back to life, **give the repo a ⭐**. It's the only thing I ask, and it's how other people find it.
-
-**Tube360** is a native YouTube client for the Xbox 360. Open the `.xex` from Aurora, FSD or XeXMenu and watch YouTube **directly on the console, without a PC**. Your account, history, subscriptions, library, Music, phone Cast and Google Nest sound run on the Xbox too. v0.3.2 is the last version with a companion server.
-
-A [Revive360](https://github.com/revive360) project: open source homebrew for the Xbox 360.
+> **Tube360 Ultra is 100% free.** If it brings your 360 back to life, **give the repo a ⭐** — it takes one second and it's how other people find it. 💛
 
 ---
 
+## 🔥 Why you'll love it
 
-> **Privacy in 0.3.3:** automatic error reports are on by default. After a crash or a failed start, on the next launch the launcher sends version, console model/board, screen, error and up to 300 sanitized log lines to `tube360.hypermind.space`. IPs, video IDs, Cast names and tokens are removed before upload. Turn off in **Settings → Error reports** or create `no-error-reports.txt` beside `default.xex`. [Data, retention and scrubber source](docs/PRIVACY.md).
+| | |
+|---|---|
+| 🏠 **An interface that feels alive** | Sliding chips, an RGB ring that follows you, spring animations, animated menu icons and 7 ULTRA badge styles. Smooth at 30, 45 or 60 FPS. |
+| 🎵 **YouTube Music, for real** | A new mix every day, moods & genres as colorful tiles, karaoke with synced lyrics, a visualizer, party mode and weekly challenges with trophies. |
+| 📱 **Your phone is the keyboard** | Scan a QR code and type or dictate on your phone. The console lights up green with a **Phone connected** banner. |
+| 🏆 **Level up while you watch** | XP, 9 ranks, daily streaks, a daily chest, weekly leagues, 45 achievements and 63 colors, effects and frames to unlock. |
+| 🔊 **Sound like a home theater** | Wide stereo, 3D headphones (virtual 5.1) or real 5.1 with voices in the center and bass in the subwoofer. |
+| 🔄 **Updates from the console** | Signed updates with an animated menu. No more copying files: Settings → App updates and done. |
+| 📼 **Any TV** | 4:3, SD, 720p and 1080p, large text, and English, Spanish, Portuguese and Arabic. |
+
+## 📸 See it
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/fork/musica-dos-filas.png" width="100%" alt="Music now playing"><br><b>🎵 Now playing</b> — queue, lyrics and related songs</td>
+<td width="50%"><img src="docs/img/fork/telefono-conectado.png" width="100%" alt="Phone connected"><br><b>📱 Phone connected</b> — search from your phone</td>
+</tr>
+<tr>
+<td><img src="docs/img/fork/progreso-hoy.png" width="100%" alt="Progress"><br><b>🏆 Progress</b> — level, streak, chest and missions</td>
+<td><img src="docs/img/fork/musica-karaoke.png" width="100%" alt="Karaoke"><br><b>🎤 Karaoke</b> — synced lyrics with Y</td>
+</tr>
+<tr>
+<td><img src="docs/img/fork/comments.gif" width="100%" alt="Animated comments"><br><b>💬 Comments</b> — with the video still playing</td>
+<td><img src="docs/img/fork/bar.gif" width="100%" alt="Player bar styles"><br><b>▶️ 6 player bar styles</b> — Android, Glass, Neon…</td>
+</tr>
+<tr>
+<td><img src="docs/img/fork/configuracion-animada.gif" width="100%" alt="Animated settings"><br><b>⚙️ Settings</b> — tiles, categories or tabs</td>
+<td><img src="docs/img/fork/actualizacion-animada.gif" width="100%" alt="Updates from the console"><br><b>🎁 Updates</b> — right from the console</td>
+</tr>
+</table>
+
+<p align="center">
+✨ Also: 📺 mini player (R3) · ⬇️ offline downloads · ⏭️ SponsorBlock · 📖 chapters · 🌙 sleep timer · 🖼️ animated profile frames · 🎉 “Your year on Tube360” · 🎮 Aurora icon and cover · 📊 performance monitor
+</p>
+
+## 🆕 What's new
+
+| Version | |
+|---|---|
+| **7.1.6** 🆕 | 📱 Phone animations: green Phone icon while connected, animated search hint and a **Phone connected** banner |
+| **7.1.5** | 📅 Weekly music challenges: four goals, a chest and gold trophies |
+| **7.1.4** | 🎨 Moods & genres as tiles and “For you now” cards by time of day |
+| **7.1.3** | 🎵 The same Music hub with or without an account |
+
+Every version is in the [CHANGELOG](CHANGELOG.md).
+
+## 💾 Install in 3 steps
+
+| 1️⃣ Download | 2️⃣ Copy | 3️⃣ Play |
+|:---:|:---:|:---:|
+| Get the zip from the **[latest release](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** and extract it | Copy the `Tube360 Ultra` folder to your console (USB or FTP) | Open `default.xex` from Aurora, FSD or XeXMenu 🎮 |
+
+> [!NOTE]
+> 🔄 Already have 4.4 or later? Open **Settings → App updates** and the console updates itself.
+> 🔒 In Tube360 Ultra error reports are **off** and nothing is sent.
+
+<p align="center">
+  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20DOWNLOAD%20TUBE360%20ULTRA-FREE-ff0f3c?style=for-the-badge" alt="Download Tube360 Ultra"></a>
+</p>
+
+---
+
+## 🇪🇸 En español
+
+**Tube360 Ultra** es una app de YouTube gratis para Xbox 360 con RGH o JTAG. Sin PC y sin Xbox Live: tu mando, tu sofá y listo. 🛋️
+
+- 🏠 **Interfaz animada** con anillo RGB, iconos animados y 30/45/60 FPS
+- 🎵 **YouTube Music**: mezcla del día, ánimo y géneros, karaoke, visualizador, modo fiesta y retos semanales
+- 📱 **Tu celular como teclado**: escanea el QR y escribe o dicta tus búsquedas
+- 🏆 **Sube de nivel viendo videos**: EXP, rachas, cofre diario, ligas, logros y 63 objetos
+- 🔊 **Sonido 5.1 y 3D** para audífonos
+- 🔄 **Actualizaciones desde la consola**, ⬇️ descargas, 📺 miniatura, ⏭️ SponsorBlock y 🌙 temporizador
+
+**Instalar:** descarga el zip de la **[última versión](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** → copia la carpeta `Tube360 Ultra` a la consola → abre `default.xex` desde Aurora, FSD o XeXMenu. 🎮
+
+¿Te gustó? Dale una ⭐ al repositorio. 💛
+
+---
+
+> [!WARNING]
+> Use at your own risk / Úsalo bajo tu propio riesgo. Requires a modified Xbox 360. Provided "as is", without warranty. Not affiliated with Google, YouTube or Microsoft. **[DISCLAIMER.md](DISCLAIMER.md)**
+
+<details>
+<summary>📚 Full documentation (controls, settings, building, troubleshooting)</summary>
 
 ## What's new in 0.3.3
 
@@ -436,3 +460,7 @@ Built by [@PedroHenrique0713](https://github.com/PedroHenrique0713).
 > Tube360 is an independent project. It is not affiliated with, endorsed by, or sponsored by Google, YouTube or Microsoft. "YouTube" and "Xbox" are trademarks of their owners. Use it for personal use, at your own risk, and respect the terms of the services you connect to.
 
 <p align="center"><b>Found it useful? A ⭐ on the repo is the best thank-you.</b></p>
+
+</details>
+
+<p align="center"><sub>Based on <a href="https://github.com/revive360/tube360">Tube360</a> by Pedro Henrique Quadro (Revive360), MIT.</sub></p>
