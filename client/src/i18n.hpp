@@ -450,6 +450,8 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(MusicStickerOk, "%s: sticker collected", "%s: figurinha conquistada", "%s: pegatina conseguida") \
   X(MusicStickerTip, "%s: %d more songs for the sticker", "%s: mais %d músicas para a figurinha", "%s: escucha %d canciones más para la pegatina") \
   X(MusicStickerSecret, "Secret artist: keep listening to new music", "Artista secreto: continue ouvindo música nova", "Artista secreto: sigue escuchando música nueva") \
+  X(MusicTopAlbum, "Top 5 & Album", "Top 5 e Álbum", "Top 5 y Álbum") \
+  X(MusicStickersN, "%d of %d stickers", "%d de %d figurinhas", "%d de %d pegatinas") \
   X(SignOutTitle, "Sign out of YouTube?", "Desconectar do YouTube?", "¿Cerrar sesión en YouTube?") \
   X(SignOutBody, "Your personal lists will be removed from this console.", "Suas listas pessoais deixarão de aparecer neste console.", "Tus listas personales dejarán de aparecer en esta consola.") \
   X(Confirm, "Confirm", "Confirmar", "Confirmar") \

@@ -3955,7 +3955,7 @@ int run(int argc, char** argv) {
     hi.weekLeft = musichub::weekDaysLeft(day);
     // el centro se esconde (con un fundido) mientras se recorren los estantes de abajo
     gfx::Shift fadeHub(gg, 0, -(1 - hub.open) * 30, hub.open * hub.open);
-    if (hub.open > .02f) musichub::drawHub(gg, hub, hi, musicStats, x, y, w, f, musichub::hubMinTop(), hubCover(gg));
+    if (hub.open > .02f) musichub::drawHub(gg, hub, hi, musicStats, x, y, w, f, hubCover(gg));
   };
 #ifndef __XSDK__
   if (const char* s = std::getenv("XT_SCREEN")) {
@@ -4254,7 +4254,7 @@ int run(int argc, char** argv) {
     }
     mg.cardAt = t; gamePlay(mg.pool[mg.idx]);
   };
-  auto hubAction = [&](int what, int arg) {  // what: 0 mezcla, 1 Descubrir, 2 Adivina, 3 Radio sin fin, 4 canción del Top 5, 5 artista del Álbum
+  auto hubAction = [&](int what, int arg) {  // what: 0 mezcla, 1 Descubrir, 2 Adivina, 3 Radio sin fin, 4 canción del Top 5, 5 artista del Álbum, 6 panel Top 5 y Álbum
     static const K mixes[6] = {K::MusicMix0, K::MusicMix1, K::MusicMix2, K::MusicMix3, K::MusicMix4, K::MusicMix5};
     const uint64_t t = SDL_GetTicks(); const int day = musicDay();
     const bool keepEndless = mg.endless; const int keepMs = mg.endlessMs;
@@ -4282,6 +4282,8 @@ int run(int argc, char** argv) {
       if (seed.id.empty() || (what == 5 && k >= al.size())) return noSongs();
       startRadio(seed.id, std::string(tr(K::MusicRadio)) + (seed.artist.empty() ? "" : ": " + seed.artist));
       mg.endless = true; mg.endlessMs = 0;
+    } else if (what == 6) {  // panel Top 5 y Álbum
+      fresh(musichub::BOARD); hub.col = 0; hub.topSel = 0; hub.albumSel = 0; hub.boardRing.x = -1;
     } else if (what == 4) {
       const auto top = musicStats.top(5);
       if ((size_t)arg >= top.size()) return noSongs();
@@ -4291,38 +4293,48 @@ int run(int argc, char** argv) {
     LOG("musica hub: accion %d (%d)", what, arg);
   };
   // Mando dentro del centro de la Música. Devuelve -1/1 cuando el foco sale por arriba/abajo.
+  // 16:9: la mezcla y los cuatro accesos van en una fila (izquierda/derecha); 4:3 o texto grande: los accesos van debajo.
   auto hubInput = [&](bool l, bool r, bool u, bool d, bool a, bool x) -> int {
     const uint64_t t = SDL_GetTicks();
     auto move = [&](int& v, int nv, int n) { if (nv >= 0 && nv < n) { v = nv; uiSound.play(uisound::MOVE, 1 + v * .04f); return true; } return false; };
     auto bump = [&]() { hub.bumpAt = t; uiSound.play(uisound::BUMP); };
-    const int topN = (int)musicStats.top((size_t)musichub::hubLayout(g).rows).size(), albN = musichub::ALBUM_SLOTS;
+    const bool stacked = musichub::bandLayout(g).stacked;
     if (hub.row == 0) {
       if (u) return -1;
-      if (d) { hub.row = 1; uiSound.play(uisound::MOVE); }
-      if (l || r) bump();
+      if (d) { if (stacked) { hub.row = 1; uiSound.play(uisound::MOVE); } else return 1; }
+      if (r) { if (stacked) bump(); else { hub.row = 1; hub.game = 0; uiSound.play(uisound::MOVE); } }
+      if (l) bump();
       if (a) hubAction(0, 0);
       if (x) { ++hub.mixShift; uiSound.play(uisound::SELECT); }
-    } else if (hub.row == 1) {
-      if (u) { hub.row = 0; uiSound.play(uisound::MOVE); }
-      if (d) { hub.row = 2; hub.col = hub.game == 2 ? 1 : 0; uiSound.play(uisound::MOVE); }
-      if (l && !move(hub.game, hub.game - 1, 3)) bump();
-      if (r && !move(hub.game, hub.game + 1, 3)) bump();
-      if (a) hubAction(1 + hub.game, 0);
-    } else if (hub.col == 0) {  // Top 5
-      if (u) { if (topN && hub.topSel > 0) move(hub.topSel, hub.topSel - 1, topN); else { hub.row = 1; uiSound.play(uisound::MOVE); } }
-      if (d) { if (hub.topSel + 1 < topN) move(hub.topSel, hub.topSel + 1, topN); else return 1; }
+    } else {
+      if (u) { if (stacked) { hub.row = 0; uiSound.play(uisound::MOVE); } else return -1; }
+      if (d) return 1;
+      if (l && !move(hub.game, hub.game - 1, 4)) { if (stacked) bump(); else { hub.row = 0; uiSound.play(uisound::MOVE); } }
+      if (r && !move(hub.game, hub.game + 1, 4)) bump();
+      if (a) hubAction(hub.game == 3 ? 6 : 1 + hub.game, 0);
+    }
+    return 0;
+  };
+  // Panel Top 5 y Álbum
+  auto boardInput = [&](bool l, bool r, bool u, bool d, bool a) {
+    const uint64_t t = SDL_GetTicks();
+    auto move = [&](int& v, int nv, int n) { if (nv >= 0 && nv < n) { v = nv; uiSound.play(uisound::MOVE, 1 + v * .04f); return true; } return false; };
+    auto bump = [&]() { hub.bumpAt = t; uiSound.play(uisound::BUMP); };
+    const int topN = (int)musicStats.top(5).size(), albN = musichub::ALBUM_SLOTS;
+    if (hub.col == 0) {
+      if (u && !move(hub.topSel, hub.topSel - 1, topN)) bump();
+      if (d && !move(hub.topSel, hub.topSel + 1, topN)) bump();
       if (r) { hub.col = 1; hub.albumSel = 0; uiSound.play(uisound::MOVE); }
       if (l) bump();
-      if (a && topN) hubAction(4, hub.topSel);
-    } else {  // Álbum (4 x 2)
-      if (u) { if (hub.albumSel >= 4) move(hub.albumSel, hub.albumSel - 4, albN); else { hub.row = 1; uiSound.play(uisound::MOVE); } }
-      if (d) { if (hub.albumSel + 4 < albN) move(hub.albumSel, hub.albumSel + 4, albN); else return 1; }
+      if (a) { if (topN) hubAction(4, hub.topSel); else bump(); }
+    } else {
+      if (u && !move(hub.albumSel, hub.albumSel - 4, albN)) bump();
+      if (d && !move(hub.albumSel, hub.albumSel + 4, albN)) bump();
       if (l) { if (hub.albumSel % 4 == 0) { hub.col = 0; uiSound.play(uisound::MOVE); } else move(hub.albumSel, hub.albumSel - 1, albN); }
       if (r && (hub.albumSel % 4 == 3 || !move(hub.albumSel, hub.albumSel + 1, albN))) bump();
-      if (a) { if (hub.albumSel < (int)musicStats.artists.size()) hubAction(5, hub.albumSel); else bump(); }
+      if (a) { if (hub.albumSel < (int)musicStats.album().size()) hubAction(5, hub.albumSel); else bump(); }
     }
     hub.topSel = std::clamp(hub.topSel, 0, std::max(0, topN - 1));
-    return 0;
   };
   auto openNav = [&](const std::string& kind, const std::string& id = "", const std::string& q = "", bool music = false, yt::search::Filters filters = {}) {
     if (screen != NAV) { navReturn = screen == SEARCH ? searchBack : screen; navReturnRail = railFocus; nav.pages.clear(); }
@@ -4932,10 +4944,10 @@ int run(int argc, char** argv) {
         auto& hp = nav.page();
         const int base = musicTopChips(hp) ? 1 : 0;
         if (hp.stamp != hubStamp && !hp.shelves.empty()) {  // página nueva: sin chips de ánimo arriba, el foco empieza en el centro
-          hubStamp = hp.stamp; hub.row = 0; hub.scrollY = 0; hub.ringX = -1;
+          hubStamp = hp.stamp; hub.row = 0; hub.ring.x = -1;
           if (hp.zone == 3 && hp.shelf == base) { hp.zone = 4; hubZone = 4; hub.open = 1; }  // el foco empieza en el centro
         }
-        if (hp.zone == 4 && hubZone != 4) { hub.row = hubZone == 3 && hp.shelf >= base ? 2 : 0; hub.ringX = -1; }
+        if (hp.zone == 4 && hubZone != 4) { hub.row = hubZone == 3 && hp.shelf >= base && musichub::bandLayout(g).stacked ? 1 : 0; hub.ring.x = -1; }
         hubZone = hp.zone;
         const float want = hp.zone == 3 && hp.shelf >= base ? 0.f : 1.f;
         hub.open += (want - hub.open) * ui::ease(.25f);
@@ -5497,7 +5509,8 @@ int run(int argc, char** argv) {
         if (mg.done) { if (a) { playList(mg.picked, tr(K::MusicDiscovered)); uiSound.play(uisound::SELECT); } }
         else if (a || r) discoverNext(true);
         else if (x || l) discoverNext(false);
-      } else if (mg.mode == musichub::QUIZ) {
+      } else if (mg.mode == musichub::BOARD) boardInput(l, r, u, d, a);
+      else if (mg.mode == musichub::QUIZ) {
         if (!mg.answerAt) {
           const int before = mg.sel;
           if (r && mg.sel % 2 == 0 && mg.sel + 1 < (int)mg.opts.size()) ++mg.sel;
@@ -9068,6 +9081,8 @@ int run(int argc, char** argv) {
       const bool loading = mg.audio && (pl.state != player::PLAYING || pl.waiting());
       const auto cv = hubCover(g); const double ts = now / 1000.0;
       if (mg.mode == musichub::DISCOVER) musichub::drawDiscover(g, mg, settings.lang, now, mg.played, loading, ts, cv);
+      else if (mg.mode == musichub::BOARD) { musichub::HubInfo hi; hi.lang = settings.lang; hi.now = now; hi.t = ts; hi.weekLeft = musichub::weekDaysLeft(musicDay());
+        musichub::drawBoard(g, hub, hi, musicStats, mg.at, cv); musichub::hints(g, {{"A", XA, tr(K::MusicListen)}, {"B", XB, tr(K::Back)}}); }
       else if (mg.mode == musichub::QUIZ) musichub::drawQuiz(g, mg, settings.lang, now, std::max(0.f, float(musichub::QUIZ_MS) - mg.played), loading && !mg.answerAt, ts);
     }
     if (accountsPanel) {  // 7.1: Cuentas

@@ -145,7 +145,7 @@ struct Stats {
 };
 
 // ---------------------------------------------------------------- estado de la interfaz
-enum Mode { NONE, DISCOVER, QUIZ };
+enum Mode { NONE, DISCOVER, QUIZ, BOARD };  // BOARD: panel Top 5 y Álbum
 struct Game {
   int mode = NONE; uint64_t at = 0; bool audio = false;  // audio: el juego usa el reproductor (vista previa)
   std::vector<Song> pool; size_t idx = 0; int likes = 0; std::vector<Song> picked; uint64_t cardAt = 0, playAt = 0;
@@ -158,10 +158,11 @@ struct Game {
   bool endless = false; int endlessMs = 0;
   float played = 0;  // ms que la vista previa lleva sonando de verdad
 };
-// Foco dentro del centro: fila 0 la mezcla del día, 1 los tres juegos, 2 abajo (columna 0 Top 5, 1 Álbum).
+// Foco dentro del centro: fila 0 la mezcla del día, 1 los cuatro accesos. En el panel Top 5 y Álbum: col 0 Top, 1 Álbum.
+struct Ring { float x = -1, y = 0, w = 0, h = 0; };
 struct Hub {
   int row = 0, game = 0, col = 0, topSel = 0, albumSel = 0, mixShift = 0;
-  float scrollY = 0, open = 1, lift[3] = {}, ringX = -1, ringY = -1, ringW = 0, ringH = 0; uint64_t bumpAt = 0;
+  float open = 1, lift[4] = {}; Ring ring, boardRing; uint64_t bumpAt = 0;
 };
 
 inline Color artistColor(const std::string& nm) {
@@ -192,23 +193,20 @@ struct HubInfo {
 };
 constexpr int ALBUM_SLOTS = 8;
 
-// Alturas de las tres filas (la tercera depende del texto grande).
-struct HubLayout { float hero, games, bottom, gap = 14, rowH, head, albumD; int rows = 5; float total() const { return hero + gap + games + gap + bottom; } };
-inline float hubMinTop() { return ui::narrow ? 70.f : 96.f; }  // hasta dónde sube el centro (tapa chips y, en 4:3, las pestañas)
-inline HubLayout hubLayout(gfx::Gfx& g) {
-  HubLayout L;
-  L.hero = ui::large ? 172.f : 150.f; L.games = ui::large ? 152.f : 128.f;
-  L.rowH = std::max(30.f, std::ceil(g.fonts[ui::F_SMALL].lineH) + 10);
-  L.head = std::ceil(g.fonts[ui::F_KEY].lineH) + 10;
-  // la fila de abajo se ajusta para caber entera sobre la barra de pistas (texto grande, 4:3)
-  const float tip = std::ceil(g.fonts[ui::F_TINY].lineH);
-  const float room = 640 - hubMinTop() - L.hero - L.games - 2 * L.gap;
-  L.rows = std::clamp(int((room - 12 - L.head - 10) / L.rowH), 3, 5);
-  L.albumD = std::clamp((room - 12 - L.head - 4 - tip - 10) / 2 - 16, 30.f, ui::large ? 52.f : 46.f);
-  L.bottom = std::max(12 + L.head + L.rows * L.rowH + 10, 12 + L.head + 4 + 2 * (L.albumD + 16) + tip + 10);
+// Banda compacta (7.1.1): a la izquierda la mezcla del día; a la derecha (o debajo en 4:3 / texto grande) cuatro accesos.
+struct BandLayout { float heroH, tileH, gap = 12; bool stacked; float heroW(float w) const { return stacked ? w : (w - gap) * 1.15f / 2.15f; } float total() const { return stacked ? heroH + gap + tileH : heroH; } };
+inline float tileIconH() { return ui::large ? 26.f : 22.f; }
+inline int tileFont(bool stacked) { return stacked && ui::large ? ui::F_SMALL : ui::F_BODY; }
+inline BandLayout bandLayout(gfx::Gfx& g) {
+  BandLayout L; L.stacked = ui::narrow || ui::large;
+  const float chipH = std::ceil(g.fonts[ui::F_BADGE].lineH) + 6, lb = g.fonts[tileFont(L.stacked)].lineH;
+  L.tileH = std::ceil(12 + tileIconH() + 6 + 2 * lb + 4 + chipH + 12);
+  const float lh = g.fonts[ui::F_TINY].lineH + 3 + g.fonts[ui::F_H2].lineH + 10 + std::ceil(g.fonts[ui::F_SMALL].lineH) + 14;
+  L.heroH = std::max(ui::large ? 132.f : 118.f, std::ceil(lh + 28));
+  if (!L.stacked) L.heroH = L.tileH = std::max(L.heroH, L.tileH);
   return L;
 }
-inline float hubHeight(gfx::Gfx& g) { return hubLayout(g).total(); }
+inline float hubHeight(gfx::Gfx& g) { return bandLayout(g).total(); }
 
 inline void flame(gfx::Gfx& g, float cx, float cy, float s, double t) {
   const float k = ui::reduced() ? 0.f : float(std::sin(t * 9)) * .08f;
@@ -226,251 +224,205 @@ inline void deltaMark(gfx::Gfx& g, int d, float rx, float y, i18n::Lang lang) { 
     for (int k = 0; k < 4; ++k) { const float hw = d > 0 ? 1.f + k * 1.3f : 5.f - k * 1.3f; gfx::rect(g, ax - hw, ay - 3 + k * 1.6f, 2 * hw, 1.8f, dc); }
   }
 }
+inline void ringTo(gfx::Gfx& g, Hub& hub, Ring& R, uint64_t now, float rx, float ry, float rw, float rh, float rad) {  // anillo de foco con resorte
+  if (R.x < 0 || ui::fxOff()) { R.x = rx; R.y = ry; R.w = rw; R.h = rh; }
+  const float k = ui::ease(.32f);
+  R.x += (rx - R.x) * k; R.y += (ry - R.y) * k; R.w += (rw - R.w) * k; R.h += (rh - R.h) * k;
+  const float sh = !ui::reduced() && now - hub.bumpAt < 260 ? std::sin(float(now - hub.bumpAt) * .08f) * 6 * (1 - float(now - hub.bumpAt) / 260.f) : 0.f;
+  gfx::rect(g, R.x - 3 + sh, R.y - 3, R.w + 6, R.h + 6, ui::TEXT, rad + 3);
+}
 
-// Centro de la Música, como la maqueta: mezcla del día (vinilo, reto, racha y combo), tres juegos, Top 5 y Álbum.
-// minTop: hasta dónde puede subir para mostrar la fila enfocada (tapa los chips de ánimo, debajo del encabezado).
-inline void drawHub(gfx::Gfx& g, Hub& hub, const HubInfo& in, const Stats& st, float x, float y0, float w, bool focus, float minTop, const Cover& cover) {
+// Fila 0 la mezcla; fila 1 los accesos (hub.game 0 Descubrir, 1 Adivina, 2 Radio sin fin, 3 Top 5 y Álbum).
+inline void drawHub(gfx::Gfx& g, Hub& hub, const HubInfo& in, const Stats& st, float x, float y, float w, bool focus, const Cover& cover) {
   auto tr = [&](K k) { return i18n::get(in.lang, k); };
   char buf[192];
-  const HubLayout L = hubLayout(g);
+  const BandLayout L = bandLayout(g);
   const Color gold = rgb(0xffd23f), white = ui::TEXT;
-  const float r1 = L.hero + L.gap, r2 = r1 + L.games + L.gap;
-  // desplazamiento vertical para que la fila enfocada quepa sobre la barra de pistas
-  const float bottomOf = !focus || hub.row == 0 ? L.hero : hub.row == 1 ? r1 + L.games : L.total();
-  const float want = std::clamp(y0 + bottomOf - 640, 0.f, std::max(0.f, y0 - minTop));
-  hub.scrollY += (want - hub.scrollY) * ui::ease(.22f);
-  if (hub.scrollY > .5f) gfx::rect(g, x - 14, minTop - 8, ui::W - x + 14, y0 - minTop + 8, ui::alpha(ui::BG, std::min(1.f, hub.scrollY / 16)));
-  const float y = y0 - hub.scrollY;
-  auto ringAt = [&](float rx, float ry, float rw, float rh, float rad) {  // anillo de foco con resorte (posición/tamaño)
-    if (hub.ringX < 0 || ui::fxOff()) { hub.ringX = rx; hub.ringY = ry; hub.ringW = rw; hub.ringH = rh; }
-    const float k = ui::ease(.32f);
-    hub.ringX += (rx - hub.ringX) * k; hub.ringY += (ry - hub.ringY) * k; hub.ringW += (rw - hub.ringW) * k; hub.ringH += (rh - hub.ringH) * k;
-    const float sh = !ui::reduced() && in.now - hub.bumpAt < 260 ? std::sin(float(in.now - hub.bumpAt) * .08f) * 6 * (1 - float(in.now - hub.bumpAt) / 260.f) : 0.f;
-    gfx::rect(g, hub.ringX - 3 + sh, hub.ringY - 3, hub.ringW + 6, hub.ringH + 6, white, rad + 3);
-  };
-
-  // ---------------- fila 0: Tu mezcla de hoy
+  const float heroW = L.heroW(w);
+  // ---------------- Tu mezcla de hoy
   {
-    const float h = L.hero, pad = 24;
-    if (focus && hub.row == 0) ringAt(x, y, w, h, 18);
-    gfx::hgrad(g, x, y, w, h, rgb(0x1a1027), rgb(0x0f1b2e), 18);
-    const float d = h - 30, vx = x + pad, vcx = vx + d / 2, vcy = y + h / 2;
-    progui::circle(g, vcx + 4, vcy + 8, d / 2, ui::alpha(rgb(0x000000), .45f), 10);
+    const float h = L.heroH, pad = 18;
+    if (focus && hub.row == 0) ringTo(g, hub, hub.ring, in.now, x, y, heroW, h, 16);
+    gfx::hgrad(g, x, y, heroW, h, rgb(0x1a1027), rgb(0x0f1b2e), 16);
+    const float d = h - 24, vx = x + pad, vcx = vx + d / 2, vcy = y + h / 2;
+    progui::circle(g, vcx + 3, vcy + 6, d / 2, ui::alpha(rgb(0x000000), .45f), 8);
     progui::circle(g, vcx, vcy, d / 2, rgb(0x121212));
     for (int k = 0; k < 9; ++k) gfx::arc(g, vcx, vcy, d / 2 * (.42f + .062f * k), 1, 1, rgb(k % 2 ? 0x1b1b1b : 0x161616), rgb(k % 2 ? 0x1b1b1b : 0x161616));
     const float sp = ui::reduced() ? 0.f : float(std::fmod(in.t * 1.6, 6.2832));
-    for (int k = 0; k < 2; ++k) {  // brillos que giran: se nota que da vueltas
-      const float a = sp + k * 3.1416f;
-      progui::circle(g, vcx + std::cos(a) * d * .36f, vcy + std::sin(a) * d * .36f, d * .05f, ui::alpha(white, .07f), d * .05f);
-    }
+    for (int k = 0; k < 2; ++k) { const float a = sp + k * 3.1416f; progui::circle(g, vcx + std::cos(a) * d * .36f, vcy + std::sin(a) * d * .36f, d * .05f, ui::alpha(white, .07f), d * .05f); }
     const float lr = d * .2f;
     if (!in.mixCover.empty()) cover(in.mixCover, vcx - lr, vcy - lr, 2 * lr, 2 * lr, true);
     else { progui::circle(g, vcx, vcy, lr, ui::A1); progui::circle(g, vcx + lr * .3f, vcy - lr * .3f, lr * .55f, rgb(0x7c3aed)); }
     progui::circle(g, vcx, vcy, 3, rgb(0x121212));
-    // derecha: racha y combo arriba, anillo del reto abajo, ecualizador a su izquierda
-    float right = x + w - pad;
-    const float ph = std::ceil(g.fonts[ui::F_SMALL].lineH) + 10, py = y + 14;
+    const float tx = vx + d + 20;
+    // racha y combo arriba a la derecha
+    float right = x + heroW - 12;
+    const float ph = std::ceil(g.fonts[ui::F_TINY].lineH) + 8, py = y + 10;
     auto pill = [&](const std::string& s, Color bg, Color fg, bool fire) {
-      const float pw = gfx::textWidth(g, ui::F_SMALL, s) + 26 + (fire ? 20 : 0);
+      const float pw = gfx::textWidth(g, ui::F_TINY, s) + 20 + (fire ? 16 : 0);
       right -= pw; gfx::rect(g, right, py, pw, ph, bg, ph / 2);
-      if (fire) flame(g, right + 19, py + ph / 2, 15, in.t);
-      gfx::text(g, ui::F_SMALL, s, right + 13 + (fire ? 20 : 0), py + 5, fg);
-      right -= 10;
+      if (fire) flame(g, right + 15, py + ph / 2, 12, in.t);
+      gfx::text(g, ui::F_TINY, s, right + 10 + (fire ? 16 : 0), py + 4, fg);
+      right -= 6;
     };
-    float pillsLeft = x + w - pad;
     if (in.streak > 0) { std::snprintf(buf, sizeof buf, tr(K::MusicDays), in.streak); pill(buf, rgb(0x1c1c22), white, true); }
-    {
-      const int c = in.combo, next = 3 - in.comboSongs;
-      if (c >= 3) std::snprintf(buf, sizeof buf, tr(K::MusicComboMax), c);
-      else std::snprintf(buf, sizeof buf, tr(K::MusicComboNext), c, next, c + 1);
-      std::string cs = buf;
-      if (right - gfx::textWidth(g, ui::F_SMALL, cs) - 26 < vx + d + 28 + 280) { std::snprintf(buf, sizeof buf, tr(K::MusicCombo), c); cs = buf; }
-      if (right - gfx::textWidth(g, ui::F_SMALL, cs) - 26 >= vx + d + 28 + 160) pill(cs, rgb(0x2e0c14), gold, false);
-    }
-    pillsLeft = right;
-    float textRight = x + w - pad;
-    if (in.chal) {
-      const float rr = std::min(42.f, (h - ph - 14 - 26) / 2), rcx = x + w - pad - rr - 6, rcy = y + h - 14 - rr;
-      const float fr = float(in.chalVal) / float(std::max(1, in.chalTarget));
-      gfx::arc(g, rcx, rcy, rr, 9, 1, rgb(0x2a2a33), rgb(0x2a2a33));
-      gfx::arc(g, rcx, rcy, rr, 9, std::max(.02f, fr), in.chalDone ? gold : rgb(0xff3d6e), gold);
-      std::snprintf(buf, sizeof buf, "%d", in.chalVal);
-      const float ly = rcy - (g.fonts[ui::F_KEY].lineH + 2 * g.fonts[ui::F_TINY].lineH) / 2;
-      gfx::text(g, ui::F_KEY, buf, rcx, ly, white, 1);
-      static const K units[3] = {K::MusicRingMin, K::MusicRingSongs, K::MusicRingArtists};
-      std::snprintf(buf, sizeof buf, tr(units[std::clamp(in.chalKind, 0, 2)]), in.chalTarget);
-      gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, buf, rr * 1.7f), rcx, ly + g.fonts[ui::F_KEY].lineH, ui::MUTED, 1);
-      gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, in.chalDone ? tr(K::MusicChalDone) : tr(K::MusicRingToday), rr * 1.7f), rcx, ly + g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_TINY].lineH, in.chalDone ? gold : ui::MUTED, 1);
-      textRight = rcx - rr - 20;
-      const int bars = 14; const float bw = 8, bgp = 4, eqW = bars * (bw + bgp), eqH = std::min(60.f, h * .4f);
-      if (!ui::narrow && textRight - eqW - 380 > vx + d) {  // ecualizador (sólo si sobra espacio)
-        const float ex = textRight - eqW, eb = rcy + eqH / 2;
-        for (int k = 0; k < bars; ++k) {
-          const float v = ui::reduced() ? .5f : .12f + .88f * float(std::fabs(std::sin(in.t * (2.2 + (k * 37 % 11) * .21) + k * 1.7)));
-          gfx::vgrad(g, ex + k * (bw + bgp), eb - eqH * v, bw, eqH * v, rgb(0xff8a3d), rgb(0xff3d6e), 4);
-        }
-        textRight = ex - 20;
-      }
-    }
-    const float tx = vx + d + 28, tW = std::max(80.f, std::min(textRight, pillsLeft + 200) - tx);
+    std::snprintf(buf, sizeof buf, tr(K::MusicCombo), in.combo);
+    if (right - gfx::textWidth(g, ui::F_TINY, buf) - 20 > tx + 200) pill(buf, rgb(0x2e0c14), gold, false);
+    const float pillsLeft = right;
     static const K mixes[6] = {K::MusicMix0, K::MusicMix1, K::MusicMix2, K::MusicMix3, K::MusicMix4, K::MusicMix5};
     std::snprintf(buf, sizeof buf, tr(K::MusicMixRenew), in.mixHours);
     const std::string kick = std::string(tr(K::MusicMixToday)) + " · " + buf;
-    const float lh1 = g.fonts[ui::F_TINY].lineH, lh2 = g.fonts[ui::F_H2].lineH, lh3 = g.fonts[ui::F_SMALL].lineH, bh = std::ceil(lh3) + 14;
-    float ty = y + (h - (lh1 + 4 + lh2 + 2 + lh3 + 12 + bh)) / 2;
-    gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, kick, std::min(tW, pillsLeft - tx - 10)), tx, ty, rgb(0xc4b5fd)); ty += lh1 + 4;
-    gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, tr(mixes[in.mixIndex % 6]), tW), tx, ty, white); ty += lh2 + 2;
-    gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, tr(K::MusicMixDesc), tW), tx, ty, ui::MUTED); ty += lh3 + 12;
+    const float tW = x + heroW - pad - tx;
+    const float lh1 = g.fonts[ui::F_TINY].lineH, lh2 = g.fonts[ui::F_H2].lineH, bh = std::ceil(g.fonts[ui::F_SMALL].lineH) + 14;
+    float ty = y + (h - (lh1 + 3 + lh2 + 10 + bh)) / 2;
+    gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, kick, std::max(60.f, std::min(tW, pillsLeft - tx - 10))), tx, ty, rgb(0xc4b5fd)); ty += lh1 + 3;
+    gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, tr(mixes[in.mixIndex % 6]), tW), tx, ty, white); ty += lh2 + 10;
     float bx = tx;
     auto button = [&](const char* glyph, Color gc, const char* label, bool primary) {
-      const float lw = gfx::textWidth(g, ui::F_SMALL, label), gw = std::max(26.f, gfx::textWidth(g, ui::F_KEY, glyph) + 14), bw = 10 + gw + 8 + lw + 16;
-      if (bx + bw > tx + tW + 40) return;
+      const float lw = gfx::textWidth(g, ui::F_SMALL, label), gw = std::max(24.f, gfx::textWidth(g, ui::F_KEY, glyph) + 12), bw = 8 + gw + 7 + lw + 14;
+      if (bx + bw > x + heroW - 10) return;
       gfx::rect(g, bx, ty, bw, bh, primary ? white : ui::alpha(white, .11f), bh / 2);
-      const float gw2 = buttonGlyph(g, bx + 10, ty + (bh - gw) / 2, glyph, gc);
-      gfx::text(g, ui::F_SMALL, label, bx + 10 + std::max(gw, gw2) + 8, ty + (bh - g.fonts[ui::F_SMALL].lineH) / 2, primary ? rgb(0x111111) : white);
-      bx += bw + 10;
+      const float gw2 = buttonGlyph(g, bx + 8, ty + (bh - gw) / 2, glyph, gc);
+      gfx::text(g, ui::F_SMALL, label, bx + 8 + std::max(gw, gw2) + 7, ty + (bh - g.fonts[ui::F_SMALL].lineH) / 2, primary ? rgb(0x111111) : white);
+      bx += bw + 8;
     };
     button("A", XA, tr(K::MusicListen), true);
     button("X", XX, tr(K::MusicOtherMix), false);
   }
-
-  // ---------------- fila 1: los tres juegos
+  // ---------------- cuatro accesos
   {
-    const float gy = y + r1, cg = 16, cw = (w - 2 * cg) / 3, h = L.games, pad = 16;
-    if (focus && hub.row == 1) ringAt(x + hub.game * (cw + cg), gy - 4 * hub.lift[hub.game], cw, h, 16);
-    for (int i = 0; i < 3; ++i) {
+    const float ax = L.stacked ? x : x + heroW + L.gap, ay = L.stacked ? y + L.heroH + L.gap : y, aw = L.stacked ? w : w - heroW - L.gap;
+    const float cg = 10, cw = (aw - 3 * cg) / 4, h = L.tileH, pad = 12, ic = tileIconH();
+    static const K titles[4] = {K::MusicDiscover, K::MusicQuiz, K::MusicRadio, K::MusicTopAlbum};
+    static const K chips[3] = {K::MusicXp30, K::MusicXpHit, K::MusicXpHour};
+    if (focus && hub.row == 1) ringTo(g, hub, hub.ring, in.now, ax + hub.game * (cw + cg), ay - 3 * hub.lift[hub.game], cw, h, 14);
+    for (int i = 0; i < 4; ++i) {
       hub.lift[i] += ((focus && hub.row == 1 && hub.game == i ? 1.f : 0.f) - hub.lift[i]) * ui::ease(.3f);
-      const float cx = x + i * (cw + cg), cy = gy - 4 * hub.lift[i];
-      gfx::rect(g, cx, cy, cw, h, rgb(0x16161b), 16);
-      const float decoW = ui::narrow && i < 2 ? 0.f : i == 0 ? std::min(cw * .34f, h * .7f) : i == 1 ? std::min(cw * .28f, 96.f) : std::min(cw * .3f, 90.f);
-      // decoración a la derecha
-      if (ui::narrow && i < 2) {  // 4:3: sin dibujo, el título entero (como la maqueta)
-      } else if (i == 0) {
-        const float s = decoW * .8f, sx = cx + cw - pad - s, sy = cy + 16;
-        const float wob = ui::reduced() ? 0.f : float(std::sin(in.t * 2.4)) * 4;
-        gfx::hgrad(g, sx - 12, sy + 10, s, s * 1.08f, rgb(0x22c55e), rgb(0x0ea5e9), 12);
-        gfx::hgrad(g, sx + 8, sy + 4, s, s * 1.08f, rgb(0xf59e0b), rgb(0xef4444), 12);
-        gfx::hgrad(g, sx - 2, sy - wob, s, s * 1.08f, rgb(0xa855f7), rgb(0xec4899), 12);
+      const float cx = ax + i * (cw + cg), cy = ay - 3 * hub.lift[i];
+      gfx::rect(g, cx, cy, cw, h, rgb(0x16161b), 14);
+      const float ix = cx + pad, iy = cy + 12;
+      if (i == 0) {  // corazón
+        const float r = ic * .27f;
+        progui::circle(g, ix + r, iy + r + 2, r, rgb(0xff3d6e)); progui::circle(g, ix + 3 * r, iy + r + 2, r, rgb(0xff3d6e));
+        for (int k = 0; k < 7; ++k) { const float hw = 2 * r * (1 - k / 7.f); gfx::rect(g, ix + 2 * r - hw, iy + r + 2 + k * (ic - r - 2) / 7.f, 2 * hw, (ic - r - 2) / 7.f + 1, rgb(0xff3d6e)); }
       } else if (i == 1) {
-        gfx::text(g, ui::F_HERO, "?", cx + cw - pad - 10, cy + 10, ui::alpha(white, .13f), 2);
-        if (!ui::reduced()) for (int k = 0; k < 3; ++k) {
-          const float p = float(std::fmod(in.t * .38 + k / 3.0, 1.0)), a = std::sin(p * 3.1416f) * .95f;
-          const float nx = cx + cw - pad - decoW + 10 + k * 22, ny = cy + h * .78f - p * h * .55f;
-          progui::circle(g, nx, ny, 4, ui::alpha(gold, a)); gfx::rect(g, nx + 3, ny - 13, 2, 13, ui::alpha(gold, a));
+        progui::circle(g, ix + ic / 2, iy + ic / 2, ic / 2, rgb(0x7c3aed));
+        gfx::text(g, ui::F_SMALL, "?", ix + ic / 2, iy + (ic - g.fonts[ui::F_SMALL].lineH) / 2, white, 1);
+      } else if (i == 2) {
+        for (int k = 0; k < 4; ++k) {
+          const float v = ui::reduced() ? .6f : .3f + .7f * float(std::fabs(std::sin(in.t * (2.4 + k * .5) + k * 1.9)));
+          gfx::vgrad(g, ix + k * (ic / 4 + 1), iy + ic - ic * v, ic / 4 - 1, ic * v, rgb(0xff8a3d), rgb(0xff3d6e), 2);
         }
       } else {
-        const int bars = 8; const float bw = 9, bgp = 4, bh = std::min(46.f, h * .38f), bx = cx + cw - pad - bars * (bw + bgp) + bgp, by = cy + h - 14;
-        for (int k = 0; k < bars; ++k) {
-          const float v = ui::reduced() ? .5f : .15f + .85f * float(std::fabs(std::sin(in.t * (2.4 + k * .41) + k * 1.9)));
-          gfx::vgrad(g, bx + k * (bw + bgp), by - bh * v, bw, bh * v, rgb(0xff8a3d), rgb(0xff3d6e), 4);
-        }
+        progui::circle(g, ix + ic / 2, iy + ic / 2, ic / 2, gold);
+        gfx::text(g, ui::F_SMALL, "5", ix + ic / 2, iy + (ic - g.fonts[ui::F_SMALL].lineH) / 2, rgb(0x2a1a00), 1);
       }
-      static const K titles[3] = {K::MusicDiscover, K::MusicQuiz, K::MusicRadio};
-      static const K descs[3] = {K::MusicDiscoverDesc, K::MusicQuizDesc, K::MusicRadioDesc};
-      static const K chips[3] = {K::MusicXp30, K::MusicXpHit, K::MusicXpHour};
-      const float tW = cw - 2 * pad - (i == 2 ? 0 : decoW);
-      float ty = cy + 14;
-      const int tf = gfx::textWidth(g, ui::F_KEY, tr(titles[i])) <= tW ? ui::F_KEY : ui::F_BODY;
-      const std::string title = gfx::ellipsize(g, tf, tr(titles[i]), tW);
-      const float ttw = gfx::text(g, tf, title, cx + pad, ty + (g.fonts[ui::F_KEY].lineH - g.fonts[tf].lineH) / 2, white);
-      if (i == 0) {
-        const std::string nw = tr(K::MusicNewEntry); const float nwW = gfx::textWidth(g, ui::F_BADGE, nw) + 14, nh = std::ceil(g.fonts[ui::F_BADGE].lineH) + 6;
-        if (cx + pad + ttw + 10 + nwW < cx + cw - pad - decoW) {
-          gfx::rect(g, cx + pad + ttw + 10, ty + (g.fonts[ui::F_KEY].lineH - nh) / 2, nwW, nh, rgb(0xff3d6e), 6);
-          gfx::text(g, ui::F_BADGE, nw, cx + pad + ttw + 17, ty + (g.fonts[ui::F_KEY].lineH - nh) / 2 + 3, white);
-        }
+      if (i == 0 && !L.stacked) {
+        const std::string nw = tr(K::MusicNewEntry); const float nwW = gfx::textWidth(g, ui::F_BADGE, nw) + 10, nh = std::ceil(g.fonts[ui::F_BADGE].lineH) + 4;
+        if (nwW < cw - 2 * pad - ic - 6) { gfx::rect(g, cx + cw - 8 - nwW, cy + 8, nwW, nh, rgb(0xff3d6e), 5); gfx::text(g, ui::F_BADGE, nw, cx + cw - 8 - nwW + 5, cy + 10, white); }
       }
-      ty += g.fonts[ui::F_KEY].lineH + 4;
-      const float chipH = std::ceil(g.fonts[ui::F_BADGE].lineH) + 8, chipY = cy + h - 12 - chipH;
-      const int maxLines = std::max(1, int((chipY - 6 - ty) / g.fonts[ui::F_SMALL].lineH));
-      for (const auto& line : gfx::wrap(g, ui::F_SMALL, tr(descs[i]), i == 2 ? tW - std::min(cw * .3f, 110.f) * 0 : tW, maxLines)) {
-        gfx::text(g, ui::F_SMALL, line, cx + pad, ty, ui::MUTED); ty += g.fonts[ui::F_SMALL].lineH;
+      float ty = iy + ic + 6;
+      const int tf = tileFont(L.stacked);
+      for (const auto& line : gfx::wrap(g, tf, tr(titles[i]), cw - 2 * pad, 2)) { gfx::text(g, tf, line, cx + pad, ty, white); ty += g.fonts[tf].lineH; }
+      const float sy = cy + h - 12 - (std::ceil(g.fonts[ui::F_BADGE].lineH) + 6) + 3;
+      if (i < 3) gfx::text(g, ui::F_BADGE, gfx::ellipsize(g, ui::F_BADGE, tr(chips[i]), cw - 2 * pad), cx + pad, sy, gold);
+      else {
+        std::snprintf(buf, sizeof buf, tr(K::MusicStickersN), st.stickers(), std::max(ALBUM_SLOTS, (int)st.artists.size()));
+        gfx::text(g, ui::F_BADGE, gfx::ellipsize(g, ui::F_BADGE, buf, cw - 2 * pad), cx + pad, sy, ui::MUTED);
       }
-      const std::string chip = tr(chips[i]); const float chw = std::min(cw - 2 * pad - (i == 2 ? std::min(46.f, h * .38f) * 0 + 8 * 13 : 0), gfx::textWidth(g, ui::F_BADGE, chip) + 18);
-      gfx::rect(g, cx + pad, chipY, chw, chipH, ui::alpha(rgb(0x000000), .55f), 7);
-      gfx::text(g, ui::F_BADGE, gfx::ellipsize(g, ui::F_BADGE, chip, chw - 14), cx + pad + 9, chipY + 4, gold);
     }
   }
+}
 
-  // ---------------- fila 2: Top 5 de la semana + Álbum de artistas
-  {
-    const float by = y + r2, h = L.bottom, gap = 16, topW = (w - gap) * 1.2f / 2.2f, alW = w - gap - topW, pad = 16;
-    const auto top = st.top((size_t)L.rows);
-    // Top 5
-    const float tx = x, panelR = 16;
-    gfx::rect(g, tx, by, topW, h, rgb(0x16161b), panelR);
-    float hy = by + 12;
-    float hw = gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, tr(K::MusicTopTitle), topW - 2 * pad), tx + pad, hy, white);
-    std::snprintf(buf, sizeof buf, tr(K::MusicTopEnds), in.weekLeft);
-    if (hw + gfx::textWidth(g, ui::F_SMALL, buf) + 12 < topW - 2 * pad) gfx::text(g, ui::F_SMALL, buf, tx + pad + hw + 12, hy + (g.fonts[ui::F_KEY].lineH - g.fonts[ui::F_SMALL].lineH) / 2 + 1, ui::MUTED);
-    float ry = by + 12 + L.head;
-    if (top.empty()) {
-      for (const auto& line : gfx::wrap(g, ui::F_SMALL, tr(K::MusicTopEmpty), topW - 2 * pad, 3)) { gfx::text(g, ui::F_SMALL, line, tx + pad, ry + 8, ui::MUTED); ry += g.fonts[ui::F_SMALL].lineH; }
-      if (focus && hub.row == 2 && hub.col == 0) ringAt(tx, by, topW, h, panelR);
-    }
-    for (int i = 0; i < (int)top.size(); ++i) {
-      const float yy = ry + i * L.rowH, rh = L.rowH - 2;
-      const bool sel = focus && hub.row == 2 && hub.col == 0 && hub.topSel == i;
-      if (sel) { ringAt(tx + 8, yy, topW - 16, rh, 9); gfx::rect(g, tx + 8, yy, topW - 16, rh, rgb(0x202028), 9); }
-      std::snprintf(buf, sizeof buf, "%d", i + 1);
-      gfx::text(g, ui::F_SMALL, buf, tx + pad + 4, yy + (rh - g.fonts[ui::F_SMALL].lineH) / 2, ui::MUTED);
-      const float cs = rh - 6;
-      cover(top[(size_t)i].image.empty() ? top[(size_t)i].id : top[(size_t)i].image, tx + pad + 24, yy + 3, cs, cs, false);
-      std::snprintf(buf, sizeof buf, tr(K::MusicPlays), top[(size_t)i].plays);
-      const bool plays = topW > 420;
-      const float pr = tx + topW - pad - 4;
-      if (plays) gfx::text(g, ui::F_TINY, buf, pr, yy + (rh - g.fonts[ui::F_TINY].lineH) / 2, ui::MUTED, 2);
-      const float dr = plays ? pr - 78 : pr;
-      deltaMark(g, st.delta(top[(size_t)i].id, i + 1), dr, yy + (rh - g.fonts[ui::F_TINY].lineH) / 2, in.lang);
-      const float nx = tx + pad + 24 + cs + 12, nW = dr - 44 - nx;
-      const std::string t1 = gfx::ellipsize(g, ui::F_SMALL, top[(size_t)i].title, nW);
-      const float t1w = gfx::text(g, ui::F_SMALL, t1, nx, yy + (rh - g.fonts[ui::F_SMALL].lineH) / 2, white);
-      if (t1w + 40 < nW) gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, top[(size_t)i].artist, nW - t1w - 10), nx + t1w + 10, yy + (rh - g.fonts[ui::F_TINY].lineH) / 2 + 1, ui::MUTED);
-    }
-    // Álbum de artistas
-    const float ax = x + topW + gap;
-    gfx::rect(g, ax, by, alW, h, rgb(0x16161b), panelR);
-    const auto al = st.album();
-    const int got = st.stickers(), slots = std::max(ALBUM_SLOTS, std::min(int(al.size()), ALBUM_SLOTS));
-    hw = gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, tr(K::MusicAlbum), alW - 2 * pad - 70), ax + pad, hy, white);
-    std::snprintf(buf, sizeof buf, tr(K::MusicAlbumCount), got, std::max(ALBUM_SLOTS, (int)al.size()));
-    gfx::text(g, ui::F_SMALL, buf, ax + pad + hw + 12, hy + (g.fonts[ui::F_KEY].lineH - g.fonts[ui::F_SMALL].lineH) / 2 + 1, ui::MUTED);
-    const float d = L.albumD, sg = std::min(22.f, (alW - 2 * pad - 4 * d) / 3), gy = by + 12 + L.head + 4;
-    for (int i = 0; i < slots; ++i) {
-      const float cx = ax + pad + d / 2 + (i % 4) * (d + sg), cy = gy + d / 2 + (i / 4) * (d + 16);
-      const bool sel = focus && hub.row == 2 && hub.col == 1 && hub.albumSel == i;
-      const float k = sel ? 1.15f : 1.f, rr = d / 2 * k;
-      if (sel) { ringAt(cx - rr, cy - rr, 2 * rr, 2 * rr, rr); }
-      if (i < (int)al.size() && al[(size_t)i].second.sticker) {
-        const auto& a = al[(size_t)i].second;
-        progui::circle(g, cx + 2, cy + 5, rr, ui::alpha(rgb(0x000000), .5f), 6);
-        progui::circle(g, cx, cy, rr, artistColor(a.name));
-        gfx::text(g, ui::F_KEY, initial(a.name), cx, cy - g.fonts[ui::F_KEY].lineH / 2, white, 1);
-      } else {
-        progui::circle(g, cx, cy, rr, rgb(0x1c1c22));
-        for (int s = 0; s < 18; s += 2) gfx::arc(g, cx, cy, rr - 1, 2, .055f, rgb(0x3a3a48), rgb(0x3a3a48));  // borde punteado
-        const float span = 1.f / 18;
-        for (int s = 0; s < 18; s += 2) { const float a0 = s * span * 6.2832f; gfx::rect(g, cx + std::cos(a0) * (rr - 1) - 1.5f, cy + std::sin(a0) * (rr - 1) - 1.5f, 3, 3, rgb(0x3a3a48), 1.5f); }
-        gfx::text(g, ui::F_KEY, "?", cx, cy - g.fonts[ui::F_KEY].lineH / 2, rgb(0x55556a), 1);
-        if (i < (int)al.size()) {  // barra de lo que falta
-          const float bw = rr * 1.6f, bx = cx - bw / 2, bby = cy + rr - 2;
-          gfx::rect(g, bx, bby, bw, 5, ui::alpha(rgb(0x000000), .7f), 2.5f);
-          gfx::rect(g, bx, bby, bw * std::clamp(float(al[(size_t)i].second.plays) / STICKER_AT, 0.f, 1.f), 5, gold, 2.5f);
-        }
+// Panel "Top 5 y Álbum": tu Top 5 de la semana al lado del álbum de pegatinas (hub.col 0 Top, 1 Álbum).
+inline void drawBoard(gfx::Gfx& g, Hub& hub, const HubInfo& in, const Stats& st, uint64_t openAt, const Cover& cover) {
+  auto tr = [&](K k) { return i18n::get(in.lang, k); };
+  char buf[192];
+  const float kin = ui::reduced() ? 1.f : easeOut(float(in.now - openAt) / 260.f);
+  gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, .9f * kin});
+  gfx::vgrad(g, 0, 0, ui::W, ui::H * .6f, ui::alpha(rgb(0x7c3aed), .2f * kin), ui::alpha(rgb(0x7c3aed), 0));
+  gfx::Shift sh(g, 0, (1 - kin) * 24, kin);
+  const Color gold = rgb(0xffd23f), white = ui::TEXT;
+  const float rowH = std::max(34.f, std::ceil(g.fonts[ui::F_SMALL].lineH) + 14), head = std::ceil(g.fonts[ui::F_KEY].lineH) + 12, tip = std::ceil(g.fonts[ui::F_TINY].lineH);
+  const float d = ui::large ? 54.f : 48.f;
+  const float h = std::max(14 + head + 5 * rowH + 14, 14 + head + 6 + 2 * (d + 18) + tip + 14);
+  const float x = ui::narrow ? 36.f : 90.f, w = ui::W - 2 * x, gap = 16, topW = (w - gap) * 1.2f / 2.2f, alW = w - gap - topW, pad = 18;
+  const float hintsTop = ui::H - 54 - (ui::large ? 10 : 0) - 10;
+  const float by = std::max(40.f, (hintsTop - h) / 2);
+  const auto top = st.top(5);
+  const float panelR = 16;
+  // Top 5
+  if (top.empty() && hub.col == 0) ringTo(g, hub, hub.boardRing, in.now, x, by, topW, h, panelR);
+  gfx::rect(g, x, by, topW, h, rgb(0x16161b), panelR);
+  const float hy = by + 14;
+  float hw = gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, tr(K::MusicTopTitle), topW - 2 * pad), x + pad, hy, white);
+  std::snprintf(buf, sizeof buf, tr(K::MusicTopEnds), in.weekLeft);
+  if (hw + gfx::textWidth(g, ui::F_SMALL, buf) + 12 < topW - 2 * pad) gfx::text(g, ui::F_SMALL, buf, x + pad + hw + 12, hy + (g.fonts[ui::F_KEY].lineH - g.fonts[ui::F_SMALL].lineH) / 2 + 1, ui::MUTED);
+  float ry = by + 14 + head;
+  if (top.empty()) {
+    for (const auto& line : gfx::wrap(g, ui::F_SMALL, tr(K::MusicTopEmpty), topW - 2 * pad, 4)) { gfx::text(g, ui::F_SMALL, line, x + pad, ry + 8, ui::MUTED); ry += g.fonts[ui::F_SMALL].lineH; }
+  }
+  for (int i = 0; i < (int)top.size(); ++i) {
+    const float yy = ry + i * rowH, rh = rowH - 4;
+    const bool sel = hub.col == 0 && hub.topSel == i;
+    if (sel) { ringTo(g, hub, hub.boardRing, in.now, x + 8, yy, topW - 16, rh, 9); gfx::rect(g, x + 8, yy, topW - 16, rh, rgb(0x202028), 9); }
+    std::snprintf(buf, sizeof buf, "%d", i + 1);
+    gfx::text(g, ui::F_SMALL, buf, x + pad + 4, yy + (rh - g.fonts[ui::F_SMALL].lineH) / 2, ui::MUTED);
+    const float cs = rh - 6;
+    cover(top[(size_t)i].image.empty() ? top[(size_t)i].id : top[(size_t)i].image, x + pad + 24, yy + 3, cs, cs, false);
+    std::snprintf(buf, sizeof buf, tr(K::MusicPlays), top[(size_t)i].plays);
+    const bool plays = topW > 420;
+    const float pr = x + topW - pad - 4;
+    if (plays) gfx::text(g, ui::F_TINY, buf, pr, yy + (rh - g.fonts[ui::F_TINY].lineH) / 2, ui::MUTED, 2);
+    const float dr = plays ? pr - gfx::textWidth(g, ui::F_TINY, buf) - 18 : pr;
+    deltaMark(g, st.delta(top[(size_t)i].id, i + 1), dr, yy + (rh - g.fonts[ui::F_TINY].lineH) / 2, in.lang);
+    const float nx = x + pad + 24 + cs + 12, nW = dr - gfx::textWidth(g, ui::F_TINY, tr(K::MusicNewEntry)) - 14 - nx;
+    const std::string t1 = gfx::ellipsize(g, ui::F_SMALL, top[(size_t)i].title, nW);
+    const float t1w = gfx::text(g, ui::F_SMALL, t1, nx, yy + (rh - g.fonts[ui::F_SMALL].lineH) / 2, white);
+    if (t1w + 40 < nW) gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, top[(size_t)i].artist, nW - t1w - 10), nx + t1w + 10, yy + (rh - g.fonts[ui::F_TINY].lineH) / 2 + 1, ui::MUTED);
+  }
+  // Álbum de artistas
+  const float ax = x + topW + gap;
+  gfx::rect(g, ax, by, alW, h, rgb(0x16161b), panelR);
+  const auto al = st.album();
+  const int got = st.stickers(), slots = ALBUM_SLOTS;
+  std::snprintf(buf, sizeof buf, tr(K::MusicAlbumCount), got, std::max(ALBUM_SLOTS, (int)al.size()));
+  const float cntW = gfx::textWidth(g, ui::F_SMALL, buf);
+  hw = gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, tr(K::MusicAlbum), alW - 2 * pad - cntW - 12), ax + pad, hy, white);
+  gfx::text(g, ui::F_SMALL, buf, ax + pad + hw + 12, hy + (g.fonts[ui::F_KEY].lineH - g.fonts[ui::F_SMALL].lineH) / 2 + 1, ui::MUTED);
+  const float sg = std::min(26.f, (alW - 2 * pad - 4 * d) / 3), gy = by + 14 + head + 6;
+  for (int i = 0; i < slots; ++i) {
+    const float cx = ax + pad + d / 2 + (i % 4) * (d + sg), cy = gy + d / 2 + (i / 4) * (d + 18);
+    const bool sel = hub.col == 1 && hub.albumSel == i;
+    const float rr = d / 2 * (sel ? 1.12f : 1.f);
+    if (sel) ringTo(g, hub, hub.boardRing, in.now, cx - rr, cy - rr, 2 * rr, 2 * rr, rr);
+    if (i < (int)al.size() && al[(size_t)i].second.sticker) {
+      const auto& a = al[(size_t)i].second;
+      progui::circle(g, cx + 2, cy + 5, rr, ui::alpha(rgb(0x000000), .5f), 6);
+      progui::circle(g, cx, cy, rr, artistColor(a.name));
+      gfx::text(g, ui::F_KEY, initial(a.name), cx, cy - g.fonts[ui::F_KEY].lineH / 2, white, 1);
+    } else {
+      progui::circle(g, cx, cy, rr, rgb(0x1c1c22));
+      const float span = 1.f / 18;
+      for (int s = 0; s < 18; s += 2) { const float a0 = s * span * 6.2832f; gfx::rect(g, cx + std::cos(a0) * (rr - 1) - 1.5f, cy + std::sin(a0) * (rr - 1) - 1.5f, 3, 3, rgb(0x3a3a48), 1.5f); }
+      gfx::text(g, ui::F_KEY, "?", cx, cy - g.fonts[ui::F_KEY].lineH / 2, rgb(0x55556a), 1);
+      if (i < (int)al.size()) {  // barra de lo que falta
+        const float bw = rr * 1.6f, bx = cx - bw / 2, bby = cy + rr - 2;
+        gfx::rect(g, bx, bby, bw, 5, ui::alpha(rgb(0x000000), .7f), 2.5f);
+        gfx::rect(g, bx, bby, bw * std::clamp(float(al[(size_t)i].second.plays) / STICKER_AT, 0.f, 1.f), 5, gold, 2.5f);
       }
     }
-    // pista de la pegatina elegida
-    std::string tip;
-    if (focus && hub.row == 2 && hub.col == 1) {
-      if (hub.albumSel < (int)al.size()) {
-        const auto& a = al[(size_t)hub.albumSel].second;
-        if (a.sticker) std::snprintf(buf, sizeof buf, tr(K::MusicStickerOk), a.name.c_str());
-        else std::snprintf(buf, sizeof buf, tr(K::MusicStickerTip), a.name.c_str(), STICKER_AT - a.plays);
-        tip = buf;
-      } else tip = tr(K::MusicStickerSecret);
-    } else tip = tr(K::MusicAlbumSub);
-    gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tip, alW - 2 * pad), ax + pad, gy + 2 * (d + 16) - 4, ui::MUTED);
   }
+  std::string tipS;
+  if (hub.col == 1) {
+    if (hub.albumSel < (int)al.size()) {
+      const auto& a = al[(size_t)hub.albumSel].second;
+      if (a.sticker) std::snprintf(buf, sizeof buf, tr(K::MusicStickerOk), a.name.c_str());
+      else std::snprintf(buf, sizeof buf, tr(K::MusicStickerTip), a.name.c_str(), STICKER_AT - a.plays);
+      tipS = buf;
+    } else tipS = tr(K::MusicStickerSecret);
+  } else tipS = tr(K::MusicAlbumSub);
+  for (const auto& line : gfx::wrap(g, ui::F_TINY, tipS, alW - 2 * pad, 2)) { gfx::text(g, ui::F_TINY, line, ax + pad, by + h - 14 - tip * 2 + 2, ui::MUTED); break; }
 }
 
 // ---------------------------------------------------------------- pantallas de los juegos
