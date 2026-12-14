@@ -526,7 +526,8 @@ struct Navigation {
         float x = std::clamp((float(now - at) - delay) / len, 0.f, 1.f); return x * x * (3 - 2 * x);
       };
       const float travel = ui::reduced() ? .4f : 1.f, eShelf = anim(shelfAt, 0, 300);
-      for (int row = firstShelf; row < count && y + heightOf(row) <= bottom + 40; row++) {
+      // 7.1.2: el estante que no cabe entero también se dibuja: asoma abajo y se desvanece antes de las pistas
+      for (int row = firstShelf; row < count && (y + heightOf(row) <= bottom + 40 || y + head + 24 < bottom); row++) {
         const auto& shelf = p.shelves[(size_t)row];
         const float er = anim(pageAt, (row - firstShelf) * 70.f, 380);
         gfx::Shift shelfIn(g, 0, ((1 - er) * 30 + shelfDir * (1 - eShelf) * 70) * travel, er * (.35f + .65f * eShelf));
@@ -585,6 +586,7 @@ struct Navigation {
         }
         y += heightOf(row);
       }
+      if (y > bottom + 40) gfx::vgrad(g, 96, bottom - 64, ui::W - 96, 64, ui::alpha(ui::BG, 0), ui::BG);
     } else {
     if (contentFocus && p.zone == 3) drawRing(g, top - 10, 646); else { ringSeen = false; ring[0] = -1; }
     float rowY = top-p.scroll;

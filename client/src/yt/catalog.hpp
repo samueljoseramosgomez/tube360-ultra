@@ -800,6 +800,11 @@ public:
       shelves.back().push_back(std::move(item));
     }
     if (chipPage.empty()) std::stable_partition(shelves.begin(),shelves.end(),[](const std::vector<Item>& s) { return personalShelf(s.front().section); });
+    if (chipPage.empty()) {  // 7.1.2: "Selecciones rápidas" (lista de canciones) primero, justo debajo del centro de la Música
+      auto quick = std::find_if(shelves.begin(),shelves.end(),[](const std::vector<Item>& s) {
+        return s.size() >= 3 && std::all_of(s.begin(),s.end(),[](const Item& i) { return i.type == "video" && i.listStyle; }); });
+      if (quick != shelves.end()) std::rotate(shelves.begin(),quick,quick + 1);
+    }
     p.items.clear();
     Page found; std::set<string> seen; musicChips(data,found,seen);
     std::vector<std::vector<Item>> top, moods;

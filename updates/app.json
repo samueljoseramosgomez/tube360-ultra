@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61601,
-  "version": "7.1.1",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1.1/tube360.xex",
-  "size": 16486400,
-  "sha256": "3f5a835aa1f58a4ece2f1c13c661122e713aaadb8fd648c8001ed21a9f476d70",
+  "build": 61602,
+  "version": "7.1.2",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1.2/tube360.xex",
+  "size": 16490496,
+  "sha256": "9cccca4849a081d412815057aeae27e9cafbc62a1384f3ef7edc71eb00db1d70",
   "notes": {
-    "en": "Compact music hub: today's mix and 4 shortcuts in one band, songs right below, Top 5 & Album in its own panel.",
-    "pt": "Central da Música compacta: mix de hoje e 4 atalhos numa faixa, as músicas logo abaixo, Top 5 e Álbum num painel próprio.",
-    "es": "Centro de Música compacto: tu mezcla de hoy y 4 accesos en una banda, las canciones justo debajo, Top 5 y Álbum en su propio panel."
+    "en": "Quick picks now show right under the Music hub, and the next shelf peeks at the bottom.",
+    "pt": "As Escolhas rápidas agora aparecem logo abaixo da central da Música, e a próxima prateleira aparece embaixo.",
+    "es": "Selecciones rápidas ahora salen justo debajo del centro de Música, y el siguiente estante asoma abajo."
   }
 }

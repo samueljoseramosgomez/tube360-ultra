@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61602,
+   "version": "7.1.2",
+   "notes": {
+    "en": "Quick picks now show right under the Music hub, and the next shelf peeks at the bottom.",
+    "pt": "As Escolhas rápidas agora aparecem logo abaixo da central da Música, e a próxima prateleira aparece embaixo.",
+    "es": "Selecciones rápidas ahora salen justo debajo del centro de Música, y el siguiente estante asoma abajo."
+   }
+  },
+  {
    "build": 61601,
    "version": "7.1.1",
    "notes": {
