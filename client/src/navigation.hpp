@@ -33,6 +33,7 @@ struct NavPage : ItemGrid {
   struct Shelf { int first, end, selected; std::string title; };
   std::vector<Shelf> shelves;
   int shelf = 0;
+  bool tiles = false, forYou = false;  // 7.1.4: Ánimo y géneros en mosaicos; estante 0 = "Para ti ahora"
   bool musicHome() const { return kind == "music" || kind == "chip"; }
   void grid(int cols, bool hide) { ItemGrid::build(items,sel,cols,hide && !(kind == "channel" && tab == "shorts"),kind == "history"); }
   int gridRow() const { return ItemGrid::gridRow(sel); }
@@ -57,10 +58,13 @@ static void memberLine(gfx::Gfx& g, yt::Membership members, i18n::Lang lang, flo
 
 // Estilo de cada estante del inicio de la Música: tarjetas cuadradas, filas compactas ("Selecciones rápidas"), tarjetas anchas
 // (mixes) o píldoras (chips de ánimo y botones de Explorar). Lo decide el contenido, no el título; dibujo y control usan esta función.
-enum MusicShelfStyle { SHELF_CARDS, SHELF_ROWS, SHELF_WIDE, SHELF_PILLS };
+enum MusicShelfStyle { SHELF_CARDS, SHELF_ROWS, SHELF_WIDE, SHELF_PILLS, SHELF_TILES, SHELF_BIG };
+// Columnas de los mosaicos de Ánimo y géneros: tarjetas grandes de "Para ti ahora" y mosaicos de color.
+static int tileColumns(bool big) { return big ? (ui::narrow ? 2 : 4) : (ui::narrow ? 3 : 5); }
 static MusicShelfStyle musicShelfStyle(const NavPage& p, int row) {
   const auto& shelf = p.shelves[(size_t)row];
   if (shelf.first >= shelf.end) return SHELF_CARDS;
+  if (p.tiles) return row == 0 && p.forYou ? SHELF_BIG : SHELF_TILES;
   if (p.items[(size_t)shelf.first].pill()) return SHELF_PILLS;
   bool songs = true, mixes = true;
   for (int i = shelf.first; i < shelf.end; i++) {
@@ -87,9 +91,11 @@ static void musicHomeMove(NavPage& p, bool left, bool right, bool up, bool down)
   if (right && rel + stepX < count) shelf.selected += stepX;
   if (rows && up && rel % 2 == 1) { shelf.selected--; up = false; }
   if (rows && down && rel % 2 == 0 && rel + 1 < count) { shelf.selected++; down = false; }
+  const int was = p.shelf;
   if (up && p.shelf == 0) { if (p.kind == "music") p.zone = 1; }
   else if (up) p.shelf--;
   if (down && p.shelf + 1 < (int)p.shelves.size()) p.shelf++;
+  if (p.tiles && p.shelf != was) { auto& to = p.shelves[(size_t)p.shelf]; to.selected = std::min(to.first + rel, to.end - 1); }  // misma columna
   p.sel = p.shelves[(size_t)p.shelf].selected;
 }
 
@@ -289,18 +295,45 @@ struct Navigation {
         for (const auto& item : p.items) if (item.id.starts_with("RD") || item.id.starts_with("VLRD")) { mixes.image = item.image; break; }
         p.items.insert(p.items.begin(), {history, later, uploads, mixes});
       }
+      if (first && p.kind == "chip" && p.error.empty() && !p.items.empty() &&
+          std::all_of(p.items.begin(), p.items.end(), [](const NavItem& i) { return i.pill(); }) &&
+          std::any_of(p.items.begin(), p.items.end(), [](const NavItem& i) { return i.section != "chips"; })) { p.tiles = true; forYouNow(p, lang); }
       format(p,g,lang,start);
       // A Home da Música abre no conteúdo, não nos chips do topo
-      if (first && p.musicHome() && p.shelves.size() > 1 && p.items[(size_t)p.shelves[0].first].pill()) { p.shelf = 1; p.sel = p.shelves[1].selected; }
+      if (first && !p.tiles && p.musicHome() && p.shelves.size() > 1 && p.items[(size_t)p.shelves[0].first].pill()) { p.shelf = 1; p.sel = p.shelves[1].selected; }
       return;
     }
+  }
+  // 7.1.4: "Para ti ahora": ánimos del primer grupo según la hora (mañana, tarde, noche, madrugada).
+  static void forYouNow(NavPage& p, i18n::Lang lang) {
+    const std::time_t tt = std::time(nullptr); const std::tm* lt = std::localtime(&tt); const int h = lt ? lt->tm_hour : 12;
+    const int slot = h >= 5 && h < 12 ? 0 : h < 18 && h >= 12 ? 1 : h >= 18 && h < 22 ? 2 : 3;
+    static const std::vector<std::vector<const char*>> words = {
+      {"energ", "sentir", "feel", "bem", "concentr", "focus", "foco", "ejerc", "workout", "entren", "malh", "exerc"},
+      {"concentr", "focus", "foco", "ejerc", "workout", "entren", "malh", "exerc", "sentir", "feel", "bem", "fiest", "party", "festa"},
+      {"fiest", "party", "festa", "relax", "calm", "chill", "romanc", "romant", "sentir", "feel", "bem"},
+      {"dormir", "sleep", "calm", "relax", "chill", "romanc", "romant", "trist", "sad"}};
+    const K sub[] = {K::MusicNowMorning, K::MusicNowAfternoon, K::MusicNowEvening, K::MusicNowNight};
+    std::vector<int> group;
+    for (int i = 0; i < (int)p.items.size() && p.items[(size_t)i].section == p.items[0].section; i++) group.push_back(i);
+    const size_t want = (size_t)tileColumns(true);
+    if (group.size() < want) return;
+    std::vector<int> picked;
+    auto lower = [](std::string t) { for (auto& c : t) c = (char)std::tolower((unsigned char)c); return t; };
+    for (const char* w : words[(size_t)slot]) for (int i : group)
+      if (picked.size() < want && lower(p.items[(size_t)i].title).find(w) != std::string::npos && std::find(picked.begin(), picked.end(), i) == picked.end()) { picked.push_back(i); break; }
+    for (int i : group) if (picked.size() < want && std::find(picked.begin(), picked.end(), i) == picked.end()) picked.push_back(i);
+    std::vector<NavItem> cards;
+    for (int i : picked) { NavItem c = p.items[(size_t)i]; c.section = i18n::get(lang, K::MusicForYouNow); c.channel = i18n::get(lang, sub[slot]); cards.push_back(std::move(c)); }
+    p.items.insert(p.items.begin(), cards.begin(), cards.end()); p.forYou = true;
   }
   void format(NavPage& p, gfx::Gfx& g, i18n::Lang lang, size_t start=0) {
       for (size_t i = start; i < p.items.size(); i++) {
         auto& item = p.items[i];
         if (p.musicHome()) {
-          if (p.shelves.empty() || (i && item.section != p.items[i-1].section)) {
-            const std::string heading = item.section.empty() ? i18n::get(lang, K::Music) : item.section;
+          const bool newGroup = p.shelves.empty() || (i && item.section != p.items[i-1].section);
+          if (newGroup || (p.tiles && (int)i - p.shelves.back().first >= tileColumns(p.forYou && p.shelves.size() == 1))) {  // mosaicos: una fila por estante
+            const std::string heading = !newGroup ? std::string() : item.section.empty() ? i18n::get(lang, K::Music) : item.section;
             p.shelves.push_back({(int)i, (int)i, (int)i, gfx::ellipsize(g, ui::F_KEY, heading, 1056)});
           }
           p.shelves.back().end = (int)i + 1;
@@ -404,7 +437,12 @@ struct Navigation {
 
     int titleFont = p.music && !p.musicHome() ? ui::F_HERO : ui::F_BIG;
     gfx::textBox(g, titleFont, p.displayTitle.empty() ? tr(titleKey(p)) : p.displayTitle, tx, p.music && !home ? 42 : 28, home ? (ui::narrow ? 150 : 480) : ui::W-tx-64, ui::TEXT);
-    if (home && !p.musicLabel.empty()) gfx::textBox(g, ui::F_TINY, p.musicLabel, ui::narrow ? 300 : tx, ui::narrow ? 32 : 69, ui::W-(ui::narrow ? 300 : tx)-64, ui::MUTED);
+    if (home && !p.musicLabel.empty()) {
+      // 7.1.4: en 4:3 va a la derecha del título; si el título es largo (página de un chip), debajo de él
+      const bool below = ui::narrow && tx + gfx::textWidth(g, titleFont, p.displayTitle.empty() ? tr(titleKey(p)) : p.displayTitle) + 24 > 300;
+      const float lx = ui::narrow && !below ? 300 : tx, ly = !ui::narrow ? 69 : below ? 28 + g.fonts[titleFont].lineH : 32;
+      gfx::textBox(g, ui::F_TINY, p.musicLabel, lx, ly, ui::W-lx-64, ui::MUTED);
+    }
     if (!home) gfx::text(g, ui::F_CHAN, p.displaySub, tx, p.music ? 103 : 82, ui::MUTED);
     if (!home && p.kind == "channel" && p.verified) {
       // Insignia de verificado: círculo con una marca, centrado en la altura de las mayúsculas del nombre.
@@ -511,7 +549,11 @@ struct Navigation {
       const float rowPitch = std::max(60.f, 10 + g.fonts[ui::F_SMALL].lineH + 2 * g.fonts[ui::F_TINY].lineH), wideH = std::max(76.f, 20 + g.fonts[ui::F_SMALL].lineH + 2 * g.fonts[ui::F_TINY].lineH);
       const float rowsRow = head + 2 * rowPitch + 14, wideRow = head + wideH + 18;
       auto members = [&](int row) { const auto& s = p.shelves[(size_t)row]; for (int i = s.first; i < s.end; i++) if (p.items[(size_t)i].members != yt::Membership::None) return true; return false; };
-      auto heightOf = [&](int row) { auto st = musicShelfStyle(p, row); return st == SHELF_PILLS ? pillRow : st == SHELF_ROWS ? rowsRow : st == SHELF_WIDE ? wideRow : cardRow + (members(row) ? g.fonts[ui::F_TINY].lineH : 0); };
+      const float tileH = ui::large ? 60 : 54, bigH = ui::large ? 116 : 104;
+      auto heightOf = [&](int row) { auto st = musicShelfStyle(p, row);
+        if (st == SHELF_TILES) return (p.shelves[(size_t)row].title.empty() ? 0.f : head) + tileH + 12;
+        if (st == SHELF_BIG) return head + bigH + 20;
+        return st == SHELF_PILLS ? pillRow : st == SHELF_ROWS ? rowsRow : st == SHELF_WIDE ? wideRow : cardRow + (members(row) ? g.fonts[ui::F_TINY].lineH : 0); };
       int firstShelf = std::clamp(p.shelf, base, std::max(base, count - 1));
       float usedH = count > base ? heightOf(firstShelf) : 0;
       while (firstShelf - 1 >= base && usedH + heightOf(firstShelf - 1) <= bottom - top0) { --firstShelf; usedH += heightOf(firstShelf); }
@@ -534,6 +576,29 @@ struct Navigation {
         gfx::text(g, ui::F_KEY, shelf.title, 136, y, ui::TEXT);
         const MusicShelfStyle style = musicShelfStyle(p, row);
         if (style == SHELF_PILLS) { drawPills(row, y + head); y += pillRow; continue; }
+        if (style == SHELF_TILES || style == SHELF_BIG) {  // 7.1.4: tarjetas de color de "Para ti ahora" y mosaicos con franja de color
+          const bool big = style == SHELF_BIG; const int cols = tileColumns(big);
+          const float gap = big ? 16 : 12, w = std::floor((availW - (cols - 1) * gap) / cols), th = big ? bigH : tileH;
+          const float yy = y + (shelf.title.empty() ? 0 : head);
+          static const uint32_t spare[] = {0xff6a3d, 0x5ec8e5, 0x7c6cff, 0xe84fd0, 0x2fd38a, 0xf0a43a, 0xff3b5c, 0x3a4fb8};
+          for (int i = shelf.first; i < shelf.end; i++) {
+            const auto& item = p.items[(size_t)i]; const float x = 136 + (i - shelf.first) * (w + gap);
+            const bool f = contentFocus && p.zone == 3 && i == p.sel;
+            const Color c = rgb(item.duration > 0 ? (uint32_t)item.duration : spare[(size_t)(i - shelf.first) % 8]);
+            if (f) ringTarget(x + g.shiftX, yy + g.shiftY, w, th, big ? 14 : 10);
+            if (big) {
+              gfx::vgrad(g, x, yy, w, th, Color{c.r * .72f, c.g * .72f, c.b * .72f, 1}, Color{c.r * .28f, c.g * .28f, c.b * .28f, 1}, 14);  // oscuro abajo: el texto blanco se lee
+              const float subH = g.fonts[ui::F_TINY].lineH, ty = yy + th - 14 - subH - g.fonts[ui::F_H2].lineH;
+              gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, item.title, w - 32), x + 16, ty, ui::TEXT);
+              gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, item.channel, w - 32), x + 16, ty + g.fonts[ui::F_H2].lineH, Color{1, 1, 1, .85f});
+            } else {
+              gfx::rect(g, x, yy, w, th, f ? ui::SURFACE2 : ui::SURFACE, 10);
+              gfx::rect(g, x + 10, yy + 12, 5, th - 24, c, 2.5f);
+              gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, item.title, w - 40), x + 26, yy + (th - g.fonts[ui::F_SMALL].lineH) / 2, ui::TEXT);
+            }
+          }
+          y += heightOf(row); continue;
+        }
         if (style == SHELF_ROWS) {  // 2 filas x 3 columnas (2 en 4:3): miniatura 52, título, artista y la línea de miembros
           const int cols = ui::narrow ? 2 : 3; const float colW = availW / cols, thumb = 52;
           int rel = shelf.selected - shelf.first, firstCol = std::max(0, rel / 2 - cols + 1);

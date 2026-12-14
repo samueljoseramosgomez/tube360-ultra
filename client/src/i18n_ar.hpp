@@ -314,6 +314,11 @@ inline const char* arabic(Key key) {
     case Key::MusicStickerSecret: return "فنان سري: واصل الاستماع إلى موسيقى جديدة";
     case Key::MusicTopAlbum: return "أفضل 5 والألبوم";
     case Key::MusicGuestSave: return "سجّل الدخول لحفظ نقاط خبرتك";
+    case Key::MusicForYouNow: return "لك الآن";
+    case Key::MusicNowMorning: return "لبداية اليوم";
+    case Key::MusicNowAfternoon: return "لهذا المساء";
+    case Key::MusicNowEvening: return "لهذه الليلة";
+    case Key::MusicNowNight: return "للاسترخاء";
     case Key::MusicStickersN: return "%d من %d ملصقات";
     case Key::HomeFeatured: return "مميز";
     case Key::HomeWatchNow: return "شاهد الآن";

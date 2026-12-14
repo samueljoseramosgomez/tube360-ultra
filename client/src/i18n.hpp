@@ -452,6 +452,11 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(MusicStickerSecret, "Secret artist: keep listening to new music", "Artista secreto: continue ouvindo música nova", "Artista secreto: sigue escuchando música nueva") \
   X(MusicTopAlbum, "Top 5 & Album", "Top 5 e Álbum", "Top 5 y Álbum") \
   X(MusicGuestSave, "Sign in to save your XP", "Entre para salvar sua EXP", "Inicia sesión para guardar tu EXP") \
+  X(MusicForYouNow, "For you now", "Para você agora", "Para ti ahora") \
+  X(MusicNowMorning, "To start the day", "Para começar o dia", "Para empezar el día") \
+  X(MusicNowAfternoon, "For this afternoon", "Para esta tarde", "Para esta tarde") \
+  X(MusicNowEvening, "For tonight", "Para esta noite", "Para esta noche") \
+  X(MusicNowNight, "To unwind", "Para descansar", "Para descansar") \
   X(MusicStickersN, "%d of %d stickers", "%d de %d figurinhas", "%d de %d pegatinas") \
   X(SignOutTitle, "Sign out of YouTube?", "Desconectar do YouTube?", "¿Cerrar sesión en YouTube?") \
   X(SignOutBody, "Your personal lists will be removed from this console.", "Suas listas pessoais deixarão de aparecer neste console.", "Tus listas personales dejarán de aparecer en esta consola.") \

@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61603,
-  "version": "7.1.3",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1.3/tube360.xex",
-  "size": 16494592,
-  "sha256": "ed1a395b7e0cff27341c1e6dc330ca8d8a7f9e735d2f3c5b91f9ba0acf7fa89d",
+  "build": 61604,
+  "version": "7.1.4",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1.4/tube360.xex",
+  "size": 16510976,
+  "sha256": "ef068ef2ee093694f0d8d436430a6dfe82bfa51df53b05f5c3b48e9a3f980713",
   "notes": {
-    "en": "Same Music with or without an account: hub without signing in (Y signs in), mood chips on top, your songs as a list. Left on a hub shortcut no longer opens the side menu.",
-    "pt": "Mesma Música com ou sem conta: centro sem entrar (Y entra), chips de humor no topo, suas músicas em lista. Esquerda num atalho do centro não abre mais o menu lateral.",
-    "es": "Misma Música con o sin cuenta: centro sin iniciar sesión (Y inicia sesión), chips de ánimo arriba, tus canciones en lista. Izquierda en un acceso del centro ya no abre el menú lateral."
+    "en": "Moods and genres as color tiles, with For you now: four big cards picked by the time of day.",
+    "pt": "Humores e gêneros em blocos coloridos, com Para você agora: quatro cartões grandes escolhidos pela hora do dia.",
+    "es": "Ánimos y géneros en mosaicos de color, con Para ti ahora: cuatro tarjetas grandes elegidas según la hora del día."
   }
 }

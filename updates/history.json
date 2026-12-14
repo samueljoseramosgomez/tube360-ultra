@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61604,
+   "version": "7.1.4",
+   "notes": {
+    "en": "Moods and genres as color tiles, with For you now: four big cards picked by the time of day.",
+    "pt": "Humores e gêneros em blocos coloridos, com Para você agora: quatro cartões grandes escolhidos pela hora do dia.",
+    "es": "Ánimos y géneros en mosaicos de color, con Para ti ahora: cuatro tarjetas grandes elegidas según la hora del día."
+   }
+  },
+  {
    "build": 61603,
    "version": "7.1.3",
    "notes": {

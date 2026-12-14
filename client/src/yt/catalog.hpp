@@ -781,16 +781,17 @@ public:
     return browseId.compare(0,2,"FE") == 0;
   }
   // Chips de clima do topo da Home e botões de navegação do Explorar (Lançamentos, Paradas, Momentos e gêneros e cada clima/gênero).
-  static void musicChips(const J& v, Page& p, std::set<string>& seen, const string& shelf = {}, int depth = 0) {
+  static void musicChips(const J& v, Page& p, std::set<string>& seen, const string& shelf = {}, int depth = 0, bool grids = false) {
     if (depth > 40 || p.items.size() >= 64) return;
-    if (v.is<Array>()) { for (const auto& x : array(v)) musicChips(x,p,seen,shelf,depth+1); return; }
+    if (v.is<Array>()) { for (const auto& x : array(v)) musicChips(x,p,seen,shelf,depth+1,grids); return; }
     if (!v.is<Object>()) return;
     for (const auto& kv : v.get<Object>()) {
       const bool chip = kv.first == "chipCloudChipRenderer", button = kv.first == "musicNavigationButtonRenderer";
       if (!chip && !button) {
         string heading = shelf;
         if (kv.first == "musicCarouselShelfRenderer") if (const auto* t = find(get(kv.second,"header"),"title")) heading = text(*t);
-        musicChips(kv.second,p,seen,heading,depth+1); continue;
+        if (grids && kv.first == "gridRenderer") if (const auto* t = find(get(kv.second,"header"),"title")) heading = text(*t);  // 7.1.4: Ánimo y géneros: um grupo por grade
+        musicChips(kv.second,p,seen,heading,depth+1,grids); continue;
       }
       string label = text(get(kv.second,chip ? "text" : "buttonText"));
       const J* endpoint = find(get(kv.second,chip ? "navigationEndpoint" : "clickCommand"),"browseEndpoint");
@@ -799,6 +800,7 @@ public:
       if (label.empty() || label.find('|') != string::npos || params.size() > 512 || browseId.empty() || !seen.insert(key).second) continue;
       Item item; item.type = "chip"; item.id = chipId(browseId,params,label); item.title = label;
       item.section = chip || shelf.empty() ? "chips" : shelf;
+      if (button) if (const J* c = find(kv.second,"leftStripeColor")) if (c->is<double>()) item.duration = int(int64_t(c->get<double>()) & 0xFFFFFF);  // cor da faixa do mosaico
       if (!chipTarget(item.id,browseId,params)) continue;
       p.items.push_back(std::move(item));
     }
@@ -827,7 +829,7 @@ public:
       if (mixes != shelves.end()) std::rotate(from,mixes,mixes + 1);
     }
     p.items.clear();
-    Page found; std::set<string> seen; musicChips(data,found,seen);
+    Page found; std::set<string> seen; musicChips(data,found,seen,{},0,!chipPage.empty());
     std::vector<std::vector<Item>> top, moods;
     for (auto& item : found.items) {
       auto& list = item.section == "chips" ? top : moods;
