@@ -16,6 +16,9 @@
 //   POST /v1/join    (formulario) code, uid, key (los de la Xbox nueva)  ->  "ok\t<uid>\t<clave>\t<versión>\t<nombre>\n<progreso>"
 //        o "err\tnot_found" (código malo o caducado), "err\tfull" (ya entraron JOIN_MAX Xbox en 30 días), "err\tbusy" (demasiados intentos)
 //
+//   POST /v1/report  (7.2, JSON del lanzador) version, build, hardware, screen, error, log, category, installation_id
+//        ->  {"code":"T360-XXXXXXXX"}  o  {"error":"<motivo>"}. Solo el dueño los lee (wrangler d1 execute).
+//
 // Texto plano en vez de JSON: la Xbox 360 lo lee sin un analizador. Privacidad: un id aleatorio y el nombre que el
 // jugador elige mostrar (el de su cuenta o un apodo generado); ningún correo ni dato de la consola.
 // Antitrampas: la clave secreta de cada consola protege su fila, y la EXP solo puede subir lo que la app da como
@@ -378,6 +381,33 @@ export async function join(req, env, now = Date.now()) {
   return text(`ok\t${l.uid}\t${l.key}\t${p.pver}\t${p.name}\n${p.prog}`);
 }
 
+// Informes de errores (7.2). La app ya los limpia (IPs, ids de vídeo, nombres, tokens) antes de enviarlos.
+const REPORT_MAX = 64 * 1024, REPORTS_PER_DAY = 5, REPORTS_DAY_ALL = 2000, REPORT_KEEP_DAYS = 90;
+const REPORT_FIELDS = ['version', 'build', 'hardware', 'screen', 'error', 'log', 'category', 'installation_id'];
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+const reportCode = () => {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(8));
+  return 'T360-' + [...b].map((x) => abc[x % abc.length]).join('');
+};
+export async function report(req, env, now = Date.now()) {
+  const body = await req.text();
+  if (body.length > REPORT_MAX) return json({ error: 'too_large' }, 413);
+  let d; try { d = JSON.parse(body); } catch { return json({ error: 'bad_json' }, 400); }
+  if (!d || typeof d !== 'object' || !REPORT_FIELDS.every((k) => typeof d[k] === 'string')) return json({ error: 'bad_fields' }, 400);
+  if (!/^[0-9a-f]{32}$/.test(d.installation_id)) return json({ error: 'bad_id' }, 400);
+  const day = now - 86_400_000;
+  const mine = await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE inst = ?1 AND t > ?2').bind(d.installation_id, day).first();
+  if (mine && mine.n >= REPORTS_PER_DAY) return json({ error: 'busy' }, 429);
+  const all = await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE t > ?1').bind(day).first();
+  if (all && all.n >= REPORTS_DAY_ALL) return json({ error: 'busy' }, 429);
+  const cut = (v, n) => v.slice(0, n);
+  const code = reportCode();
+  await env.DB.prepare('INSERT INTO reports (code, t, inst, version, build, category, screen, error, hardware, log) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)')
+    .bind(code, now, d.installation_id, cut(d.version, 40), cut(d.build, 20), cut(d.category, 20), cut(d.screen, 40), cut(d.error, 2000), cut(d.hardware, 8000), cut(d.log, REPORT_MAX)).run();
+  await env.DB.prepare('DELETE FROM reports WHERE t < ?1').bind(now - REPORT_KEEP_DAYS * 86_400_000).run();
+  return json({ code });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -388,6 +418,7 @@ export default {
       if (req.method === 'POST' && url.pathname === '/v1/heart') return await heart(req, env);
       if (req.method === 'POST' && url.pathname === '/v1/link') return await link(req, env);
       if (req.method === 'POST' && url.pathname === '/v1/join') return await join(req, env);
+      if (req.method === 'POST' && url.pathname === '/v1/report') return await report(req, env);
       if (req.method === 'GET' && url.pathname === '/') return text('Tube360 Ultra rank: ok\n');
       return text('err\tnot_found', 404);
     } catch (e) {

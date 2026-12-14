@@ -9,7 +9,8 @@
 #include <deque>
 
 namespace updates::reports {
-inline constexpr const char* endpoint="https://tube360.hypermind.space/api/report";
+// Tube360 Ultra: os relatórios vão para o servidor do próprio fork (o mesmo Worker do ranking), não para o original.
+inline constexpr const char* endpoint="https://tube360-rank.tube360ultra.workers.dev/v1/report";
 inline string lower(string s) {for(char& c:s)c=char(std::tolower(static_cast<unsigned char>(c)));return s;}
 inline bool fenceInfo(const string& line) {
     return (line.find("frame.fence")!=string::npos &&
@@ -166,9 +167,8 @@ inline string tail(const string& path,size_t limit=48*1024,size_t lines=300,long
     while(begin>0){--begin;if(data[begin]=='\n' && ++count>lines){++begin;break;}}
     return data.substr(begin);
 }
-// Fork comunitário: os relatórios iam para o servidor do projeto original, que não recebe falhas desta versão.
-// Sem servidor próprio, nada é coletado nem enviado.
-inline constexpr bool forkReports=false;
+// 7.1.7: o fork tem servidor próprio (server/rank, POST /v1/report); o original nunca recebe nada.
+inline constexpr bool forkReports=true;
 inline bool enabled(const string& dir) {
     if(!forkReports)return false;
     if(exists(dir+"no-error-reports.txt"))return false;

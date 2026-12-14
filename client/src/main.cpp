@@ -3295,6 +3295,70 @@ static int auroraArtMain(void* data) {
 #include "rank.hpp"
 #include "progress_ui.hpp"
 #include "music_hub.hpp"
+
+// Prévia de "Informes de errores": a consola manda um informe limpo para o Tube360 Ultra, que devolve o código T360.
+static void reportsPreview(gfx::Gfx& g, bool on, float px, float py, float pw, float appear, uint64_t now, const char* caption, const char* name) {
+  const float k = previewFrame(g, px, py, pw, appear, caption, name), a = appear;
+  auto X = [&](float v) { return px + v * k; };
+  auto Y = [&](float v) { return py + v * k; };
+  const bool calm = ui::reduced();
+  const float t = calm ? .55f : float(std::fmod(now / 2800.0, 1.0));
+  const int lf = gfx::textWidth(g, ui::F_SMALL, "Tube360 Ultra") > 300 * k ? ui::F_TINY : ui::F_SMALL;  // texto grande / 4:3
+  // consola
+  gfx::rect(g, X(110), Y(250), 250 * k, 150 * k, ui::alpha(rgb(0x26262e), a), 24 * k);
+  gfx::rect(g, X(150), Y(312), 170 * k, 12 * k, ui::alpha(rgb(0x107c10), a), 6 * k);
+  gfx::rect(g, X(214), Y(350), 42 * k, 42 * k, ui::alpha(rgb(0x3a3a44), a), 21 * k);
+  gfx::text(g, lf, "Xbox 360", X(235), Y(430), ui::alpha(ui::MUTED, a), 1);
+  // servidor (nuvem)
+  const Color cloud = on ? rgb(0x22d3ee) : rgb(0x4a4a55);
+  const float arrive = on ? std::clamp((t - .62f) / .3f, 0.f, 1.f) : 0.f;
+  if (on && arrive > 0 && arrive < 1) {  // onda ao chegar
+    float r = 90 + 120 * arrive;
+    gfx::rect(g, X(1030 - r), Y(320 - r), 2 * r * k, 2 * r * k, ui::alpha(cloud, .22f * (1 - arrive) * a), r * k);
+  }
+  gfx::rect(g, X(905), Y(300), 250 * k, 96 * k, ui::alpha(cloud, .9f * a), 48 * k);
+  gfx::rect(g, X(950), Y(240), 116 * k, 116 * k, ui::alpha(cloud, .9f * a), 58 * k);
+  gfx::rect(g, X(1035), Y(262), 92 * k, 92 * k, ui::alpha(cloud, .9f * a), 46 * k);
+  gfx::text(g, lf, "Tube360 Ultra", X(1030), Y(430), ui::alpha(ui::MUTED, a), 1);
+  // caminho
+  for (int i = 0; i < 9; ++i) {
+    float lit = on ? std::clamp(1 - std::fabs((380 + i * 60.f) - (240 + 660 * t)) / 120.f, 0.f, 1.f) : 0.f;
+    gfx::rect(g, X(390 + i * 58), Y(322), 28 * k, 7 * k, ui::alpha(rgb(0xffffff), (.12f + .4f * lit) * a), 3.5f * k);
+  }
+  // o informe: folha com linhas; as linhas privadas aparecem já tapadas
+  auto sheet = [&](float x, float y, float alpha, float s) {
+    const float w = 96 * s, h = 124 * s;
+    gfx::shadow(g, X(x), Y(y), w * k, h * k, 10 * k, 16 * k, .5f * alpha);
+    gfx::rect(g, X(x), Y(y), w * k, h * k, ui::alpha(rgb(0xf5f5f7), alpha), 10 * k);
+    for (int l = 0; l < 5; ++l) {
+      bool hidden = l == 1 || l == 3;
+      gfx::rect(g, X(x + 14 * s), Y(y + (18 + l * 20) * s), (hidden ? 50 : 68 - l * 5) * s * k, 9 * s * k,
+                ui::alpha(hidden ? rgb(0x3b82f6) : rgb(0x9a9aa6), alpha), 4 * k);
+    }
+    gfx::rect(g, X(x + w - 22 * s), Y(y - 12 * s), 34 * s * k, 34 * s * k, ui::alpha(rgb(0x34c759), alpha), 17 * s * k);  // escudo: limpo
+  };
+  if (on) {
+    float m = std::clamp(t / .62f, 0.f, 1.f); m = m * m * (3 - 2 * m);
+    float x = 240 + 660 * m, y = 260 - std::sin(m * 3.14159f) * 130;
+    float fade = t < .62f ? 1.f : std::clamp(1 - (t - .62f) / .1f, 0.f, 1.f);
+    if (fade > 0) sheet(x - 48, y - 62, fade * a, 1 - .35f * m);
+    if (arrive > 0) {
+      float p = std::min(1.f, arrive * 2.5f), pop = 1 + .25f * std::sin(p * 3.14159f);
+      musichub::check(g, X(1030), Y(305), 46 * k * p * pop, ui::alpha(rgb(0xffffff), a));
+      const char* code = "T360-7K2QX9PM";
+      float cw = gfx::textWidth(g, lf, code) + 30;
+      const float pcx = std::min(X(1030), px + pw - cw / 2 - 10);
+      gfx::rect(g, pcx - cw / 2, Y(430) + 30, cw, 34, ui::alpha(rgb(0x34c759), .95f * p * a), 17);
+      gfx::text(g, lf, code, pcx, Y(430) + 36, ui::alpha(rgb(0x062b12), p * a), 1);
+    }
+  } else {
+    sheet(187, 230, .45f * a, .8f);
+    const float pulse = calm ? 1.f : 1 + .06f * std::sin(now / 260.0f);
+    const float r = 46 * pulse;
+    gfx::rect(g, X(640 - r), Y(325 - r), 2 * r * k, 2 * r * k, ui::alpha(rgb(0xff3b47), .95f * a), r * k);
+    gfx::rect(g, X(640 - r * .62f), Y(325 - 7), 2 * r * .62f * k, 14 * k, ui::alpha(rgb(0xffffff), a), 7 * k);
+  }
+}
 #include <set>
 // Plaquinha de contador (menu lateral): vermelha, com borda da cor do fundo; passa de 99 vira "+99".
 // Salto da plaquinha: aparece com um pulo ao abrir o app e pula de novo quando o número sobe.
@@ -5950,7 +6014,7 @@ int run(int argc, char** argv) {
           rebuildCats(); scroll = 0; toast.clear();
         } else if (settingsRow == 6) { sleepChoice = (sleepChoice + direction + 8) % 8; applySleep(); changed = false; }
         else if (settingsRow == 7) settings.hideShorts = !settings.hideShorts;
-        else if (settingsRow == 8) { toast=tr(K::ErrorReportsFork); toastUntil=now+5000; changed=false; }  // fork: sem envio
+        else if (settingsRow == 8) { settings.errorReports = !settings.errorReports; toast=tr(settings.errorReports ? K::ErrorReportsOnHint : K::ErrorReportsOffHint); toastUntil=now+6000; }
         else if (settingsRow == 9) {
           const int heights[]={480,720,1080};
           int index=settings.outputHeight==480 ? 0 : settings.outputHeight==1080 ? 2 : 1;
@@ -7236,7 +7300,7 @@ int run(int argc, char** argv) {
         else if (i==5) value=tr(settings.lang==i18n::Lang::AR ? K::Arabic : settings.lang==i18n::Lang::ES ? K::Spanish : settings.lang==i18n::Lang::PT ? K::Portuguese : K::English);
         else if (i==6) value=sleepLabel(sleepChoice);
         else if (i==7) value=tr(settings.hideShorts ? K::SettingShortsHide : K::SettingShortsRow);
-        else if (i==8) value=tr(K::SettingOff);  // fork: relatórios desligados (update/launcher_reports.hpp)
+        else if (i==8) value=tr(settings.errorReports ? K::SettingOn : K::SettingOff);
         else if (i==9) value=std::to_string(g.extent.width)+"×"+std::to_string(g.extent.height);
         else if (i==10) value=tr(settings.originalAudio ? K::AudioAlwaysOriginal : K::AudioInterface);
         else if (i==11) { const K sizes[]={K::TextNormal,K::TextLarge,K::TextLarger}; value=tr(sizes[std::clamp(std::max(settings.textSize, g.extent.height<=576 ? 1 : 0),0,2)]); }
@@ -7510,7 +7574,7 @@ int run(int argc, char** argv) {
 
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
-      static const bool hasPreview[49] = {0,1,1,0,0,1,1,1,0,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+      static const bool hasPreview[49] = {0,1,1,0,0,1,1,1,1,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
       if (listActive && settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
@@ -7914,7 +7978,7 @@ int run(int argc, char** argv) {
         float pw=PW;
         selectorPreview(g,settings.rgbSelector,ui::W-64-pw,listY,pw,appear,tr(K::PreviewLabel),tr(settings.rgbSelector ? K::SelectorRgb : K::SelectorClassic));
       }
-      if (settingsRow==2 || settingsRow==5 || settingsRow==6 || settingsRow==7 || settingsRow==9 || settingsRow==15 || settingsRow==18 || settingsRow==22) {  // prévias de utilidade média
+      if (settingsRow==2 || settingsRow==5 || settingsRow==6 || settingsRow==7 || settingsRow==8 || settingsRow==9 || settingsRow==15 || settingsRow==18 || settingsRow==22) {  // prévias de utilidade média
         float since=float(now-playerBarAt)/1000.f, appear=std::clamp(since/0.25f,0.f,1.f); appear=1-(1-appear)*(1-appear);
         float pw=PW, px=ui::W-64-pw, py=listY;
         static float shortsShown=-1, timerFill=0; if (shortsShown<0) shortsShown=settings.hideShorts ? 0.f : 1.f;
@@ -7937,6 +8001,8 @@ int run(int argc, char** argv) {
                         tr(K::OutputPixels),tr(K::OutputGpuLoad),tr(K::OutputRecommended),tr(K::Output1080Warn),tr(K::Output1080Line));
         } else if (settingsRow==7) {
           shortsPreview(g,settings.hideShorts,shortsShown,px,py,pw,appear,tr(K::PreviewLabel),tr(settings.hideShorts ? K::SettingShortsHide : K::SettingShortsRow));
+        } else if (settingsRow==8) {
+          reportsPreview(g,settings.errorReports,px,py,pw,appear,now,tr(K::PreviewLabel),tr(settings.errorReports ? K::SettingOn : K::SettingOff));
         } else if (settingsRow==15) {
           sponsorPreview(g,settings.sponsorBlock,px,py,pw,appear,now,tr(K::PreviewLabel),tr(sponsorblock::modeLabel(settings.sponsorBlock)),tr(K::SponsorSkip));
         } else if (settingsRow==18) {

@@ -590,6 +590,8 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SettingShowShorts, "Show Shorts", "Mostrar Shorts", "Mostrar Shorts") \
   X(SettingShortsRow, "In a row", "Em fileira", "En una fila") \
   X(SettingShortsHide, "Hide", "Esconder", "Ocultar") \
+  X(ErrorReportsOnHint, "If the app crashes, a cleaned-up report goes to Tube360 Ultra the next time you open it", "Se o app travar, um relatório limpo vai para o Tube360 Ultra na próxima vez que você abrir", "Si la app falla, al abrirla de nuevo se envía un informe limpio a Tube360 Ultra") \
+  X(ErrorReportsOffHint, "Error reports off: nothing is sent", "Relatórios de erro desligados: nada é enviado", "Informes de errores desactivados: no se envía nada") \
   X(ErrorReportsFork, "Error reports are off in this fork: nothing is sent", "Os relatórios de erro estão desligados neste fork: nada é enviado", "Los informes de errores están desactivados en este fork: no se envía nada") \
   X(SettingErrorReports, "Error reports", "Relatórios de erro", "Informes de errores") \
   X(SettingUiSounds, "Navigation sounds", "Sons de navegação", "Sonidos de navegación") \

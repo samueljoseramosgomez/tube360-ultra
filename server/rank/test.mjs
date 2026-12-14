@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { submit, top, refer, heart, link, join } from './src/index.js';
+import { submit, top, refer, heart, link, join, report } from './src/index.js';
 
 const db = new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
@@ -250,4 +250,24 @@ console.log('PASS');
   assert.equal(await (await join(ipReq({ code: good }, '7.7.7.7'), env, now + 2 * HOUR)).text(), 'err\tnot_found');  // la hora siguiente vuelve a probar
   assert.ok(db.prepare('SELECT COUNT(*) AS n FROM tries WHERE hour < ?').get(Math.floor(now / HOUR)).n === 0);
   console.log('vincular: ok');
+}
+
+// 7.2: informes de errores
+{
+  const rep = (o) => report({ text: async () => (typeof o === 'string' ? o : JSON.stringify(o)) }, env, now);
+  const good = { version: '7.2.0', build: '62000', hardware: 'exploit=rgh\nmodel=corona', screen: 'Home', error: 'unclean session', log: 'linea 1\nlinea 2', category: 'crash', installation_id: 'f'.repeat(32) };
+  const r1 = await rep(good); assert.equal(r1.status, 200);
+  const c1 = (await r1.json()).code; assert.match(c1, /^T360-[A-Z2-9]{8}$/);
+  const saved = db.prepare('SELECT * FROM reports WHERE code = ?').get(c1);
+  assert.equal(saved.inst, 'f'.repeat(32)); assert.equal(saved.category, 'crash'); assert.equal(saved.log, 'linea 1\nlinea 2');
+  assert.equal((await rep('no json')).status, 400);
+  assert.equal((await rep({ ...good, log: 5 })).status, 400);
+  assert.equal((await rep({ ...good, installation_id: 'x' })).status, 400);
+  assert.equal((await rep({ ...good, log: 'x'.repeat(70 * 1024) })).status, 413);
+  for (let i = 0; i < 4; i++) assert.equal((await rep(good)).status, 200);
+  assert.equal((await rep(good)).status, 429);  // 5 al día por instalación
+  assert.equal((await rep({ ...good, installation_id: 'e'.repeat(32) })).status, 200);
+  now += 91 * DAY; await rep({ ...good, installation_id: 'd'.repeat(32) });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 1);  // se borran a los 90 días
+  console.log('informes: ok');
 }

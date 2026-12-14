@@ -21,7 +21,7 @@ struct Host:LauncherHost {
     yt::Response postReport(const yt::Request& r) override {
         ++posts;body=r.body;
         J payload;check(parse(body,payload) && reports::installationValid(text(payload,"installation_id")) && !text(payload,"category").empty(),"wire report has persistent anonymous ID and category");
-        check(r.url=="https://tube360.hypermind.space/api/report" && r.agent=="Tube360/1.0","exact destination and user agent");
+        check(r.url=="https://tube360-rank.tube360ultra.workers.dev/v1/report" && r.agent=="Tube360/1.0","exact destination and user agent");
         check(r.timeoutMs<=1500 && r.connectTimeoutMs<=1000 && r.maxBytes==1024,"bounded single attempt and response");
         check(body.size()<=65536,"wire body respects cap");return response;
     }

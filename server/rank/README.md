@@ -81,3 +81,24 @@ node test.mjs
 ## Probar con una consola o PC concreta
 
 Pon la dirección en un archivo `rank-url.txt` junto a `default.xex`. Este archivo tiene prioridad sobre el de GitHub.
+
+## Informes de errores (7.1.7)
+
+Si la app se cierra de golpe o no arranca, la próxima vez que se abre el lanzador envía un informe limpio a `POST /v1/report`. Antes de enviarlo borra IPs, ids de vídeo, nombres y tokens. El usuario ve en pantalla un código `T360-XXXXXXXX` que puede pegar en un issue. Como mucho 5 informes al día por consola, y se borran a los 90 días. Se apaga en **Configuración → Informes de errores** o con un archivo `no-error-reports.txt` junto a `default.xex`.
+
+Activarlo, una sola vez:
+```powershell
+wrangler d1 execute tube360-rank --remote --file=migrate-7.2.sql
+```
+```powershell
+wrangler deploy
+```
+
+Leer los últimos informes (solo tú, con tu sesión de wrangler):
+```powershell
+wrangler d1 execute tube360-rank --remote --command "SELECT code, datetime(t/1000,'unixepoch') AS fecha, version, category, screen, error FROM reports ORDER BY t DESC LIMIT 20"
+```
+Ver uno completo, con su registro:
+```powershell
+wrangler d1 execute tube360-rank --remote --command "SELECT * FROM reports WHERE code = 'T360-XXXXXXXX'"
+```

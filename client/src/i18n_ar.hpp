@@ -1115,6 +1115,8 @@ inline const char* arabic(Key key) {
     case Key::SettingShowShorts: return "عرض Shorts";
     case Key::SettingShortsRow: return "في صف";
     case Key::SettingShortsHide: return "إخفاء";
+    case Key::ErrorReportsOnHint: return "إذا تعطل التطبيق، يُرسل تقرير منظف إلى Tube360 Ultra عند فتحه مرة أخرى";
+    case Key::ErrorReportsOffHint: return "تقارير الأخطاء متوقفة: لا يُرسل شيء";
     case Key::ErrorReportsFork: return "تقارير الأخطاء متوقفة في هذه النسخة: لا يُرسل شيء";
     case Key::SettingErrorReports: return "تقارير الأخطاء";
     case Key::SettingOn: return "تشغيل";

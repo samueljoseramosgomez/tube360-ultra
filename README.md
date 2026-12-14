@@ -66,7 +66,8 @@
 
 | Version | |
 |---|---|
-| **7.1.6** 🆕 | 📱 Phone animations: green Phone icon while connected, animated search hint and a **Phone connected** banner |
+| **7.1.7** 🆕 | 🛟 Error reports you can turn on and off: crashes reach us with a code you can share |
+| **7.1.6** | 📱 Phone animations: green Phone icon while connected, animated search hint and a **Phone connected** banner |
 | **7.1.5** | 📅 Weekly music challenges: four goals, a chest and gold trophies |
 | **7.1.4** | 🎨 Moods & genres as tiles and “For you now” cards by time of day |
 | **7.1.3** | 🎵 The same Music hub with or without an account |
@@ -81,7 +82,7 @@ Every version is in the [CHANGELOG](CHANGELOG.md).
 
 > [!NOTE]
 > 🔄 Already have 4.4 or later? Open **Settings → App updates** and the console updates itself.
-> 🔒 In Tube360 Ultra error reports are **off** and nothing is sent.
+> 🔒 Error reports: if the app crashes, a cleaned-up report (no account, IPs, names or tokens) goes to the Tube360 Ultra server — never to the original project — and you get a `T360-…` code to share in an issue. Turn it off in **Settings → Error reports** or with a `no-error-reports.txt` file next to `default.xex`.
 
 <p align="center">
   <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20DOWNLOAD%20TUBE360%20ULTRA-FREE-ff0f3c?style=for-the-badge" alt="Download Tube360 Ultra"></a>

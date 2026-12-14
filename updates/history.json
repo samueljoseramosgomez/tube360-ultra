@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61607,
+   "version": "7.1.7",
+   "notes": {
+    "en": "Error reports: turn them on or off in Settings, with an animated preview. Crash reports go only to Tube360 Ultra. Install the full zip to enable sending.",
+    "pt": "Relatórios de erro: ligue ou desligue em Configurações, com prévia animada. Vão só para o Tube360 Ultra. Instale o zip completo para ativar o envio.",
+    "es": "Informes de errores: enciéndelos o apágalos en Configuración, con vista previa animada. Solo van a Tube360 Ultra. Instala el zip completo para activar el envío."
+   }
+  },
+  {
    "build": 61606,
    "version": "7.1.6",
    "notes": {

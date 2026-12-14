@@ -54,7 +54,7 @@ namespace yt {
 struct ReportTransport:Transport {
     Response request(const string&,const string&,bool) override {return {};}
     Response send(const Request& r) override {
-        assert(r.url=="https://tube360.hypermind.space/api/report" && r.agent=="Tube360/1.0");
+        assert(r.url=="https://tube360-rank.tube360ultra.workers.dev/v1/report" && r.agent=="Tube360/1.0");
         assert(r.timeoutMs==1500 && r.connectTimeoutMs==1000 && r.maxBytes==1024);
         const char* mode=std::getenv("SDK_REPORT");
         if(mode && !std::strcmp(mode,"dns-hang")){timespec delay{10,0};nanosleep(&delay,nullptr);return {};}

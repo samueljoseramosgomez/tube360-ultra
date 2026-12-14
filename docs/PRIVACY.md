@@ -1,161 +1,67 @@
-# Error reports / Relatórios de erro
+# Error reports / Relatórios de erro / Informes de errores
 
 ## English
 
-Starting in 0.3.3, automatic error reports are **on by default**. A persistent
-session marker is written before the launcher hands off to the app and when the
-app starts directly. A normal app exit marks it clean. A crash, hang, startup
-failure or interrupted power can leave it open. On the next launch, `default.xex`
-collects diagnostics before opening `tube360.xex`. This also reaches failures
-before the app can draw a screen, where an in-app report button cannot help.
-A sudden power loss can look like a crash; a marker cannot distinguish them.
+Since 7.1.7, Tube360 Ultra error reports are **on by default**. Turn them off in
+**Settings → Error reports**, or create an empty `no-error-reports.txt` file next
+to `default.xex` before launching.
 
-The report contains app version/build, model/board and unlock information **only
-as already known by the boot logs** (often `exploit=unknown`), last logged screen,
-error or last startup checkpoint, and up to about 300 recent diagnostic lines.
-There is no console serial number, hardware-derived identifier or account-file
-upload. Each report includes a category hint: `crash`, `startup`, `network`,
-`youtube` or `other`; the receiver confirms it from the diagnostic content.
-Account names, login details, tokens/cookies, video IDs (including watch
-history identifiers), IPv4 addresses and Cast device names are removed before
-sending. Lines mentioning account/login/search data, Cast/Nest or credentials
-are dropped conservatively. The launcher reads diagnostic logs and the reporting
-preference; it never reads account, history, library or Cast identity files.
-Do not attach raw local logs to a public issue without checking them yourself.
+**When:** only after a crash, hang, failed start or sudden power loss. A normal
+exit sends nothing. On the next launch, `default.xex` sends one report before it
+opens the app.
 
-The destination is **https://tube360.hypermind.space/api/report**, operated for
-Tube360 by the project owner. HTTPS verifies certificates; uploads have a 64 KiB
-ceiling and a short network deadline. An offline report stays sanitized in
-`error-report.json` beside the app and retries on the next enabled launcher start.
-Only one pending report is retained locally. A short `T360-...` receipt code is
-shown for about four seconds after acceptance. This feature adds at most about
-six seconds under normal storage/display operation; no work runs per frame.
+**What is sent:** app version and build, console model/board as already known by
+the boot logs, the last screen, the error or last startup checkpoint, a category
+(`crash`, `startup`, `network`, `youtube` or `other`), up to about 300 recent log
+lines, and a random installation ID created by the app (not taken from the
+hardware). Before sending, the app removes IPv4/IPv6 addresses, video IDs, long
+identifiers, and whole lines that mention accounts, logins, searches, tokens,
+cookies, Cast/Nest devices, Wi-Fi, e-mail or user folders. It never reads your
+account, history, library or Cast files.
 
-The receiver sees the network source IP to enforce five requests per hour. It
-keeps only a salted hash and timestamps **in memory**, never an IP or its hash on
-disk. It stores sanitized diagnostics for **30 days**, at most 200 MiB total,
-removing the oldest first, and accepts at most 1,000 unique reports per UTC day.
-Only **crash/startup** signatures (confirmed category + error checkpoint + app
-version) seen from **three distinct installations within the retained 30-day
-window** can create a triage item. Repeated reports from one installation do not
-satisfy that threshold. Network errors (DNS/TLS/timeout/offline), YouTube refusals
-and other diagnostics only increment counters; their log bodies are discarded.
+**Where it goes:** `https://tube360-rank.tube360ultra.workers.dev/v1/report`, the
+Tube360 Ultra server (a Cloudflare Worker). Reports are **never** sent to the
+original Tube360 project. Uploads are limited to 64 KiB. The server keeps the
+fields above (not your IP address), accepts at most 5 reports a day per
+installation, and **deletes reports after 90 days**. Only the Tube360 Ultra
+maintainer can read them.
 
-Triage items go only to the explicitly configured **private** GitHub repository
-(`REPORT_TRIAGE_REPO`, intended destination `revive360/tube360-reports`). Without
-that variable and a token, nothing is posted. The receiver checks that the
-repository is private. One item per signature is updated with the retained report
-count, distinct installation count and latest sanitized log; older logs are
-replaced rather than added as comments. A separate single summary issue is
-updated once per UTC day with category/version counters for completed UTC days.
-It contains counters, never logs or installation IDs. Private GitHub items can
-remain beyond 30 days; receiver expiry does not delete GitHub content. Contact
-the project owner through [the repository](https://github.com/revive360/tube360)
-to request removal of an accidentally disclosed detail, quoting the receipt code.
+**Receipt code:** after a report is accepted, the console shows a `T360-…` code
+for a few seconds. Paste it in an
+[issue](https://github.com/samueljoseramosgomez/tube360-ultra/issues) so the
+report can be found.
 
-### Anonymous installation identifier
-
-On the first **enabled** launcher start, 128 random bits are generated using the
-existing system random generator and saved as `error-report-installation.txt`
-beside the app. The ID has no relationship to console model/serial, account,
-network address, MAC address or IP. It is sent only with an enabled report to
-count distinct installations. The receiver retains only its SHA-256 digest for
-crash/startup reports within the 30-day/200 MiB window. Neither the ID nor its
-digest is included in GitHub items. It lets the receiver link reports from that
-installation during the retention window; it is not proof of a physical console.
-Copying the whole app folder also copies the ID. To start with a new ID, delete
-that file **and any pending `error-report.json`**; a new random ID is generated
-on the next enabled start. Keep the ID when simply updating the app. If it cannot
-be saved, the launcher skips reporting rather than sending a new ID each time.
-Disabling reporting prevents ID generation and upload; an existing local ID can
-remain until you delete it.
-
-A normal sleep-timer power-down marks the session clean **before** calling the
-kernel. If that call unexpectedly returns, the marker is reopened so a subsequent
-crash is still detectable.
-
-To disable **before the app can open**, create an empty **`no-error-reports.txt`**
-next to **`default.xex`**. You can also turn off **Settings → Error reports**, or
-set **`error_reports=off`** in `settings.txt` in that folder. The file override wins;
-a missing setting means on. Disabling prevents all uploads, including a pending
-report. Delete local `error-report.json` too if you want to discard that pending
-copy permanently. Normal logs and the session marker remain local for diagnosis.
-
-Open source: [launcher collection and scrubber](../client/src/update/launcher_reports.hpp),
-[send policy](../client/src/update/launcher.cpp), [session marker](../client/src/boot_log.c),
-[receiver and deployment instructions](../tools/error-reports/README.md).
-The receiver repeats scrubbing as a second check. Neither the launcher nor
-receiver sends emails or other notifications to users.
+If the network is down, the sanitized report waits in `error-report.json` beside
+the app and is retried on the next launch. Reports are sent by `default.xex`, so
+they need the launcher from the 7.1.7 zip or later.
 
 ## Português
 
-A partir da 0.3.3, os **relatórios automáticos de erro vêm ligados**. O launcher
-abre um marcador persistente antes de chamar o app; abrir o app diretamente também
-cria o marcador. Uma saída normal o marca limpo. Falha de partida, crash,
-travamento ou falta de energia podem deixá-lo aberto. Na próxima abertura, o
-`default.xex` envia o diagnóstico antes do app. Assim é possível receber erros que
-acontecem antes da primeira tela, quando um botão dentro do app não funcionaria.
-Uma queda de energia pode ser confundida com crash.
+Desde a 7.1.7, os relatórios de erro do Tube360 Ultra vêm **ligados**. Desligue
+em **Configurações → Relatórios de erro** ou crie um arquivo vazio
+`no-error-reports.txt` junto do `default.xex`.
 
-Vão a versão/build, modelo/placa e desbloqueio que os boot logs já souberem
-(desconhecido continua desconhecido), última tela registrada, erro ou último passo
-de partida e cerca de 300 linhas recentes de diagnóstico. **Não vão** conta,
-credenciais, tokens/cookies, IDs de vídeos/histórico, IPv4 ou nomes de aparelhos
-Cast. A limpeza remove esses dados antes do envio e descarta linhas de conta,
-login, busca e Cast/Nest por precaução. Não são lidos arquivos de conta, histórico,
-biblioteca ou identidade Cast. Nunca publique logs brutos sem revisá-los.
+Só são enviados depois de uma falha, travamento, início com erro ou queda de
+energia, na próxima abertura. Contêm versão, modelo do console, última tela, o
+erro, uma categoria, até ~300 linhas de log e um ID aleatório da instalação. Antes
+de enviar, o app remove IPs, IDs de vídeo e linhas com conta, login, buscas,
+tokens, cookies, Cast/Nest, Wi-Fi ou e-mail. Vão **só** para o servidor do
+Tube360 Ultra (nunca para o projeto original), no máximo 5 por dia, e são
+apagados após **90 dias**. Só o mantenedor do Tube360 Ultra lê. O console mostra
+um código `T360-…` para colar num issue.
 
-O destino é **https://tube360.hypermind.space/api/report**, mantido para o Tube360
-pelo dono do projeto. Há HTTPS validado, teto de 64 KiB e prazo curto. Sem rede,
-um relatório já limpo fica em `error-report.json` e tenta de novo na próxima
-abertura com o recurso ligado. Só uma cópia pendente é mantida. O código de
-recibo `T360-...` aparece por cerca de quatro segundos; o acréscimo na partida é
-de até aproximadamente seis segundos com disco e vídeo funcionando normalmente.
-Não há trabalho por quadro.
+## Español
 
-O receptor usa o IP de origem só para limitar cinco pedidos por hora: hash com
-sal e horários ficam **apenas na memória**, nunca no disco. Guarda diagnósticos
-limpos por **30 dias**, até **200 MiB**, apagando os mais antigos; aceita até
-1.000 relatórios únicos por dia UTC. Só **crash/startup** podem gerar triagem,
-quando a mesma assinatura (categoria confirmada + ponto do erro + versão) vier de
-**três instalações distintas nos 30 dias retidos**. Repetições de uma instalação
-não completam esse limiar. Rede (DNS/TLS/timeout/sem rede), recusas do YouTube e
-outros diagnósticos só somam contadores; os seus logs não ficam armazenados.
-O launcher manda a dica `crash`, `startup`, `network`, `youtube` ou `other`, e o
-receptor confirma pelo conteúdo.
+Desde la 7.1.7, los informes de errores de Tube360 Ultra vienen **activados**.
+Apágalos en **Configuración → Informes de errores** o crea un archivo vacío
+`no-error-reports.txt` junto a `default.xex`.
 
-A triagem vai somente ao repositório **privado** configurado em
-`REPORT_TRIAGE_REPO` (destino previsto: `revive360/tube360-reports`). Sem essa
-variável e token, nada é postado. O receptor também verifica se o repositório é
-privado. Há um item por assinatura, atualizado com contagem, número de instalações
-e log limpo mais recente; o log antigo é substituído, sem comentário por envio.
-Uma única issue de resumo é atualizada uma vez por dia UTC, com contadores por
-categoria e versão dos dias UTC encerrados, sem logs ou IDs. Os itens privados
-podem durar mais de 30 dias; o prazo do receptor não os apaga. Peça remoção de um
-dado exposto por engano ao dono pelo repositório, mencionando o código de recibo.
-
-### Identificador anônimo da instalação
-
-Na primeira abertura do launcher com o recurso **ligado**, são gerados 128 bits
-aleatórios pelo gerador do sistema, salvos em `error-report-installation.txt` ao
-lado do app. O ID não deriva de modelo/serial do console, conta, rede, MAC ou IP.
-Ele só acompanha relatórios habilitados, para contar instalações distintas. Para
-crash/startup, o receptor guarda apenas seu SHA-256 dentro dos limites de
-30 dias/200 MiB. Nem ID nem hash vão ao GitHub. O hash permite associar relatórios
-da mesma instalação durante esse prazo; ele não comprova um console físico.
-Copiar a pasta inteira copia também o ID. Para trocar o ID, apague esse arquivo
-**e o `error-report.json` pendente**, se houver. Outro aleatório será gerado na
-próxima abertura habilitada. Preserve o ID em atualizações normais do app. Se não
-conseguir salvá-lo, o launcher pula o envio, evitando contar um novo ID a cada
-partida. Desligado não gera nem envia ID; um ID local existente fica até apagá-lo.
-
-O timer marca a sessão limpa **antes** de chamar o desligamento no kernel. Se a
-chamada retornar inesperadamente, reabre o marcador para detectar falhas futuras.
-
-Para desligar **sem abrir o app**, crie **`no-error-reports.txt`** vazio ao lado
-de **`default.xex`**. Também pode desligar em **Configurações → Relatórios de erro**
-ou salvar **`error_reports=off`** no `settings.txt` da mesma pasta. O arquivo tem
-prioridade; sem a chave, fica ligado. Desligado não envia nem a cópia pendente;
-apague `error-report.json` se quiser descartá-la permanentemente. Logs e marcador
-continuam só no aparelho. O código da coleta, da limpeza, do envio e do receptor
-está nos links acima. O receptor repete a limpeza antes de armazenar.
+Solo se envían después de un fallo, cuelgue, arranque con error o corte de luz,
+la siguiente vez que abres la app. Incluyen versión, modelo de consola, última
+pantalla, el error, una categoría, hasta ~300 líneas del registro y un ID
+aleatorio de la instalación. Antes de enviarlo, la app borra IPs, IDs de video y
+las líneas que mencionan cuenta, inicio de sesión, búsquedas, tokens, cookies,
+Cast/Nest, Wi-Fi o correo. Van **solo** al servidor de Tube360 Ultra (nunca al
+proyecto original), como máximo 5 al día, y se borran a los **90 días**. Solo
+los lee el responsable de Tube360 Ultra. La consola muestra un código `T360-…`
+para pegarlo en un issue.
