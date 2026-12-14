@@ -5,10 +5,7 @@
 <h3 align="center">An unofficial, community-made version of <a href="https://github.com/revive360/tube360">Tube360</a> with an animated interface, a music hub, levels and more.</h3>
 
 > [!IMPORTANT]
-> ### 🙏 Based on Tube360 by Pedro Henrique Quadro
-> **Replay 360 Ultra is built on [Tube360](https://github.com/revive360/tube360)**, the native YouTube app for Xbox 360 created by **Pedro Henrique Quadro** ([Revive360](https://github.com/revive360) · [website](https://tube360.hypermind.space)), MIT licensed. The core of the app — playback, your YouTube account, YouTube Music, Shorts, Cast, the phone remote, SponsorBlock, comments, signed updates from the console, 4:3/SD support and the four languages — is **his work**. This repository keeps his full commit history.
->
-> Replay 360 Ultra is **not** the official version and is not endorsed by him. If you want the original, get it at **[github.com/revive360/tube360](https://github.com/revive360/tube360)**. Problems with Ultra go to [this repo's issues](https://github.com/samueljoseramosgomez/tube360-ultra/issues), not his.
+> 🙏 **Based on [Tube360](https://github.com/revive360/tube360) by Pedro Henrique Quadro** ([Revive360](https://github.com/revive360) · [website](https://tube360.hypermind.space)). The core of the app is his work; Replay 360 Ultra is an unofficial version, not endorsed by him. Problems go to [this repo's issues](https://github.com/samueljoseramosgomez/tube360-ultra/issues).
 
 <p align="center">
   <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest"><img src="https://img.shields.io/github/v/release/samueljoseramosgomez/tube360-ultra?style=for-the-badge&color=ff0f3c&label=%F0%9F%9A%80%20latest" alt="Latest release"></a>
