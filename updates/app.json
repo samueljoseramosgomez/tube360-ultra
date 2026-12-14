@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61604,
-  "version": "7.1.4",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1.4/tube360.xex",
-  "size": 16510976,
-  "sha256": "ef068ef2ee093694f0d8d436430a6dfe82bfa51df53b05f5c3b48e9a3f980713",
+  "build": 61605,
+  "version": "7.1.5",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1.5/tube360.xex",
+  "size": 16531456,
+  "sha256": "15e40e4d13183db98567097ac641bbe20064655f5da349ae52a6aa7ef028c056",
   "notes": {
-    "en": "Moods and genres as color tiles, with For you now: four big cards picked by the time of day.",
-    "pt": "Humores e gêneros em blocos coloridos, com Para você agora: quatro cartões grandes escolhidos pela hora do dia.",
-    "es": "Ánimos y géneros en mosaicos de color, con Para ti ahora: cuatro tarjetas grandes elegidas según la hora del día."
+    "en": "Weekly music challenges: 4 goals every Monday with XP, and a weekly chest with a gold sticker.",
+    "pt": "Desafios semanais de música: 4 metas toda segunda com EXP, e um baú semanal com figurinha dourada.",
+    "es": "Retos semanales de música: 4 metas cada lunes con EXP, y un cofre semanal con pegatina dorada."
   }
 }

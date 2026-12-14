@@ -453,6 +453,27 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(MusicTopAlbum, "Top 5 & Album", "Top 5 e Álbum", "Top 5 y Álbum") \
   X(MusicGuestSave, "Sign in to save your XP", "Entre para salvar sua EXP", "Inicia sesión para guardar tu EXP") \
   X(MusicForYouNow, "For you now", "Para você agora", "Para ti ahora") \
+  X(MusicWeekly, "Weekly challenges", "Desafios da semana", "Retos de la semana") \
+  X(MusicWeeklySub, "%d of 4 done · %d days left", "%d de 4 completos · faltam %d dias", "%d de 4 completos · quedan %d días") \
+  X(MusicWeeklyEnds, "Ends Sunday · %d days left", "Termina no domingo · faltam %d dias", "Terminan el domingo · quedan %d días") \
+  X(MusicWeeklyHint, "Finish all 4 to open the weekly chest", "Complete os 4 para abrir o baú semanal", "Completa los 4 para abrir el cofre semanal") \
+  X(MusicWeeklyChest, "Weekly chest: gold sticker + %d XP", "Baú semanal: figurinha dourada + %d EXP", "Cofre semanal: pegatina dorada + %d EXP") \
+  X(MusicWeeklyGold, "You have %d gold stickers", "Você tem %d figurinhas douradas", "Tienes %d pegatinas doradas") \
+  X(MusicWeeklyLeft, "%d of 4 done", "%d de 4 completos", "%d de 4 completos") \
+  X(MusicWeeklyWon, "Earned %d XP", "Ganhou %d EXP", "Ganado %d EXP") \
+  X(MusicWeeklyGo, "Go to challenge", "Ir ao desafio", "Ir al reto") \
+  X(MusicWeeklyDone, "Challenge done: ", "Desafio concluído: ", "Reto completado: ") \
+  X(MusicWeeklyOpen, "Weekly chest open! Gold sticker", "Baú semanal aberto! Figurinha dourada", "¡Cofre semanal abierto! Pegatina dorada") \
+  X(MusicWeeklyAll, "All done · chest open", "Tudo feito · baú aberto", "Todo completo · cofre abierto") \
+  X(MusicMoodsGenres, "Moods & genres", "Humores e gêneros", "Ánimo y géneros") \
+  X(MusicW0, "Listen to %d different songs", "Ouça %d músicas diferentes", "Escucha %d canciones distintas") \
+  X(MusicW0How, "Each song counts once (30 s or more)", "Cada música conta uma vez (30 s ou mais)", "Cada canción cuenta una vez (30 s o más)") \
+  X(MusicW1, "Open %d moods or genres", "Abra %d humores ou gêneros", "Abre %d ánimos o géneros") \
+  X(MusicW1How, "Different ones, from Moods & genres", "Diferentes, em Humores e gêneros", "Distintos, desde Ánimo y géneros") \
+  X(MusicW2, "Get %d right in Guess the song", "Acerte %d em Adivinhe a música", "Acierta %d en Adivina la canción") \
+  X(MusicW2How, "Every right answer counts", "Todo acerto conta", "Cada acierto cuenta") \
+  X(MusicW3, "Listen to music on %d days", "Ouça música em %d dias", "Escucha música %d días") \
+  X(MusicW3How, "One song a day is enough", "Uma música por dia basta", "Basta con una canción al día") \
   X(MusicNowMorning, "To start the day", "Para começar o dia", "Para empezar el día") \
   X(MusicNowAfternoon, "For this afternoon", "Para esta tarde", "Para esta tarde") \
   X(MusicNowEvening, "For tonight", "Para esta noite", "Para esta noche") \

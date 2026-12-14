@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61605,
+   "version": "7.1.5",
+   "notes": {
+    "en": "Weekly music challenges: 4 goals every Monday with XP, and a weekly chest with a gold sticker.",
+    "pt": "Desafios semanais de música: 4 metas toda segunda com EXP, e um baú semanal com figurinha dourada.",
+    "es": "Retos semanales de música: 4 metas cada lunes con EXP, y un cofre semanal con pegatina dorada."
+   }
+  },
+  {
    "build": 61604,
    "version": "7.1.4",
    "notes": {

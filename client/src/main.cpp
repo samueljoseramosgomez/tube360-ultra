@@ -4223,11 +4223,26 @@ int run(int argc, char** argv) {
     for (size_t i = 0; i < opts.size(); ++i) if (opts[i].id == right.id) mg.right = (int)i;
     gamePlay(right);
   };
+  // 7.1.5: retos de la semana: da la EXP de cada reto completo y abre el cofre (pegatina dorada) al completar los 4
+  auto weeklyCheck = [&]() {
+    const int got = musicStats.claim();
+    if (!got) return;
+    static const K names[4] = {K::MusicW0, K::MusicW1, K::MusicW2, K::MusicW3};
+    for (int i = 0; i < 4; ++i) if ((got >> i) & 1) {
+      progress.add(musichub::Stats::WEEK_XP[i], prog::R_MUSIC, 15);
+      char b[160]; std::snprintf(b, sizeof b, tr(names[i]), musichub::Stats::WEEK_GOAL[i]);
+      toast = std::string(tr(K::MusicWeeklyDone)) + b; toastUntil = SDL_GetTicks() + 4000;
+    }
+    if (got & 16) { progress.add(musichub::Stats::CHEST_XP, prog::R_MUSIC, 16); toast = tr(K::MusicWeeklyOpen); toastUntil = SDL_GetTicks() + 5000; }
+    uiSound.play(uisound::UPD_READY); musicStats.save();
+    LOG("musica retos: premio %d (%d de 4)", got, musicStats.weekDone());
+  };
   auto quizAnswer = [&](int pick) {
     if (mg.answerAt) return;
     mg.answerAt = SDL_GetTicks(); mg.picked4 = pick; mg.timeUp = pick < 0;
     if (pick == mg.right) {
       ++mg.streak; musicStats.best = std::max(musicStats.best, mg.streak); musicStats.dirty = true;
+      musicStats.roll(musicDay()); ++musicStats.wQuiz; weeklyCheck();
       mg.gained = musicStats.grant(std::min(5 * mg.streak, 25), musicDay()); progress.add(mg.gained, prog::R_MUSIC, 12);
       uiSound.play(uisound::UPD_READY, 1 + .05f * std::min(mg.streak, 6));
     } else { mg.streak = 0; mg.shakeAt = mg.answerAt; uiSound.play(uisound::BUMP); }
@@ -4284,6 +4299,8 @@ int run(int argc, char** argv) {
       mg.endless = true; mg.endlessMs = 0;
     } else if (what == 6) {  // panel Top 5 y Álbum
       fresh(musichub::BOARD); hub.col = 0; hub.topSel = 0; hub.albumSel = 0; hub.boardRing.x = -1;
+    } else if (what == 7) {  // 7.1.5: retos de la semana
+      fresh(musichub::WEEKLY); hub.col = 0; hub.boardRing.x = -1;
     } else if (what == 4) {
       const auto top = musicStats.top(5);
       if ((size_t)arg >= top.size()) return noSongs();
@@ -4299,16 +4316,21 @@ int run(int argc, char** argv) {
     auto move = [&](int& v, int nv, int n) { if (nv >= 0 && nv < n) { v = nv; uiSound.play(uisound::MOVE, 1 + v * .04f); return true; } return false; };
     auto bump = [&]() { hub.bumpAt = t; uiSound.play(uisound::BUMP); };
     const bool stacked = musichub::bandLayout(g).stacked;
-    if (hub.row == 0) {
+    if (hub.row == 2) {  // 7.1.5: franja de retos de la semana, debajo de todo el centro
+      if (u) { hub.row = stacked ? 1 : 0; uiSound.play(uisound::MOVE); }
+      if (d) return 1;
+      if (l || r) bump();
+      if (a) hubAction(7, 0);
+    } else if (hub.row == 0) {
       if (u) return -1;
-      if (d) { if (stacked) { hub.row = 1; uiSound.play(uisound::MOVE); } else return 1; }
+      if (d) { hub.row = stacked ? 1 : 2; uiSound.play(uisound::MOVE); }
       if (r) { if (stacked) bump(); else { hub.row = 1; hub.game = 0; uiSound.play(uisound::MOVE); } }
       if (l) bump();
       if (a) hubAction(0, 0);
       if (x) { ++hub.mixShift; uiSound.play(uisound::SELECT); }
     } else {
       if (u) { if (stacked) { hub.row = 0; uiSound.play(uisound::MOVE); } else return -1; }
-      if (d) return 1;
+      if (d) { hub.row = 2; uiSound.play(uisound::MOVE); }
       if (l && !move(hub.game, hub.game - 1, 4)) { if (stacked) bump(); else { hub.row = 0; uiSound.play(uisound::MOVE); } }
       if (r && !move(hub.game, hub.game + 1, 4)) bump();
       if (a) hubAction(hub.game == 3 ? 6 : 1 + hub.game, 0);
@@ -4336,11 +4358,31 @@ int run(int argc, char** argv) {
     }
     hub.topSel = std::clamp(hub.topSel, 0, std::max(0, topN - 1));
   };
+  // Retos de la semana: arriba/abajo eligen el reto, A lleva a hacerlo.
+  auto weeklyInput = [&](bool u, bool d, bool a) {
+    const uint64_t t = SDL_GetTicks();
+    if ((u && hub.col == 0) || (d && hub.col == 3)) { hub.bumpAt = t; uiSound.play(uisound::BUMP); }
+    else if (u || d) { hub.col += d ? 1 : -1; uiSound.play(uisound::MOVE, 1 + hub.col * .04f); }
+    if (!a) return;
+    if (hub.col == 2) { hubAction(2, 0); return; }  // Adivina la canción
+    mg.mode = musichub::NONE;
+    if (hub.col == 1) { nav.open(navWorker, settings.lang, "chip", std::string("FEmusic_moods_and_genres||") + tr(K::MusicMoodsGenres), "", true); nav.refreshLocal(g, settings.lang); uiSound.play(uisound::SELECT); }
+    else hubAction(0, 0);  // canciones y días: tu mezcla de hoy
+  };
   auto openNav = [&](const std::string& kind, const std::string& id = "", const std::string& q = "", bool music = false, yt::search::Filters filters = {}) {
     if (screen != NAV) { navReturn = screen == SEARCH ? searchBack : screen; navReturnRail = railFocus; nav.pages.clear(); }
     nav.signedIn=account.signedIn();
     nav.open(navWorker, settings.lang, kind, id, q, music, filters);
     nav.refreshLocal(g,settings.lang); screen = NAV; railFocus = false;
+    if (kind == "chip") {  // 7.1.5: reto "abre ánimos o géneros": cuenta cada ánimo/género distinto (por su nombre)
+      const bool mood = id.rfind("FEmusic_moods_and_genres_category|", 0) == 0 || id.rfind("FEmusic_home|", 0) == 0;
+      const auto bar = id.rfind('|');
+      LOG("musica retos: chip %.40s (%s)", id.c_str(), mood ? "animo" : "otro");
+      if (mood && bar != std::string::npos) {
+        std::string key = id.substr(bar + 1); for (auto& c : key) c = (char)std::tolower((unsigned char)c);
+        musicStats.explore(key, musicDay()); weeklyCheck(); musicStats.save();
+      }
+    }
   };
   auto openChannelForVideo = [&](const std::string& id) {
     if (screen != NAV) { navReturn = screen; navReturnRail = railFocus; nav.pages.clear(); }
@@ -4947,7 +4989,7 @@ int run(int argc, char** argv) {
           { std::string ls; for (const auto& sh : hp.shelves) { if (!ls.empty()) ls += " | "; ls += sh.title + "(" + std::to_string(int(musicShelfStyle(hp, int(&sh - hp.shelves.data())))) + ")"; } LOG("musica inicio: estantes %s", ls.c_str()); }
           if (hp.zone == 3 && hp.shelf == base) { hp.zone = 4; hubZone = 4; hub.open = 1; }  // el foco empieza en el centro
         }
-        if (hp.zone == 4 && hubZone != 4) { hub.row = hubZone == 3 && hp.shelf >= base && musichub::bandLayout(g).stacked ? 1 : 0; hub.ring.x = -1; }
+        if (hp.zone == 4 && hubZone != 4) { hub.row = hubZone == 3 && hp.shelf >= base ? 2 : 0; hub.ring.x = -1; }  // desde los estantes: a la franja de retos
         hubZone = hp.zone;
         const float want = hp.zone == 3 && hp.shelf >= base ? 0.f : 1.f;
         hub.open += (want - hub.open) * ui::ease(.25f);
@@ -4990,7 +5032,7 @@ int run(int argc, char** argv) {
               if (!h.sticker) { char b[96]; std::snprintf(b, sizeof b, tr(K::MusicComboUp), h.comboUp); toast = b; toastUntil = now + 3000; }
               progress.add(musicStats.grant(h.comboUp == 2 ? 5 : 10, day), prog::R_MUSIC, 10);
             }
-            musicStats.save();
+            weeklyCheck(); musicStats.save();
             LOG("musica hub: %s (semana %d, combo x%d, racha %d)", playing.id.c_str(), musicStats.week, musicStats.combo, musicStats.streak);
           }
         }
@@ -5510,6 +5552,7 @@ int run(int argc, char** argv) {
         else if (a || r) discoverNext(true);
         else if (x || l) discoverNext(false);
       } else if (mg.mode == musichub::BOARD) boardInput(l, r, u, d, a);
+      else if (mg.mode == musichub::WEEKLY) weeklyInput(u, d, a);
       else if (mg.mode == musichub::QUIZ) {
         if (!mg.answerAt) {
           const int before = mg.sel;
@@ -9083,6 +9126,8 @@ int run(int argc, char** argv) {
       if (mg.mode == musichub::DISCOVER) musichub::drawDiscover(g, mg, settings.lang, now, mg.played, loading, ts, cv);
       else if (mg.mode == musichub::BOARD) { musichub::HubInfo hi; hi.lang = settings.lang; hi.now = now; hi.t = ts; hi.weekLeft = musichub::weekDaysLeft(musicDay());
         musichub::drawBoard(g, hub, hi, musicStats, mg.at, cv); musichub::hints(g, {{"A", XA, tr(K::MusicListen)}, {"B", XB, tr(K::Back)}}); }
+      else if (mg.mode == musichub::WEEKLY) { musichub::HubInfo hi; hi.lang = settings.lang; hi.now = now; hi.t = ts; hi.weekLeft = musichub::weekDaysLeft(musicDay());
+        musicStats.roll(musicDay()); musichub::drawWeekly(g, hub, hi, musicStats, mg.at); musichub::hints(g, {{"A", XA, tr(K::MusicWeeklyGo)}, {"B", XB, tr(K::Back)}}); }
       else if (mg.mode == musichub::QUIZ) musichub::drawQuiz(g, mg, settings.lang, now, std::max(0.f, float(musichub::QUIZ_MS) - mg.played), loading && !mg.answerAt, ts);
     }
     if (accountsPanel) {  // 7.1: Cuentas

@@ -1488,8 +1488,8 @@ struct ProgressUI {
         const string amount = "+" + std::to_string(cur.xp) + " " + tr(K::ProgXp);
         string why = tr(reasonKey(cur.why));
         if (cur.why == prog::R_MUSIC && cur.item >= 10) {  // 7.1: juegos y combo de la Música
-            static const K mk[5] = {K::MusicXpCombo, K::MusicDiscover, K::MusicQuiz, K::MusicRadio, K::MusicAlbum};
-            why = tr(mk[std::min(cur.item - 10, 4)]);
+            static const K mk[7] = {K::MusicXpCombo, K::MusicDiscover, K::MusicQuiz, K::MusicRadio, K::MusicAlbum, K::MusicWeekly, K::MusicWeekly};  // 15 reto, 16 cofre
+            why = tr(mk[std::min(cur.item - 10, 6)]);
         }
         if (cur.why == prog::R_PASS) why = fmtN(tr(K::ProgPassReward), cur.item);
         if (cur.why == prog::R_MISSION && cur.item == 3) why = tr(K::ProgWhyMissionAll);

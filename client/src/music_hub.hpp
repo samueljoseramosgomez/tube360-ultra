@@ -44,6 +44,8 @@ struct Stats {
   std::vector<Song> songs, liked;
   std::map<std::string, int> prevRank;
   std::map<std::string, Artist> artists;
+  // 7.1.5: retos de la semana (días escuchados como bits lun..dom, aciertos, ánimos abiertos, premios cobrados: bits 0-3 retos, 4 cofre)
+  int wDays = 0, wQuiz = 0, wClaim = 0, gold = 0; std::set<std::string> wMoods;
 
   void open(const std::string& file) {
     if (file == path) return;
@@ -64,6 +66,8 @@ struct Stats {
       else if (v[0] == "s" && v.size() >= 5) songs.push_back({str(2), str(3), str(4), str(5), num(1)});
       else if (v[0] == "l" && v.size() >= 4) liked.push_back({str(1), str(2), str(3), str(4), 0});
       else if (v[0] == "r" && v.size() >= 3) prevRank[str(2)] = num(1);
+      else if (v[0] == "c") { wDays = num(1); wQuiz = num(2); wClaim = num(3); gold = num(4); }
+      else if (v[0] == "e" && v.size() >= 2) wMoods.insert(str(1));
       else if (v[0] == "a" && v.size() >= 5) { Artist a; a.plays = num(1); a.sticker = num(2) != 0; a.name = str(4); a.songId = str(5); a.image = str(6); artists[str(3)] = a; }
     }
     std::fclose(f);
@@ -76,6 +80,8 @@ struct Stats {
       for (const auto& s : songs) std::fprintf(f, "s\t%d\t%s\t%s\t%s\t%s\n", s.plays, s.id.c_str(), s.title.c_str(), s.artist.c_str(), s.image.c_str());
       for (const auto& s : liked) std::fprintf(f, "l\t%s\t%s\t%s\t%s\n", s.id.c_str(), s.title.c_str(), s.artist.c_str(), s.image.c_str());
       for (const auto& r : prevRank) std::fprintf(f, "r\t%d\t%s\n", r.second, r.first.c_str());
+      std::fprintf(f, "c\t%d\t%d\t%d\t%d\n", wDays, wQuiz, wClaim, gold);
+      for (const auto& m : wMoods) std::fprintf(f, "e\t%s\n", m.c_str());
       for (const auto& a : artists) std::fprintf(f, "a\t%d\t%d\t%s\t%s\t%s\t%s\n", a.second.plays, a.second.sticker ? 1 : 0, a.first.c_str(), a.second.name.c_str(), a.second.songId.c_str(), a.second.image.c_str());
       if (std::fclose(f) == 0) { std::remove(path.c_str()); std::rename(tmp.c_str(), path.c_str()); }
     }
@@ -95,7 +101,26 @@ struct Stats {
     prevRank.clear();
     if (week == w - 1) { const auto t = top(5); for (size_t i = 0; i < t.size(); ++i) prevRank[t[i].id] = int(i) + 1; }
     songs.clear(); week = w; dirty = true;
+    wDays = wQuiz = wClaim = 0; wMoods.clear();
   }
+  // Retos de la semana: 0 canciones distintas, 1 ánimos/géneros abiertos, 2 aciertos en Adivina, 3 días escuchando.
+  static constexpr int WEEK_GOAL[4] = {25, 3, 10, 5}, WEEK_XP[4] = {60, 40, 50, 80}, CHEST_XP = 150;
+  int weekVal(int i) const {
+    int v = i == 0 ? (int)songs.size() : i == 1 ? (int)wMoods.size() : i == 2 ? wQuiz : 0;
+    if (i == 3) for (int b = 0; b < 7; ++b) v += (wDays >> b) & 1;
+    return std::min(v, WEEK_GOAL[i]);
+  }
+  int weekDone() const { int n = 0; for (int i = 0; i < 4; ++i) n += weekVal(i) >= WEEK_GOAL[i]; return n; }
+  int weekXpLeft() const { int n = (wClaim & 16) ? 0 : CHEST_XP; for (int i = 0; i < 4; ++i) if (!((wClaim >> i) & 1)) n += WEEK_XP[i]; return n; }
+  // Premios recién ganados: bits 0-3 retos, 4 cofre (pegatina dorada).
+  int claim() {
+    int got = 0;
+    for (int i = 0; i < 4; ++i) if (!((wClaim >> i) & 1) && weekVal(i) >= WEEK_GOAL[i]) { wClaim |= 1 << i; got |= 1 << i; }
+    if ((wClaim & 15) == 15 && !(wClaim & 16)) { wClaim |= 16; ++gold; got |= 16; }
+    if (got) dirty = true;
+    return got;
+  }
+  void explore(const std::string& mood, int day) { roll(day); if (!mood.empty() && mood.size() < 80 && wMoods.size() < 64 && wMoods.insert(clean(mood)).second) dirty = true; }
   // Racha de días escuchando que sigue viva (ayer o hoy).
   int liveStreak(int day) const { return lastDay == day || lastDay == day - 1 ? streak : 0; }
   int liveCombo(uint64_t now) const { return lastSongAt && now - lastSongAt <= 15 * 60 * 1000 ? combo : 1; }
@@ -104,7 +129,7 @@ struct Stats {
   struct Heard { bool sticker = false, newDay = false; int comboUp = 0; std::string artist; };
   Heard heard(const std::string& id, const std::string& title, const std::string& artist, const std::string& image,
               const std::string& key, int day, uint64_t now) {
-    Heard h; roll(day);
+    Heard h; roll(day); wDays |= 1 << ((day + 3) % 7);
     if (lastDay != day) { streak = lastDay == day - 1 ? streak + 1 : 1; lastDay = day; h.newDay = true; }
     auto it = std::find_if(songs.begin(), songs.end(), [&](const Song& s) { return s.id == id; });
     if (it == songs.end()) { songs.push_back({id, clean(title), clean(artist), clean(image), 0}); it = songs.end() - 1; }
@@ -145,7 +170,7 @@ struct Stats {
 };
 
 // ---------------------------------------------------------------- estado de la interfaz
-enum Mode { NONE, DISCOVER, QUIZ, BOARD };  // BOARD: panel Top 5 y Álbum
+enum Mode { NONE, DISCOVER, QUIZ, BOARD, WEEKLY };  // BOARD: panel Top 5 y Álbum; WEEKLY: retos de la semana
 struct Game {
   int mode = NONE; uint64_t at = 0; bool audio = false;  // audio: el juego usa el reproductor (vista previa)
   std::vector<Song> pool; size_t idx = 0; int likes = 0; std::vector<Song> picked; uint64_t cardAt = 0, playAt = 0;
@@ -194,7 +219,10 @@ struct HubInfo {
 constexpr int ALBUM_SLOTS = 8;
 
 // Banda compacta (7.1.1): a la izquierda la mezcla del día; a la derecha (o debajo en 4:3 / texto grande) cuatro accesos.
-struct BandLayout { float heroH, tileH, gap = 12; bool stacked; float heroW(float w) const { return stacked ? w : (w - gap) * 1.15f / 2.15f; } float total() const { return stacked ? heroH + gap + tileH : heroH; } };
+struct BandLayout { float heroH, tileH, gap = 12; bool stacked; float stripH = 0;  // stripH: franja de retos de la semana (7.1.5)
+  float heroW(float w) const { return stacked ? w : (w - gap) * 1.15f / 2.15f; }
+  float stripY() const { return (stacked ? heroH + gap + tileH : heroH) + gap; }
+  float total() const { return stripY() + stripH; } };
 inline bool guestMode = false;  // 7.1.3: sin sesión, el centro muestra "Inicia sesión para guardar tu EXP" (Y)
 inline float tileIconH() { return ui::large ? 26.f : 22.f; }
 inline int tileFont(bool stacked) { return stacked && ui::large ? ui::F_SMALL : ui::F_BODY; }
@@ -205,6 +233,7 @@ inline BandLayout bandLayout(gfx::Gfx& g) {
   const float lh = g.fonts[ui::F_TINY].lineH + 3 + g.fonts[ui::F_H2].lineH + 10 + std::ceil(g.fonts[ui::F_SMALL].lineH) + 14 + (guestMode ? g.fonts[ui::F_TINY].lineH + 8 : 0.f);
   L.heroH = std::max(ui::large ? 132.f : 118.f, std::ceil(lh + 28));
   if (!L.stacked) L.heroH = L.tileH = std::max(L.heroH, L.tileH);
+  L.stripH = std::max(54.f, std::ceil(g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_TINY].lineH + 18));
   return L;
 }
 inline float hubHeight(gfx::Gfx& g) { return bandLayout(g).total(); }
@@ -215,6 +244,16 @@ inline void flame(gfx::Gfx& g, float cx, float cy, float s, double t) {
   progui::circle(g, cx, cy - s * (.18f + k), s * .32f, rgb(0xff9f0a));
   progui::circle(g, cx, cy + s * .22f, s * .27f, rgb(0xffd23f));
 }
+// Trofeo de los retos: cuadro naranja con una copa blanca.
+inline void trophy(gfx::Gfx& g, float x, float y, float s) {
+  gfx::vgrad(g, x, y, s, s, rgb(0xffb23f), rgb(0xff5a36), s * .24f);
+  const float cx = x + s / 2;
+  gfx::rect(g, cx - s * .24f, y + s * .2f, s * .48f, s * .3f, ui::TEXT, s * .12f);
+  progui::circle(g, cx - s * .25f, y + s * .3f, s * .08f, ui::TEXT); progui::circle(g, cx + s * .25f, y + s * .3f, s * .08f, ui::TEXT);
+  gfx::rect(g, cx - s * .05f, y + s * .48f, s * .1f, s * .16f, ui::TEXT);
+  gfx::rect(g, cx - s * .18f, y + s * .64f, s * .36f, s * .1f, ui::TEXT, s * .04f);
+}
+inline const uint32_t WEEK_COLOR[4] = {0xff6a3d, 0x7c6cff, 0x3fd38a, 0xffcf3f};
 inline void deltaMark(gfx::Gfx& g, int d, float rx, float y, i18n::Lang lang) {  // texto alineado a la derecha en rx
   const std::string ds = d == 99 ? std::string(i18n::get(lang, K::MusicNewEntry)) : d > 0 ? std::to_string(d) : d < 0 ? std::to_string(-d) : "=";
   const Color dc = d == 99 ? ui::A1 : d > 0 ? rgb(0x4ade80) : d < 0 ? rgb(0xf87171) : ui::FAINT;
@@ -339,6 +378,34 @@ inline void drawHub(gfx::Gfx& g, Hub& hub, const HubInfo& in, const Stats& st, f
         gfx::text(g, ui::F_BADGE, gfx::ellipsize(g, ui::F_BADGE, buf, cw - 2 * pad), cx + pad, sy, ui::MUTED);
       }
     }
+  }
+  // ---------------- retos de la semana (7.1.5): trofeo, título, avance y 4 barritas con la EXP que queda
+  {
+    const float sy = y + L.stripY(), h = L.stripH, pad = 14, ic = h - 20;
+    if (focus && hub.row == 2) ringTo(g, hub, hub.ring, in.now, x, sy, w, h, 14);
+    gfx::rect(g, x, sy, w, h, rgb(0x16161b), 14);
+    trophy(g, x + pad, sy + 10, ic);
+    const float tx = x + pad + ic + 14;
+    const int done = st.weekDone();
+    float right = x + w - pad;
+    std::string xp;
+    if (st.wClaim & 16) xp = tr(K::MusicWeeklyAll); else { std::snprintf(buf, sizeof buf, "+%d %s", st.weekXpLeft(), tr(K::ProgXp)); xp = buf; }
+    const float xw = gfx::textWidth(g, ui::F_SMALL, xp), bw = ui::large ? 30.f : 34.f, bars = 4 * bw + 3 * 6;
+    if (right - xw - 18 - bars - tx > 250) {
+      gfx::text(g, ui::F_SMALL, xp, right, sy + (h - g.fonts[ui::F_SMALL].lineH) / 2, (st.wClaim & 16) ? rgb(0x4ade80) : gold, 2);
+      right -= xw + 18;
+      for (int i = 0; i < 4; ++i) {
+        const float bx = right - bars + i * (bw + 6), by = sy + h / 2 - 4;
+        const float f = float(st.weekVal(i)) / Stats::WEEK_GOAL[i];
+        gfx::rect(g, bx, by, bw, 8, rgb(0x2c2c33), 4);
+        if (f > 0) gfx::rect(g, bx, by, std::max(8.f, bw * f), 8, f >= 1 ? rgb(0x3fd38a) : rgb(WEEK_COLOR[i]), 4);
+      }
+      right -= bars + 16;
+    }
+    const float tw = right - tx, lk = g.fonts[ui::F_KEY].lineH, lt = g.fonts[ui::F_TINY].lineH, ty = sy + (h - lk - lt) / 2;
+    gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, tr(K::MusicWeekly), tw), tx, ty, white);
+    std::snprintf(buf, sizeof buf, tr(K::MusicWeeklySub), done, in.weekLeft);
+    gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, buf, tw), tx, ty + lk, ui::MUTED);
   }
 }
 
@@ -579,6 +646,84 @@ inline void drawQuiz(gfx::Gfx& g, const Game& m, i18n::Lang lang, uint64_t now, 
     gfx::text(g, ui::F_KEY, buf, rx + rowW, cy - g.fonts[ui::F_KEY].lineH / 2 - r - 4, rgb(0xffd23f), 2);
   }
   hints(g, {{"A", XA, tr(K::MusicAnswer)}, {"B", XB, tr(K::Back)}});
+}
+
+// Panel "Retos de la semana" (7.1.5): 4 retos con barra y premio, y el cofre semanal (hub.col = reto elegido).
+inline void drawWeekly(gfx::Gfx& g, Hub& hub, const HubInfo& in, const Stats& st, uint64_t openAt) {
+  auto tr = [&](K k) { return i18n::get(in.lang, k); };
+  char buf[192];
+  const float kin = ui::reduced() ? 1.f : easeOut(float(in.now - openAt) / 260.f);
+  gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, .9f * kin});
+  gfx::vgrad(g, 0, 0, ui::W, ui::H * .6f, ui::alpha(rgb(0xffb23f), .14f * kin), ui::alpha(rgb(0xffb23f), 0));
+  gfx::Shift sh(g, 0, (1 - kin) * 24, kin);
+  const Color gold = rgb(0xffd23f), white = ui::TEXT, green = rgb(0x4ade80);
+  const float x = ui::narrow ? 36.f : 150.f, w = ui::W - 2 * x, pad = ui::narrow ? 22.f : 28.f;
+  const float hintsTop = ui::H - 54 - (ui::large ? 10 : 0) - 10;
+  const float titleH = g.fonts[ui::F_H2].lineH, subH = g.fonts[ui::F_SMALL].lineH, nameH = g.fonts[ui::F_BODY].lineH, howH = g.fonts[ui::F_TINY].lineH;
+  float rowH = std::max(60.f, std::ceil(nameH + howH + 6 + 8 + 18));
+  const float chestH = std::max(56.f, std::ceil(g.fonts[ui::F_SMALL].lineH + howH + 22)), headH = 26 + titleH + subH + 14, gap = 10;
+  float h = headH + 4 * (rowH + gap) + chestH + pad;
+  const float maxH = hintsTop - 16;
+  if (h > maxH) { rowH = std::max(nameH + howH + 14, rowH - (h - maxH) / 4); h = headH + 4 * (rowH + gap) + chestH + pad; }
+  const float py = std::max(12.f, (hintsTop - h) / 2);
+  gfx::rect(g, x, py, w, h, rgb(0x1b1b1f), 22);
+  gfx::rect(g, x + pad, py + 16, 48, 4, ui::A1, 2);
+  const float hy = py + 26;
+  std::snprintf(buf, sizeof buf, tr(K::MusicWeeklyEnds), in.weekLeft);
+  const float endsW = gfx::textWidth(g, ui::F_SMALL, buf);
+  const float tw = gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, tr(K::MusicWeekly), w - 2 * pad), x + pad, hy, white);
+  if (tw + endsW + 24 < w - 2 * pad) gfx::text(g, ui::F_SMALL, buf, x + w - pad, hy + (titleH - subH) / 2 + 2, gold, 2);
+  gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, tr(K::MusicWeeklyHint), w - 2 * pad), x + pad, hy + titleH, ui::MUTED);
+  static const K names[4] = {K::MusicW0, K::MusicW1, K::MusicW2, K::MusicW3}, hows[4] = {K::MusicW0How, K::MusicW1How, K::MusicW2How, K::MusicW3How};
+  float ry = py + headH;
+  for (int i = 0; i < 4; ++i, ry += rowH + gap) {
+    const int val = st.weekVal(i), goal = Stats::WEEK_GOAL[i]; const bool done = val >= goal;
+    const float rx = x + pad, rw = w - 2 * pad;
+    if (hub.col == i) ringTo(g, hub, hub.boardRing, in.now, rx, ry, rw, rowH, 14);
+    gfx::rect(g, rx, ry, rw, rowH, done ? rgb(0x1b2a22) : rgb(0x232328), 14);
+    const float ic = std::min(46.f, rowH - 16), ix = rx + 14, iy = ry + (rowH - ic) / 2;
+    const Color c = rgb(WEEK_COLOR[i]);
+    gfx::vgrad(g, ix, iy, ic, ic, c, Color{c.r * .55f, c.g * .55f, c.b * .55f, 1}, 11);
+    if (i == 0) for (int k = 0; k < 3; ++k) { const float bh = ic * (.25f + .15f * ((k * 2 + 1) % 3)); gfx::rect(g, ix + ic * (.26f + k * .18f), iy + ic * .72f - bh, ic * .1f, bh, white, 2); }
+    else if (i == 1) for (int k = 0; k < 4; ++k) progui::circle(g, ix + ic * (k % 2 ? .64f : .36f), iy + ic * (k / 2 ? .64f : .36f), ic * .11f, k == 0 ? white : k == 1 ? rgb(0xffd23f) : k == 2 ? rgb(0x5ec8e5) : rgb(0xff7aa8));
+    else if (i == 2) gfx::text(g, ui::F_KEY, "?", ix + ic / 2, iy + (ic - g.fonts[ui::F_KEY].lineH) / 2, white, 1);
+    else { gfx::rect(g, ix + ic * .22f, iy + ic * .26f, ic * .56f, ic * .5f, white, 4); gfx::rect(g, ix + ic * .22f, iy + ic * .26f, ic * .56f, ic * .14f, rgb(0xff5a36), 3); }
+    // derecha: premio y avance
+    if (done) std::snprintf(buf, sizeof buf, tr(K::MusicWeeklyWon), Stats::WEEK_XP[i]); else std::snprintf(buf, sizeof buf, "+%d %s", Stats::WEEK_XP[i], tr(K::ProgXp));
+    const float chipH = std::ceil(g.fonts[ui::F_BADGE].lineH) + 8, chipW = gfx::textWidth(g, ui::F_BADGE, buf) + 18, cxr = rx + rw - 14 - chipW;
+    gfx::rect(g, cxr, ry + (rowH - chipH) / 2, chipW, chipH, done ? rgb(0x1f4a32) : rgb(0x3a2f10), chipH / 2);
+    gfx::text(g, ui::F_BADGE, buf, cxr + 9, ry + (rowH - chipH) / 2 + 4, done ? green : gold);
+    std::snprintf(buf, sizeof buf, "%d / %d", val, goal);
+    const float numW = std::max(gfx::textWidth(g, ui::F_SMALL, "25 / 25"), 30.f), nr = cxr - 14;
+    if (done) check(g, nr - numW / 2, ry + rowH / 2, 18, green);
+    else gfx::text(g, ui::F_SMALL, buf, nr, ry + (rowH - g.fonts[ui::F_SMALL].lineH) / 2, white, 2);
+    const float tx = ix + ic + 16, tW = nr - numW - 18 - tx;
+    std::snprintf(buf, sizeof buf, tr(names[i]), goal);
+    const float ty = ry + (rowH - (nameH + howH + 6 + 8)) / 2;
+    gfx::text(g, ui::F_BODY, gfx::ellipsize(g, ui::F_BODY, buf, tW), tx, ty, white);
+    gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(hows[i]), tW), tx, ty + nameH, ui::MUTED);
+    const float by = ty + nameH + howH + 6;
+    gfx::rect(g, tx, by, tW, 8, rgb(0x34343b), 4);
+    if (val > 0) gfx::rect(g, tx, by, std::max(8.f, tW * val / goal), 8, done ? green : c, 4);
+  }
+  // cofre semanal
+  {
+    const float rx = x + pad, rw = w - 2 * pad, cy = ry;
+    gfx::hgrad(g, rx, cy, rw, chestH, rgb(0x3a2a0e), rgb(0x2a1530), 14);
+    const float ic = chestH - 22, ix = rx + 14, iy = cy + 11;
+    gfx::rect(g, ix, iy + ic * .3f, ic, ic * .7f, rgb(0xd99a1e), 5); gfx::rect(g, ix - 2, iy + ic * .18f, ic + 4, ic * .22f, gold, 4);
+    gfx::rect(g, ix + ic * .42f, iy + ic * .18f, ic * .16f, ic * .82f, rgb(0xff3d6e));
+    const int done = st.weekDone(); const bool open = st.wClaim & 16;
+    std::snprintf(buf, sizeof buf, tr(K::MusicWeeklyLeft), done);
+    const float lw = gfx::textWidth(g, ui::F_SMALL, buf);
+    gfx::text(g, ui::F_SMALL, buf, rx + rw - 14, cy + (chestH - g.fonts[ui::F_SMALL].lineH) / 2, open ? green : gold, 2);
+    const float tx = ix + ic + 16, tW = rx + rw - 14 - lw - 18 - tx;
+    std::snprintf(buf, sizeof buf, tr(K::MusicWeeklyChest), Stats::CHEST_XP);
+    const float ty = cy + (chestH - g.fonts[ui::F_SMALL].lineH - howH) / 2;
+    gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, buf, tW), tx, ty, white);
+    if (open || st.gold > 0) std::snprintf(buf, sizeof buf, tr(K::MusicWeeklyGold), st.gold); else std::snprintf(buf, sizeof buf, "%s", tr(K::MusicWeeklyHint));
+    gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, buf, tW), tx, ty + g.fonts[ui::F_SMALL].lineH, rgb(0xd8c9a0));
+  }
 }
 
 }  // namespace musichub
