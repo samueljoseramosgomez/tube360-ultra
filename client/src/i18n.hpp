@@ -271,6 +271,8 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SpeakerError, "The speaker could not start playback", "A caixa não conseguiu começar a tocar", "El altavoz no pudo iniciar la reproducción") \
   X(PhoneRequest, "Requested from your phone", "Pedido do celular", "Solicitado desde tu teléfono") \
   X(PhoneConnected, "Phone connected: ", "Celular conectado: ", "Teléfono conectado: ") \
+  X(PhoneLinkedTitle, "Phone connected", "Celular conectado", "Teléfono conectado") \
+  X(PhoneSearchLinked, "Phone connected: type your search on it", "Celular conectado: digite a busca nele", "Teléfono conectado: escribe tu búsqueda en él") \
   X(PhoneDisconnected, "Phone disconnected", "O celular desconectou", "El teléfono se desconectó") \
   X(PhoneUpdated, "Phone connection updated", "Conexão do celular atualizada", "Conexión del teléfono actualizada") \
   X(CastTitle, "Cast from your phone", "Transmitir do celular", "Transmitir desde tu teléfono") \

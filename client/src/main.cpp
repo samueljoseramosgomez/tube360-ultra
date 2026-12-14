@@ -3881,6 +3881,7 @@ int run(int argc, char** argv) {
   SpeakerPicker speakerPicker;
   nest::Config speakerChoice = pl.directSpeaker.settings();
   bool nestSkip = false;  // o Nest falhou neste vídeo: segue com o som da TV até trocar de vídeo ou apertar X
+  uint64_t phoneLinkAt = 0; std::string phoneSeen;  // 7.1.6: animación de "teléfono conectado"
   std::string castCode, castWho;  // castWho: quem está conectado pelo Transmitir  // código de "Assistir na TV" do receptor (cast/receptor.mjs)
   if (nestOut && !pl.directSpeaker.configured()) control.add({5, "/api/nest/prepare", 0});
   auto requestAccount = [&](const char* path) {
@@ -5106,11 +5107,11 @@ int run(int argc, char** argv) {
     {
       phone.drain(cmds, phoneStatus);
       remoteOnline = remoteOnline || phoneStatus.online;
-      if (castWho != phoneStatus.who) {
-        toast = phoneStatus.who.empty() ? tr(K::PhoneDisconnected) : tr(K::PhoneConnected) + phoneStatus.who;
-        toastUntil = now + 5000;
-      }
+      static std::string statusWho;  // aviso al desconectar (al conectar hay animación)
+      if (statusWho != phoneStatus.who) { if (phoneStatus.who.empty()) { toast = tr(K::PhoneDisconnected); toastUntil = now + 5000; } statusWho = phoneStatus.who; }
       castCode = phoneStatus.code; castWho = phoneStatus.who;
+      static const char* fakePhone = std::getenv("XT_PHONE_WHO");  // pruebas en PC: "nombre:ms" simula un teléfono que se conecta
+      if (fakePhone) { const std::string fp = fakePhone; const auto c = fp.rfind(':'); if (c != std::string::npos && now - runStart >= (uint64_t)std::atoi(fp.c_str() + c + 1)) castWho = fp.substr(0, c); }
     }
     bool shutdownCommand = std::any_of(cmds.begin(),cmds.end(),[](const auto& c) { return !c.empty() && c[0] == "desligar"; });
     bool phonePlay = std::any_of(cmds.begin(),cmds.end(),[](const auto& c) { return c.size() >= 2 && c[0] == "play" && !(c.size() > 4 && c[4] == "navigation"); });
@@ -5128,11 +5129,10 @@ int run(int argc, char** argv) {
       if (c[0] == "aviso" && c.size() >= 2) {
         const std::string pre = i18n::get(i18n::Lang::PT, K::PhoneConnected), en = i18n::get(i18n::Lang::EN, K::PhoneConnected);
         if (c[1].rfind(pre, 0) == 0 || c[1].rfind(en, 0) == 0) {
-          castWho = c[1].substr(c[1].rfind(pre, 0) == 0 ? pre.size() : en.size()); toast = tr(K::PhoneConnected) + castWho;
+          castWho = c[1].substr(c[1].rfind(pre, 0) == 0 ? pre.size() : en.size());
         } else if (c[1].find("desconectou") != std::string::npos || c[1].find("disconnected") != std::string::npos) {
-          castWho.clear(); toast = tr(K::PhoneDisconnected);
-        } else toast = tr(K::PhoneUpdated);
-        toastUntil = now + 5000;
+          castWho.clear(); toast = tr(K::PhoneDisconnected); toastUntil = now + 5000;
+        } else { toast = tr(K::PhoneUpdated); toastUntil = now + 5000; }
         continue;
       }
       if (c[0] == "volume" && c.size() >= 3) {
@@ -7153,15 +7153,29 @@ int run(int argc, char** argv) {
       // 6.4: o QR do celular foi para o menu Teléfono; aqui fica só uma pista de onde encontrá-lo.
       if (!searchUI.filterOpen && !phoneSearch.url().empty()) {
         const std::string tip = tr(K::PhoneSearchMoved);
-        const float tw = ui::narrow ? 220.f : std::min(652.f, gfx::textWidth(g, ui::F_SMALL, tip) + 64), lh = g.fonts[ui::F_SMALL].lineH;
-        const float px = ui::narrow ? ui::W - 64 - tw : ui::X0, py = ui::narrow ? 200.f : 540.f;
-        const auto lines = gfx::wrap(g, ui::F_SMALL, tip, tw - 60, ui::narrow ? 3 : 1);
+        // 4:3: el teclado ocupa todo el ancho; la pista va en la fila del título, entre "Buscar" y los filtros
+        const float titleEnd = ui::X0 + gfx::textWidth(g, ui::F_BIG, tr(K::Search)) + 28, filtersX = ui::W - 270;
+        const float lh = g.fonts[ui::F_SMALL].lineH;
+        const float tw = ui::narrow ? std::max(160.f, std::min(gfx::textWidth(g, ui::F_SMALL, castWho.empty() ? tip : tr(K::PhoneSearchLinked)) + 64, filtersX - titleEnd)) : std::min(652.f, gfx::textWidth(g, ui::F_SMALL, castWho.empty() ? tip : tr(K::PhoneSearchLinked)) + 64);
+        const float px = ui::narrow ? titleEnd : ui::X0;
+        const auto lines = gfx::wrap(g, ui::F_SMALL, tip, tw - 60, ui::narrow ? 2 : 1);
+        const float py = ui::narrow ? std::max(14.f, 40 + g.fonts[ui::F_BIG].lineH / 2 - std::max(44.f, lines.size() * lh + 18) / 2) : 540.f;
         const float th = std::max(44.f, lines.size() * lh + 18);
-        gfx::rect(g, px, py, tw, th, ui::alpha(rgb(0xffffff), .06f), 14);
-        gfx::rect(g, px + 10, py + th / 2 - 13, 26, 26, ui::alpha(ui::A1, .3f), 8);
-        icon(g, 2, px + 23, py + th / 2, rgb(0xffffff), ui::mix(ui::SURFACE, ui::A1, .3f));
-        float ly = py + (th - lines.size() * lh) / 2;
-        for (const auto& line : lines) { gfx::textBox(g, ui::F_SMALL, line, px + 48, ly, tw - 60, ui::MUTED); ly += lh; }
+        // 7.1.6: llamativa: borde de color que gira, brillo que respira y el teléfono que se mece; verde si ya está conectado
+        const bool linked = !castWho.empty(); const float ft = float(t), calm = ui::reduced() ? 0.f : 1.f;
+        const Color c1 = linked ? rgb(0x34c759) : ui::A1, c2 = linked ? rgb(0x14b8a6) : rgb(0x7c3aed);
+        const float sw = 0.5f + 0.5f * std::sin(ft * 2.2f) * calm, breath = 0.5f + 0.5f * std::sin(ft * 3.f) * calm;
+        gfx::rect(g, px - 6, py - 6, tw + 12, th + 12, ui::alpha(c1, 0.10f + 0.10f * breath), 20, 10);
+        gfx::hgrad(g, px - 2, py - 2, tw + 4, th + 4, ui::mix(c1, c2, sw), ui::mix(c2, c1, sw), 16);
+        gfx::rect(g, px, py, tw, th, rgb(0x17171c), 14);
+        const float bx = px + 10, by = py + th / 2 - 13, bob = std::sin(ft * 4.f) * 2.f * calm, tilt = std::sin(ft * 4.f + 1.f) * 1.5f * calm;
+        if (calm > 0) { const float w = std::fmod(ft, 1.8f) / 1.8f; progui::circle(g, bx + 13, by + 13, 13 + 12 * w, ui::alpha(c1, .35f * (1 - w)), 3); }
+        gfx::rect(g, bx + tilt, by + bob, 26, 26, ui::alpha(c1, .45f), 8);
+        icon(g, 2, px + 23 + tilt, py + th / 2 + bob, rgb(0xffffff), ui::mix(ui::SURFACE, c1, .45f));
+        const std::string tip2 = linked ? tr(K::PhoneSearchLinked) : tip;
+        const auto lines2 = gfx::wrap(g, ui::F_SMALL, tip2, tw - 60, ui::narrow ? 2 : 1);
+        float ly = py + (th - lines2.size() * lh) / 2;
+        for (const auto& line : lines2) { gfx::textBox(g, ui::F_SMALL, line, px + 48, ly, tw - 60, linked ? rgb(0x86efac) : ui::TEXT); ly += lh; }
       }
     }
 
@@ -8158,6 +8172,20 @@ int run(int argc, char** argv) {
             gfx::rect(g, 56 + nudge - r, y - r, 2 * r, 2 * r, ui::alpha(ui::A1, 0.35f * (1 - p)), r, 6);
           }
         }
+        if (i == 5 && (!castWho.empty() || (phoneLinkAt && now - phoneLinkAt < 1600))) {
+          // 7.1.6: Teléfono activo: halo verde que respira y ondas que salen del icono; al conectar, tres ondas seguidas
+          const Color green = rgb(0x34c759); const float calm = 1 - cover, ft = float(t);
+          if (!ui::reduced() && calm > 0.01f) {
+            const float breath = 0.5f + 0.5f * std::sin(ft * 3.f);
+            if (!castWho.empty()) progui::circle(g, 56 + nudge, y, 21 + 3 * breath, ui::alpha(green, (0.10f + 0.10f * breath) * calm), 12);
+            const bool burst = phoneLinkAt && now - phoneLinkAt < 1600;
+            for (int k = 0; k < (burst ? 3 : 1); ++k) {
+              const float w = burst ? std::clamp((float(now - phoneLinkAt) - k * 260.f) / 900.f, 0.f, 1.f) : std::fmod(ft + k, 2.4f) / 1.4f;
+              if (w > 0 && w < 1) progui::circle(g, 56 + nudge, y, 16 + 22 * w, ui::alpha(green, (burst ? .5f : .3f) * (1 - w) * calm), 3);
+            }
+          }
+          if (!castWho.empty() && (!act || railFocus)) ic = ui::mix(ui::mix(green, ui::TEXT, 0.35f), focusInk, cover);
+        }
         if (i == 6) {
           // Progresso chama atenção: halo dourado que respira, onda a cada 4 s, troféu dourado e brilhos.
           const Color gold = rgb(0xffd23f);
@@ -8203,7 +8231,10 @@ int run(int argc, char** argv) {
             gfx::text(g, ui::F_BADGE, nu, lx + nw + 8 + bw / 2, y - bh / 2 + 2, ui::alpha(ui::INK, a), 1);
           }
         }
-        if (i == 5) gfx::rect(g, 66 + nudge, y - 18, 9, 9, !castWho.empty() ? rgb(0x34c759) : remoteOnline ? rgb(0xd4d4d8) : ui::FAINT, 4.5f);
+        if (i == 5) {  // punto de estado: verde que late con el teléfono conectado
+          const float pd = !castWho.empty() && !ui::reduced() ? 9 + 2.5f * (0.5f + 0.5f * std::sin(float(t) * 5.f)) : 9.f;
+          gfx::rect(g, 70.5f + nudge - pd / 2, y - 13.5f - pd / 2, pd, pd, !castWho.empty() ? rgb(0x34c759) : remoteOnline ? rgb(0xd4d4d8) : ui::FAINT, pd / 2);
+        }
       }
     }
 
@@ -9473,6 +9504,27 @@ int run(int argc, char** argv) {
         gfx::image(g, st->tex, zx, zy, zw, zh, 12 * (1 - e), {1, 1, 1, a});
       }
     } else openZoomAt = 0;
+    if (castWho != phoneSeen) { if (!castWho.empty() && phoneSeen.empty()) { phoneLinkAt = now; uiSound.play(uisound::UPD_READY); LOG("telefono: conectado (animacion)"); } phoneSeen = castWho; }
+    if (phoneLinkAt && now - phoneLinkAt < 3400 && !castWho.empty()) {  // 7.1.6: cartel "Teléfono conectado" con ondas verdes y check
+      const float el = float(now - phoneLinkAt), kin = ui::fxOff() ? 1.f : musichub::backOut(std::min(1.f, el / 420.f)), kout = el > 2900 ? 1 - (el - 2900) / 500.f : 1.f;
+      const float a = std::clamp(std::min(kin, 1.f) * kout, 0.f, 1.f);
+      const Color green = rgb(0x34c759);
+      const std::string title = tr(K::PhoneLinkedTitle);
+      const float h = std::max(76.f, g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_SMALL].lineH + 30), r = h / 2 - 12;
+      const float tw2 = std::max(gfx::textWidth(g, ui::F_KEY, title), std::min(420.f, gfx::textWidth(g, ui::F_SMALL, castWho)));
+      const float w = h + tw2 + 40, x = ui::W / 2 - w / 2, y = 22 - (1 - std::min(kin, 1.f)) * 50 - (1 - kout) * 30;
+      gfx::Shift fade(g, 0, 0, a);
+      gfx::shadow(g, x, y + 8, w, h, h / 2, 26, .55f);
+      gfx::rect(g, x - 2, y - 2, w + 4, h + 4, ui::alpha(green, .8f), h / 2 + 2);
+      gfx::rect(g, x, y, w, h, rgb(0x121a15), h / 2);
+      const float cx = x + h / 2, cy = y + h / 2;
+      if (!ui::reduced()) for (int k = 0; k < 3; ++k) { const float p = std::fmod(el / 1100.f + k / 3.f, 1.f); progui::circle(g, cx, cy, r + 18 * p, ui::alpha(green, .4f * (1 - p)), 3); }
+      progui::circle(g, cx, cy, r * std::min(1.f, std::max(.3f, kin)), green);
+      musichub::check(g, cx, cy, r * 1.05f * std::clamp((el - 180) / 300.f, 0.f, 1.f), rgb(0xffffff));
+      const float tx = x + h + 6, ty = cy - (g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_SMALL].lineH) / 2;
+      gfx::text(g, ui::F_KEY, title, tx, ty, ui::TEXT);
+      gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, castWho, 420), tx, ty + g.fonts[ui::F_KEY].lineH, rgb(0x86efac));
+    }
     if (!toast.empty() && now < toastUntil) {
       std::string shown = gfx::ellipsize(g, ui::F_BODY, toast, ui::W - 100);
       float w = gfx::textWidth(g, ui::F_BODY, shown) + 52;

@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61606,
+   "version": "7.1.6",
+   "notes": {
+    "en": "Phone animations: a Phone connected banner, a green Phone icon while linked and an animated search hint.",
+    "pt": "Animações do celular: aviso de Celular conectado, ícone Celular verde enquanto conectado e dica de busca animada.",
+    "es": "Animaciones del celular: cartel de Teléfono conectado, icono de Teléfono verde mientras está conectado y aviso de Buscar animado."
+   }
+  },
+  {
    "build": 61605,
    "version": "7.1.5",
    "notes": {

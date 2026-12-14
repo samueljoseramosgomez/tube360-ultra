@@ -803,6 +803,8 @@ inline const char* arabic(Key key) {
     case Key::SpeakerError: return "تعذّر على السماعة بدء التشغيل";
     case Key::PhoneRequest: return "طُلب من الهاتف";
     case Key::PhoneConnected: return "الهاتف متصل: ";
+    case Key::PhoneLinkedTitle: return "الهاتف متصل";
+    case Key::PhoneSearchLinked: return "الهاتف متصل: اكتب بحثك عليه";
     case Key::PhoneDisconnected: return "انقطع اتصال الهاتف";
     case Key::PhoneUpdated: return "حُدّث اتصال الهاتف";
     case Key::CastTitle: return "البث من الهاتف";

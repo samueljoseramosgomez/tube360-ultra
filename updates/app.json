@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61605,
-  "version": "7.1.5",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1.5/tube360.xex",
-  "size": 16531456,
-  "sha256": "15e40e4d13183db98567097ac641bbe20064655f5da349ae52a6aa7ef028c056",
+  "build": 61606,
+  "version": "7.1.6",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1.6/tube360.xex",
+  "size": 16539648,
+  "sha256": "60f8f1094d51b19676a82ea79537010531f0c51cb673959a9695c0fdf793312a",
   "notes": {
-    "en": "Weekly music challenges: 4 goals every Monday with XP, and a weekly chest with a gold sticker.",
-    "pt": "Desafios semanais de música: 4 metas toda segunda com EXP, e um baú semanal com figurinha dourada.",
-    "es": "Retos semanales de música: 4 metas cada lunes con EXP, y un cofre semanal con pegatina dorada."
+    "en": "Phone animations: a Phone connected banner, a green Phone icon while linked and an animated search hint.",
+    "pt": "Animações do celular: aviso de Celular conectado, ícone Celular verde enquanto conectado e dica de busca animada.",
+    "es": "Animaciones del celular: cartel de Teléfono conectado, icono de Teléfono verde mientras está conectado y aviso de Buscar animado."
   }
 }
