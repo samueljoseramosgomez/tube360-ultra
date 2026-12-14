@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tube360 Ultra – YouTube app for Xbox 360 (homebrew, RGH/JTAG)</title>
-<meta name="description" content="Tube360 Ultra is a free YouTube app for modded Xbox 360 consoles (RGH/JTAG): animated interface, YouTube Music, your phone as the keyboard, levels and achievements, 5.1 and 3D headphone sound, downloads and over-the-air updates. Community fork of Tube360.">
-<meta name="keywords" content="Tube360, Tube360 Ultra, YouTube Xbox 360, YouTube app Xbox 360, Xbox 360 homebrew, RGH, JTAG, Aurora, XeXMenu, Xbox 360 YouTube 2026">
+<title>Replay 360 Ultra – YouTube app for Xbox 360 (homebrew, RGH/JTAG)</title>
+<meta name="description" content="Replay 360 Ultra is a free YouTube app for modded Xbox 360 consoles (RGH/JTAG): animated interface, YouTube Music, your phone as the keyboard, levels and achievements, 5.1 and 3D headphone sound, downloads and over-the-air updates. Community fork of Tube360.">
+<meta name="keywords" content="Tube360, Replay 360 Ultra, YouTube Xbox 360, YouTube app Xbox 360, Xbox 360 homebrew, RGH, JTAG, Aurora, XeXMenu, Xbox 360 YouTube 2026">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://samueljoseramosgomez.github.io/tube360-ultra/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Tube360 Ultra – YouTube on Xbox 360">
+<meta property="og:title" content="Replay 360 Ultra – YouTube on Xbox 360">
 <meta property="og:description" content="Free YouTube app for modded Xbox 360: animated interface, music, phone remote, levels, 5.1 sound and updates from the console.">
 <meta property="og:url" content="https://samueljoseramosgomez.github.io/tube360-ultra/">
 <meta property="og:image" content="https://samueljoseramosgomez.github.io/tube360-ultra/img/promo-poster.jpg">
@@ -19,7 +19,7 @@
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  "name": "Tube360 Ultra",
+  "name": "Replay 360 Ultra",
   "alternateName": ["Tube360", "YouTube for Xbox 360"],
   "applicationCategory": "MultimediaApplication",
   "operatingSystem": "Xbox 360 (RGH/JTAG)",
@@ -204,6 +204,17 @@ details p{color:var(--mu);font-size:15px}
 .bigstar{font-size:70px;display:inline-block;animation:spinstar 6s ease-in-out infinite}
 @keyframes spinstar{50%{transform:rotate(18deg) scale(1.12)}}
 
+/* franja de crédito */
+.herocredit{margin:-4px 0 12px;font-size:17px;color:#d6e2d6;background:#1c2a1ccc;border:1px solid #2f4a2f;border-radius:12px;padding:8px 14px;display:inline-block}
+.herocredit a{color:#9be59b}
+.creditband{background:linear-gradient(90deg,#1c2a1c,#141419);border-block:1px solid #2f4a2f;padding:18px 0}
+.creditband .wrap{display:flex;gap:18px;align-items:center}
+.creditband .cb-em{font-size:34px}
+.creditband div{font-size:16px;color:#d6e2d6}
+.creditband a{color:#9be59b}
+.creditband .btn{flex:none;color:var(--tx)}
+@media (max-width:900px){.creditband .wrap{flex-direction:column;text-align:center}}
+.orig{display:inline-block;font-size:12px;font-weight:700;color:#9be59b;background:#1c2a1c;border:1px solid #2f4a2f;border-radius:999px;padding:1px 9px;margin-left:6px;vertical-align:2px}
 /* contadores en vivo */
 .live{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .live a{display:inline-flex;align-items:center;gap:8px;background:#ffffff0d;border:1px solid #ffffff1a;border-radius:999px;padding:8px 15px;font-size:15px;color:var(--tx);text-decoration:none;transition:transform .25s,border-color .25s}
@@ -225,7 +236,7 @@ details p{color:var(--mu);font-size:15px}
 /* español */
 .es{background:linear-gradient(#0d0d11,var(--bg));border-top:1px solid #ffffff10}
 .es ul{padding-left:0;list-style:none}.es li{margin:8px 0}
-.based{font-size:12px;opacity:.6;margin-top:10px}
+.based{font-size:15px;margin-top:12px;color:var(--tx)}
 .based a{color:inherit}
 footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;border-top:1px solid #ffffff10}
 
@@ -249,7 +260,7 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
 <body>
 <nav>
   <div class="wrap">
-    <a class="brand" href="#top"><span class="play" aria-hidden="true"></span>Tube360 <span class="badge">ULTRA</span></a>
+    <a class="brand" href="#top"><span class="play" aria-hidden="true"></span>Replay 360 <span class="badge">ULTRA</span></a>
     <div class="links">
       <a href="#features">✨ Features</a><a href="#music">🎵 Music</a><a href="#phone">📱 Phone</a><a href="#progress">🏆 Progress</a><a href="#install">💾 Install</a><a href="#es">🇪🇸 Español</a>
     </div>
@@ -264,7 +275,8 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
   <div class="wrap hero-grid">
     <div>
       <span class="pill"><span class="dot"></span> Version <b>7.1.7</b> is out · error reports 🛟</span>
-      <h1><span class="grad">YouTube on your Xbox 360.</span><br>No PC needed. 🎮</h1>
+      <h1><span class="grad">YouTube on your 360,</span><br>animated. 🎮</h1>
+      <p class="herocredit">🙏 Based on <a href="https://github.com/revive360/tube360">Tube360</a> by <b>Pedro Henrique Quadro</b> — an unofficial community version</p>
       <div class="rotator" aria-live="polite">Now <span class="typed"></span><span class="caret"></span></div>
       <div class="cta">
         <a class="btn main" href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">⬇️ Download Tube360-Ultra-Ver-7.1.7.zip</a>
@@ -285,7 +297,7 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
     </div>
     <div class="reveal">
       <div class="tv" id="tv">
-        <video id="promo" src="img/promo.mp4" poster="img/promo-poster.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Tube360 Ultra promo video"></video>
+        <video id="promo" src="img/promo.mp4" poster="img/promo-poster.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Replay 360 Ultra promo video"></video>
         <button class="sound" id="sound">🔇 Tap for sound</button>
         <div class="float-tag t1">🎵 Music hub</div>
         <div class="float-tag t2">✅ Phone connected</div>
@@ -295,9 +307,17 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
   </div>
 </header>
 
+<div class="creditband">
+  <div class="wrap">
+    <span class="cb-em">🙏</span>
+    <div><b>Based on <a href="https://github.com/revive360/tube360">Tube360</a> by Pedro Henrique Quadro (Revive360).</b> The core of the app — playback, your account, YouTube Music, Shorts, Cast, the phone remote, SponsorBlock, comments, console updates, 4:3/SD support and its languages — is his work. Replay 360 Ultra is an unofficial community version that adds an animated interface, a music hub, levels and more.</div>
+    <a class="btn alt small" href="https://github.com/revive360/tube360">⭐ Get the original</a>
+  </div>
+</div>
+
 <div class="marquee"><div class="track">
-  <span>🏠 Animated Home</span><span>🎵 YouTube Music</span><span>🎤 Karaoke lyrics</span><span>📱 Phone as keyboard</span><span>🔊 5.1 surround</span><span>🎧 3D headphones</span><span>⬇️ Offline downloads</span><span>⏭️ SponsorBlock</span><span>📺 Mini player</span><span>🏆 Levels & XP</span><span>🎁 Daily chest</span><span>🌙 Sleep timer</span>
-  <span>🏠 Animated Home</span><span>🎵 YouTube Music</span><span>🎤 Karaoke lyrics</span><span>📱 Phone as keyboard</span><span>🔊 5.1 surround</span><span>🎧 3D headphones</span><span>⬇️ Offline downloads</span><span>⏭️ SponsorBlock</span><span>📺 Mini player</span><span>🏆 Levels & XP</span><span>🎁 Daily chest</span><span>🌙 Sleep timer</span>
+  <span>🏠 Animated Home</span><span>🎵 YouTube Music</span><span>🎤 Karaoke lyrics</span><span>📱 Phone as keyboard</span><span>🔊 5.1 upmix</span><span>🎧 3D headphones</span><span>⬇️ Offline downloads</span><span>⏭️ SponsorBlock</span><span>📺 Mini player</span><span>🏆 Levels & XP</span><span>🎁 Daily chest</span><span>🌙 Sleep timer</span>
+  <span>🏠 Animated Home</span><span>🎵 YouTube Music</span><span>🎤 Karaoke lyrics</span><span>📱 Phone as keyboard</span><span>🔊 5.1 upmix</span><span>🎧 3D headphones</span><span>⬇️ Offline downloads</span><span>⏭️ SponsorBlock</span><span>📺 Mini player</span><span>🏆 Levels & XP</span><span>🎁 Daily chest</span><span>🌙 Sleep timer</span>
 </div></div>
 <div class="marquee rev"><div class="track">
   <span>💬 Animated comments</span><span>📖 Chapters</span><span>🎞️ 30 / 45 / 60 FPS</span><span>⚙️ Grouped settings</span><span>🔄 Updates from the console</span><span>📅 Weekly challenges</span><span>🎉 Party mode</span><span>🖼️ Animated profile frames</span><span>🌍 EN · PT · ES · AR</span><span>📏 Large text</span><span>📼 4:3, SD & HD TVs</span>
@@ -313,7 +333,7 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
       <p class="lead" style="margin:0 auto">Home, music, your phone and progress — everything you get on your Xbox 360.</p>
     </div>
     <div class="tour reveal" id="tour-box">
-      <video id="tour-v" src="img/promo.mp4" poster="img/promo-poster.jpg" playsinline preload="none" controls aria-label="Tube360 Ultra in 60 seconds"></video>
+      <video id="tour-v" src="img/promo.mp4" poster="img/promo-poster.jpg" playsinline preload="none" controls aria-label="Replay 360 Ultra in 60 seconds"></video>
       <button class="big-play" id="tour-play" aria-label="Play the video with sound"><span>▶</span></button>
     </div>
     <p class="reveal" style="color:var(--mu);font-size:14px;margin-top:14px">🎥 Captured from the PC build of the app — it looks the same on the Xbox.</p>
@@ -324,27 +344,27 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
   <div class="wrap">
     <div class="reveal">
       <span class="kicker">✨ Features</span>
-      <h2>Everything you love about YouTube.<br><span class="red">Now on your 360.</span></h2>
-      <p class="lead"><strong>Tube360 Ultra</strong> is a native YouTube client for the Xbox 360. It runs on modded consoles (RGH or JTAG) straight from Aurora, FSD or XeXMenu: browse Home, search, watch videos up to 720p, read comments, download videos to watch offline, and get new versions from the console itself.</p>
+      <h2>What Ultra adds<br><span class="red">on top of Tube360.</span></h2>
+      <p class="lead"><strong>Replay 360 Ultra</strong> is an unofficial version of <a href="https://github.com/revive360/tube360">Tube360</a>, Pedro Henrique Quadro's native YouTube client for the Xbox 360. It runs on modded consoles (RGH or JTAG) straight from Aurora, FSD or XeXMenu. Cards marked <span class="orig">Tube360</span> are features from the original app that Ultra restyles.</p>
     </div>
     <div class="filters reveal" role="tablist">
       <button class="on" data-f="all">🌈 All</button><button data-f="watch">🎬 Watch</button><button data-f="music">🎵 Music</button><button data-f="prog">🏆 Progress</button><button data-f="look">🎨 Look & sound</button>
     </div>
     <div class="cards">
       <div class="card reveal" data-c="look"><div class="emo">🏠</div><div class="pic"><img src="img/fork/home.gif" alt="Animated Home screen" loading="lazy"></div><div class="body"><b>Animated interface</b><span>Sliding category chips, spring selectors, RGB or classic focus ring and seven ULTRA badge styles.</span></div></div>
-      <div class="card reveal" data-c="music"><div class="emo">🎵</div><div class="pic"><img src="img/fork/musica-visualizador.png" alt="Music visualizer" loading="lazy"></div><div class="body"><b>YouTube Music</b><span>Home, Explore, Library and Search, a visualizer, karaoke lyrics, party mode and weekly challenges.</span></div></div>
-      <div class="card reveal" data-c="watch"><div class="emo">📱</div><div class="pic"><img src="img/fork/telefono-conectado.png" alt="Phone connected banner" loading="lazy"></div><div class="body"><b>Your phone is the keyboard</b><span>Scan a QR code and type or dictate searches on your phone over Wi-Fi. The console shows when it's connected.</span></div></div>
+      <div class="card reveal" data-c="music"><div class="emo">🎵</div><div class="pic"><img src="img/fork/musica-visualizador.png" alt="Music visualizer" loading="lazy"></div><div class="body"><b>Music hub</b><span>On top of Tube360's YouTube Music: a daily mix, a visualizer, karaoke lyrics, party mode and weekly challenges.</span></div></div>
+      <div class="card reveal" data-c="watch"><div class="emo">📱</div><div class="pic"><img src="img/fork/telefono-conectado.png" alt="Phone connected banner" loading="lazy"></div><div class="body"><b>Phone search by QR</b><span>Tube360 already has a phone remote; Ultra adds a QR code, voice dictation and a Phone connected banner.</span></div></div>
       <div class="card reveal" data-c="prog"><div class="emo">🏆</div><div class="pic"><img src="img/fork/progreso-cabecera.png" alt="Level, rank and XP in the header" loading="lazy"></div><div class="body"><b>Progress and ranking</b><span>Level and XP in the header with level-up animations, 63 items to unlock and a ranking with your account name.</span></div></div>
       <div class="card reveal" data-c="prog"><div class="emo">🏅</div><div class="pic"><img src="img/fork/progreso-logros.png" alt="Achievements and weekly missions" loading="lazy"></div><div class="body"><b>Achievements and missions</b><span>Weekly missions, achievements with their own drawings, a daily chest and a monthly pass.</span></div></div>
-      <div class="card reveal" data-c="watch"><div class="emo">💬</div><div class="pic"><img src="img/fork/comments.gif" alt="Animated comments panel" loading="lazy"></div><div class="body"><b>Comments</b><span>Side panel with the video still visible, replies with A, Top/Newest with LB/RB.</span></div></div>
-      <div class="card reveal" data-c="look"><div class="emo">🔊</div><div class="pic"><img src="img/fork/surround.png" alt="Surround sound settings" loading="lazy"></div><div class="body"><b>5.1 and 3D sound</b><span>Stereo, wide stereo, 3D headphones (binaural) or real 5.1 upmix.</span></div></div>
+      <div class="card reveal" data-c="watch"><div class="emo">💬</div><div class="pic"><img src="img/fork/comments.gif" alt="Animated comments panel" loading="lazy"></div><div class="body"><b>Comments <span class="orig">Tube360</span></b><span>Redesigned as an animated side panel with the video still visible, replies with A, Top/Newest with LB/RB.</span></div></div>
+      <div class="card reveal" data-c="look"><div class="emo">🔊</div><div class="pic"><img src="img/fork/surround.png" alt="Surround sound settings" loading="lazy"></div><div class="body"><b>Surround upmix</b><span>YouTube audio is stereo: Ultra can upmix it to 5.1, or use 3D headphones (binaural) or wide stereo.</span></div></div>
       <div class="card reveal" data-c="watch"><div class="emo">📺</div><div class="pic"><img src="img/fork/miniatura.png" alt="Mini player" loading="lazy"></div><div class="body"><b>Mini player</b><span>R3 keeps the video playing in a small window while you browse.</span></div></div>
       <div class="card reveal" data-c="look"><div class="emo">▶️</div><div class="pic"><img src="img/fork/bar.gif" alt="Player bar styles" loading="lazy"></div><div class="body"><b>Player bar styles</b><span>Android, Glass, Minimal, Xbox 360, Neon and Classic, with live previews.</span></div></div>
       <div class="card reveal" data-c="look"><div class="emo">⚙️</div><div class="pic"><img src="img/fork/configuracion-animada.gif" alt="Grouped animated settings" loading="lazy"></div><div class="body"><b>Grouped settings</b><span>Seven groups in tiles, categories or tabs, all animated.</span></div></div>
-      <div class="card reveal" data-c="watch"><div class="emo">⏭️</div><div class="pic"><img src="img/fork/upnext.gif" alt="Up next screen" loading="lazy"></div><div class="body"><b>Up next and SponsorBlock</b><span>Countdown to the next video and skipping of sponsor segments you choose.</span></div></div>
-      <div class="card reveal" data-c="look"><div class="emo">🎁</div><div class="pic"><img src="img/fork/actualizacion-disponible.png" alt="Signed over-the-air update" loading="lazy"></div><div class="body"><b>Updates from the console</b><span>Signed updates with an animated menu, a Restart now button and a thank-you window when the new version opens.</span></div></div>
+      <div class="card reveal" data-c="watch"><div class="emo">⏭️</div><div class="pic"><img src="img/fork/upnext.gif" alt="Up next screen" loading="lazy"></div><div class="body"><b>Up next and SponsorBlock <span class="orig">Tube360</span></b><span>Restyled with a countdown ring and SponsorBlock categories you choose.</span></div></div>
+      <div class="card reveal" data-c="look"><div class="emo">🎁</div><div class="pic"><img src="img/fork/actualizacion-disponible.png" alt="Signed over-the-air update" loading="lazy"></div><div class="body"><b>Updates from the console <span class="orig">Tube360</span></b><span>Tube360's signed updates with an animated menu, a Restart now button and a thank-you window when the new version opens.</span></div></div>
     </div>
-    <p class="reveal" style="color:var(--mu);margin-top:26px">Also: ⬇️ video downloads for offline viewing · ⚡ disk cache and prefetch · 🌙 sleep timer · 📊 performance monitor · 🎞️ 30 / 45 / 60 FPS · 🎬 animated startup intros · 🌍 English, Portuguese, Spanish and Arabic.</p>
+    <p class="reveal" style="color:var(--mu);margin-top:26px">Also added in Ultra: ⬇️ video downloads for offline viewing · ⚡ disk cache and prefetch · 📊 performance monitor · 🎞️ 30 / 45 / 60 FPS · 🎬 animated startup intros.</p>
   </div>
 </section>
 
@@ -362,7 +382,7 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
       </ul>
       <div class="eq" aria-hidden="true"></div>
     </div>
-    <div class="shot reveal"><img src="img/fork/musica-dos-filas.png" alt="Tube360 Ultra music home" loading="lazy"></div>
+    <div class="shot reveal"><img src="img/fork/musica-dos-filas.png" alt="Replay 360 Ultra music home" loading="lazy"></div>
   </div>
 </section>
 
@@ -371,7 +391,7 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
     <div class="txt reveal">
       <span class="kicker">📱 Phone</span>
       <h2>Your phone is<br><span class="red">the keyboard.</span></h2>
-      <p class="lead">No more typing letter by letter with the stick. Scan the QR code on the TV and search from your phone — or use it as a remote.</p>
+      <p class="lead">Tube360 already lets your phone act as a remote. Ultra adds a QR code to connect faster, voice dictation and a clear sign when it's connected.</p>
       <ul>
         <li><i>📷</i><div>Scan the QR from the <b>Phone</b> menu</div></li>
         <li><i>⌨️</i><div>Type or dictate your searches</div></li>
@@ -421,12 +441,12 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
     </div>
     <div class="steps reveal" id="steps">
       <div class="step"><span class="n">1</span><div class="big">📥</div><b>Download</b><p style="color:var(--mu)">Download <strong>Tube360-Ultra-Ver-7.1.7.zip</strong> from the <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">latest release</a> and extract it.</p></div>
-      <div class="step"><span class="n">2</span><div class="big">💾</div><b>Copy</b><p style="color:var(--mu)">Copy the <code>Tube360 Ultra</code> folder to your console (USB drive or FTP).</p></div>
+      <div class="step"><span class="n">2</span><div class="big">💾</div><b>Copy</b><p style="color:var(--mu)">Copy the <code>Replay 360 Ultra</code> folder to your console (USB drive or FTP).</p></div>
       <div class="step"><span class="n">3</span><div class="big">🎮</div><b>Play</b><p style="color:var(--mu)">Launch <code>default.xex</code> from Aurora, FSD or XeXMenu.</p></div>
     </div>
     <div class="tip reveal">🔄 Already have version 4.4 or later? Open <strong>Settings → App updates</strong> and the console updates itself.</div>
-    <p class="note reveal" style="border-left-color:var(--green)">🔒 Error reports: if the app crashes, a cleaned-up report (no account, IPs, names or tokens) is sent to Tube360 Ultra the next time it opens. Turn it off in <strong>Settings → Error reports</strong>.</p>
-    <p class="note reveal">⚠️ Requires a modified Xbox 360 (RGH/JTAG). Provided "as is", without warranty; use it at your own risk. See the <a href="https://github.com/samueljoseramosgomez/tube360-ultra/blob/main/DISCLAIMER.md">disclaimer</a>. Tube360 Ultra is not affiliated with YouTube, Google or Microsoft.</p>
+    <p class="note reveal" style="border-left-color:var(--green)">🔒 Error reports: if the app crashes, a cleaned-up report (no account, IPs, names or tokens) is sent to Replay 360 Ultra the next time it opens. Turn it off in <strong>Settings → Error reports</strong>.</p>
+    <p class="note reveal">⚠️ Requires a modified Xbox 360 (RGH/JTAG). Provided "as is", without warranty; use it at your own risk. See the <a href="https://github.com/samueljoseramosgomez/tube360-ultra/blob/main/DISCLAIMER.md">disclaimer</a>. Replay 360 Ultra is not affiliated with YouTube, Google or Microsoft.</p>
   </div>
 </section>
 
@@ -452,9 +472,9 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
     <div class="starbox reveal">
       <div class="sky" aria-hidden="true"></div>
       <div class="bigstar">⭐</div>
-      <h2>Did it bring your 360 <span class="red">back to life?</span></h2>
-      <p class="lead" style="margin:0 auto 26px">Tube360 Ultra is free. A star on GitHub is the only thing I ask — it's how other people find it. 💛</p>
-      <a class="btn main" href="https://github.com/samueljoseramosgomez/tube360-ultra">⭐ Star on GitHub</a>
+      <h2>Enjoying it? <span class="red">Thank the original.</span></h2>
+      <p class="lead" style="margin:0 auto 26px">Replay 360 Ultra exists because Pedro Henrique Quadro made Tube360. Give his project a star — and this one too if you like what Ultra adds. 💛</p>
+      <a class="btn main" href="https://github.com/revive360/tube360">⭐ Star Tube360 (original)</a> <a class="btn alt" href="https://github.com/samueljoseramosgomez/tube360-ultra">⭐ Star Replay 360 Ultra</a>
     </div>
   </div>
 </section>
@@ -463,8 +483,8 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
   <div class="wrap">
     <div class="reveal">
       <span class="kicker">🇪🇸 Español</span>
-      <h2>Tube360 Ultra en español: <span class="red">YouTube para Xbox 360</span></h2>
-      <p class="lead"><strong>Tube360 Ultra</strong> es una app de YouTube nativa y gratuita para Xbox 360 con RGH o JTAG. Se abre desde Aurora, FSD o XeXMenu: Inicio, búsqueda, videos hasta 720p, comentarios, descargas para ver sin conexión y actualizaciones desde la propia consola. Es un fork comunitario de <a href="https://github.com/revive360/tube360">Tube360</a> de Revive360.</p>
+      <h2>Replay 360 Ultra en español: <span class="red">YouTube para Xbox 360</span></h2>
+      <p class="lead"><strong>Replay 360 Ultra</strong> es una app de YouTube nativa y gratuita para Xbox 360 con RGH o JTAG. Se abre desde Aurora, FSD o XeXMenu: Inicio, búsqueda, videos hasta 720p, comentarios, descargas para ver sin conexión y actualizaciones desde la propia consola. <b>Está basada en <a href="https://github.com/revive360/tube360">Tube360</a> de Pedro Henrique Quadro (Revive360)</b>: lo principal de la app (reproducción, cuenta, YouTube Music, Shorts, Cast, control desde el móvil, SponsorBlock, comentarios, actualizaciones y soporte 4:3/SD) es trabajo suyo. Replay 360 Ultra es una versión comunitaria no oficial que añade lo de abajo.</p>
     </div>
     <ul class="reveal">
       <li>🏠 Interfaz animada con selector RGB y sello ULTRA.</li>
@@ -480,22 +500,22 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
     <h3 class="reveal">💾 Cómo instalar</h3>
     <ol class="reveal">
       <li>Descarga <strong>Tube360-Ultra-Ver-7.1.7.zip</strong> de la <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">última versión</a> y descomprímelo.</li>
-      <li>Copia la carpeta <code>Tube360 Ultra</code> a tu consola (USB o FTP).</li>
+      <li>Copia la carpeta <code>Replay 360 Ultra</code> a tu consola (USB o FTP).</li>
       <li>Abre <code>default.xex</code> desde Aurora, FSD o XeXMenu.</li>
     </ol>
     <div class="tip reveal">🔄 ¿Ya tienes la 4.4 o posterior? Entra en <strong>Configuración → Actualizaciones de la app</strong> y la consola se actualiza sola.</div>
     <details class="reveal"><summary>📜 Versiones anteriores</summary><p><b>Novedades de la 6.3:</b> iconos del menú animados en cuatro estilos (Configuración → Apariencia → Iconos del menú). La 6.2: Música se mueve como el Inicio: anillo RGB que corre, filas suaves y categorías y pestañas animadas. La 6.1: elige cómo se ordenan los botones de la canción y qué animaciones del visualizador quieres (Configuración → YT Music). La 6.0: Música: visualizador, karaoke con letra sincronizada (Y), modo fiesta para pedir canciones desde el móvil (X), reto musical del día, 10 logros de música y una pestaña YT Music en Configuración. La 5.7.6: «Tu año en Tube360», un resumen animado de lo que viste (Configuración → Almacenamiento). La 5.7.5: capítulos. capítulos: LB/RB saltan entre capítulos y ↑ abre la lista. La 5.7.4: vistas previas animadas de las opciones nuevas del reproductor en Configuración. La 5.7.3 trajo pistas del mando animadas en el reproductor y la miniatura también en los saltos rápidos. La 5.7.2 trajo miniatura al adelantar y una curva de "lo más visto" en la barra (L3 salta al pico). La 5.7.1 trajo 45 logros, cada uno con su dibujo, y +10 EXP por usar Configuración. La 5.7 trajo la foto de perfil animada: Foto de perfil animada: cada 5 niveles se desbloquea un marco animado nuevo para tu foto de YouTube, hasta Ultra Máximo en el nivel 99. La 5.6 trajo Juega en otra Xbox con el mismo progreso: muestra un código en una consola y escríbelo en la otra; las dos tienen el mismo nivel, racha, objetos y logros. La 5.5.1 trajo Perfiles de jugadores en la liga y corazones: cada 10 dan +100 EXP, y una cuenta atrás hasta el próximo guardado del progreso. La 5.5 trajo EXP antes de iniciar sesión y regalo de bienvenida de +300 EXP con protector de racha. La 5.4.2 trajo Fila «Para ti hoy» en el Inicio (cofre, meta o misión, liga), vídeo del día con EXP extra y etiquetas de EXP en las miniaturas. La 5.4.1 trajo Progreso reorganizado en 4 pestañas (Hoy, Competir, Colección y Amigos) y contadores rojos en Suscripciones y el trofeo. La 5.4 añadió cofre diario que abres a golpes con A, protectores de racha, pase del mes con un marco para cada mes, ligas semanales (de Bronce a Ultra) y rarezas en los objetos. La 5.3.6 añadió un salvapantallas con 8 estilos que desbloqueas al subir de nivel (el último, Cosmos Ultra, es interactivo) y reloj de 12 o 24 horas. La 5.3.5 hizo que la app ponga sola su carátula y su fondo en Aurora. La 5.3.3 añadió icono y nombre propios en Aurora y FSD, y una carátula para Aurora en el zip. La 5.3.2 añadió una miniatura: R3 deja el vídeo en una ventana pequeña mientras navegas. La 5.3.1 añadió cada versión nueva da +100 EXP al actualizar, con un aviso de actualización más llamativo. La 5.3 añadió logros y misiones semanales en Progreso, y un teclado más fácil para el código de invitación. La 5.2 añadió invitar amigos con tu código (+150 EXP para ti, +100 EXP para ellos). La 5.1 añadió tu nivel, rango y EXP en la cabecera del inicio con contador animado y efecto al subir de nivel; el progreso va con tu cuenta y el ranking muestra el nombre de tu cuenta; y 63 objetos: colores, efectos, marcos, títulos y estilos de la barra del vídeo. La 5.0 añadió una pantalla de Progreso: gana EXP mirando vídeos, mantén tu racha diaria, sube por 9 rangos, desbloquea colores y efectos y compite en un ranking semanal y uno global; temas de temporada para Halloween, Navidad, San Valentín y más; y una guía de bienvenida para los nuevos. La 4.5.9 añadió un aviso animado cuando Tube360 se abre desde un USB, que te pide copiarlo al disco duro, y un aviso para vaciar la caché cuando está casi llena. La 4.5.8 añadió: inicia sesión con un QR a google.com/device; el menú de actualización muestra Verificar y Guardar paso a paso y termina con Cerrar Tube360 (vuelve a abrirlo para instalar); en la Xbox los fotogramas por segundo ofrecen 30, 45 y 60. La 4.5.7 arregló la ventana «¡Gracias por actualizar!» y la 4.5.6 trajo un YouTube Music nuevo con pestañas Inicio, Explorar, Biblioteca y Buscar y una pantalla Reproduciendo ahora con cola, letra, canciones relacionadas, repetir, aleatorio y reproducción automática; reproductor vertical de Shorts; un estante en el reproductor con lo siguiente, el canal y relacionados; chip En directo en Inicio; y canales con insignia de verificado y orden. La 4.5.5 añadió los vídeos para miembros y el mando del móvil con volumen.</p></details>
-    <p class="note reveal">⚠️ Necesita una Xbox 360 modificada (RGH/JTAG). Se ofrece "tal cual", sin garantía; úsalo bajo tu propio riesgo. Tube360 Ultra no está afiliado a YouTube, Google ni Microsoft.</p>
+    <p class="note reveal">⚠️ Necesita una Xbox 360 modificada (RGH/JTAG). Se ofrece "tal cual", sin garantía; úsalo bajo tu propio riesgo. Replay 360 Ultra no está afiliado a YouTube, Google ni Microsoft.</p>
   </div>
 </section>
 </main>
 
-<div class="dock" id="dock"><div class="t">🎮 Tube360 Ultra <span>· free · v7.1.7</span></div><a class="btn main small dl" href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">⬇️ Download</a></div>
+<div class="dock" id="dock"><div class="t">🎮 Replay 360 Ultra <span>· free · v7.1.7</span></div><a class="btn main small dl" href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">⬇️ Download</a></div>
 
 <footer>
   <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases">All releases</a> ·
   <a href="https://github.com/samueljoseramosgomez/tube360-ultra/issues">Report a problem</a> · MIT License
-  <div class="based">Based on <a href="https://github.com/revive360/tube360">Tube360</a> by Pedro Henrique Quadro (Revive360) · Basado en Tube360</div>
+  <div class="based">Based on <a href="https://github.com/revive360/tube360">Tube360</a> by Pedro Henrique Quadro (Revive360) · <a href="https://tube360.hypermind.space">tube360.hypermind.space</a></div>
 </footer>
 
 <script>
@@ -516,7 +536,7 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
     }
   }
   // texto que se escribe solo
-  const phrases = ['with 🎵 YouTube Music', 'with 📱 your phone as the keyboard', 'with 🏆 levels and achievements', 'with 🔊 5.1 and 3D sound', 'with ⬇️ offline downloads', 'with 🎁 updates from the console'];
+  const phrases = ['with 🎵 a music hub', 'with 📱 QR phone search', 'with 🏆 levels and achievements', 'with 🔊 5.1 upmix and 3D sound', 'with ⬇️ offline downloads', 'with 🎁 updates from the console'];
   const typed = document.querySelector('.typed');
   if (calm) typed.textContent = phrases[0];
   else {

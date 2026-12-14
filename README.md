@@ -1,6 +1,14 @@
-<h1 align="center">🎮 Tube360 Ultra</h1>
+<h1 align="center">🎮 Replay 360 Ultra</h1>
 
-<h3 align="center">YouTube on your Xbox 360 — animated, musical and addictive. No PC needed. 🔥</h3>
+<p align="center"><i>Formerly “Tube360 Ultra”. Renamed so it is not confused with the original app.</i></p>
+
+<h3 align="center">An unofficial, community-made version of <a href="https://github.com/revive360/tube360">Tube360</a> with an animated interface, a music hub, levels and more.</h3>
+
+> [!IMPORTANT]
+> ### 🙏 Based on Tube360 by Pedro Henrique Quadro
+> **Replay 360 Ultra is built on [Tube360](https://github.com/revive360/tube360)**, the native YouTube app for Xbox 360 created by **Pedro Henrique Quadro** ([Revive360](https://github.com/revive360) · [website](https://tube360.hypermind.space)), MIT licensed. The core of the app — playback, your YouTube account, YouTube Music, Shorts, Cast, the phone remote, SponsorBlock, comments, signed updates from the console, 4:3/SD support and the four languages — is **his work**. This repository keeps his full commit history.
+>
+> Replay 360 Ultra is **not** the official version and is not endorsed by him. If you want the original, get it at **[github.com/revive360/tube360](https://github.com/revive360/tube360)**. Problems with Ultra go to [this repo's issues](https://github.com/samueljoseramosgomez/tube360-ultra/issues), not his.
 
 <p align="center">
   <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest"><img src="https://img.shields.io/github/v/release/samueljoseramosgomez/tube360-ultra?style=for-the-badge&color=ff0f3c&label=%F0%9F%9A%80%20latest" alt="Latest release"></a>
@@ -11,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://samueljoseramosgomez.github.io/tube360-ultra/"><img src="docs/img/fork/hero-readme.gif" width="100%" alt="Tube360 Ultra running: Home, Music, phone connected and Progress"></a>
+  <a href="https://samueljoseramosgomez.github.io/tube360-ultra/"><img src="docs/img/fork/hero-readme.gif" width="100%" alt="Replay 360 Ultra running: Home, Music, phone connected and Progress"></a>
 </p>
 
 <p align="center">
@@ -21,21 +29,28 @@
 </p>
 
 > [!TIP]
-> **Tube360 Ultra is 100% free.** If it brings your 360 back to life, **give the repo a ⭐** — it takes one second and it's how other people find it. 💛
+> Both projects are free. If you enjoy it, **give a ⭐ to [Tube360](https://github.com/revive360/tube360)** — the app this is built on — and to this repo if you like what Ultra adds. 💛
 
 ---
 
-## 🔥 Why you'll love it
+## ✨ What Ultra adds on top of Tube360
 
 | | |
 |---|---|
 | 🏠 **An interface that feels alive** | Sliding chips, an RGB ring that follows you, spring animations, animated menu icons and 7 ULTRA badge styles. Smooth at 30, 45 or 60 FPS. |
-| 🎵 **YouTube Music, for real** | A new mix every day, moods & genres as colorful tiles, karaoke with synced lyrics, a visualizer, party mode and weekly challenges with trophies. |
-| 📱 **Your phone is the keyboard** | Scan a QR code and type or dictate on your phone. The console lights up green with a **Phone connected** banner. |
+| 🎵 **A music hub** | On top of Tube360's YouTube Music: a new mix every day, moods & genres as colorful tiles, karaoke with synced lyrics, a visualizer, party mode and weekly challenges with trophies. |
+| 📱 **Phone search by QR** | Tube360 already has a phone remote; Ultra adds a QR code, voice dictation and a green **Phone connected** banner. |
 | 🏆 **Level up while you watch** | XP, 9 ranks, daily streaks, a daily chest, weekly leagues, 45 achievements and 63 colors, effects and frames to unlock. |
-| 🔊 **Sound like a home theater** | Wide stereo, 3D headphones (virtual 5.1) or real 5.1 with voices in the center and bass in the subwoofer. |
-| 🔄 **Updates from the console** | Signed updates with an animated menu. No more copying files: Settings → App updates and done. |
-| 📼 **Any TV** | 4:3, SD, 720p and 1080p, large text, and English, Spanish, Portuguese and Arabic. |
+| 🔊 **Surround upmix** | YouTube audio is stereo; Ultra can upmix it to 5.1 (voices to the center, bass to the subwoofer), or use 3D headphones or wide stereo. |
+| ⬇️ **Downloads and mini player** | Save videos to watch offline, and keep a video in a small window (R3) while you browse. |
+| ⚙️ **Animated settings and player bars** | Settings in tiles, categories or tabs with live previews, six player bar styles and an animated update menu. |
+
+<details>
+<summary>🧩 <b>Already in Tube360 (Pedro's work)</b></summary>
+
+YouTube account on the TV · Home, search, subscriptions and library · YouTube Music (Home, Explore, Library, Now playing) · Shorts player · channels · phone remote · Google Cast / Nest speaker · SponsorBlock · comments and dislike counts · captions and live · speeds and repeat · sleep timer · Watch later without an account · signed updates from the console · 4:3, SD and CRT TVs · text size · English, Portuguese, Spanish and Arabic. See the [original README](https://github.com/revive360/tube360#readme).
+
+</details>
 
 ## 📸 See it
 
@@ -49,17 +64,17 @@
 <td><img src="docs/img/fork/musica-karaoke.png" width="100%" alt="Karaoke"><br><b>🎤 Karaoke</b> — synced lyrics with Y</td>
 </tr>
 <tr>
-<td><img src="docs/img/fork/comments.gif" width="100%" alt="Animated comments"><br><b>💬 Comments</b> — with the video still playing</td>
+<td><img src="docs/img/fork/comments.gif" width="100%" alt="Animated comments"><br><b>💬 Animated comments panel</b> — Tube360's comments, redesigned</td>
 <td><img src="docs/img/fork/bar.gif" width="100%" alt="Player bar styles"><br><b>▶️ 6 player bar styles</b> — Android, Glass, Neon…</td>
 </tr>
 <tr>
 <td><img src="docs/img/fork/configuracion-animada.gif" width="100%" alt="Animated settings"><br><b>⚙️ Settings</b> — tiles, categories or tabs</td>
-<td><img src="docs/img/fork/actualizacion-animada.gif" width="100%" alt="Updates from the console"><br><b>🎁 Updates</b> — right from the console</td>
+<td><img src="docs/img/fork/actualizacion-animada.gif" width="100%" alt="Updates from the console"><br><b>🎁 Animated update menu</b> — for Tube360's console updates</td>
 </tr>
 </table>
 
 <p align="center">
-✨ Also: 📺 mini player (R3) · ⬇️ offline downloads · ⏭️ SponsorBlock · 📖 chapters · 🌙 sleep timer · 🖼️ animated profile frames · 🎉 “Your year on Tube360” · 🎮 Aurora icon and cover · 📊 performance monitor
+✨ Also added in Ultra: 📖 chapters · 🖼️ animated profile frames · 🎉 “Your year” recap · 🎮 Aurora icon and cover · 📊 performance monitor · 🔊 navigation sounds
 </p>
 
 ## 🆕 What's new
@@ -78,32 +93,32 @@ Every version is in the [CHANGELOG](CHANGELOG.md).
 
 | 1️⃣ Download | 2️⃣ Copy | 3️⃣ Play |
 |:---:|:---:|:---:|
-| Get the zip from the **[latest release](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** and extract it | Copy the `Tube360 Ultra` folder to your console (USB or FTP) | Open `default.xex` from Aurora, FSD or XeXMenu 🎮 |
+| Get the zip from the **[latest release](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** and extract it | Copy the `Replay 360 Ultra` folder to your console (USB or FTP) | Open `default.xex` from Aurora, FSD or XeXMenu 🎮 |
 
 > [!NOTE]
 > 🔄 Already have 4.4 or later? Open **Settings → App updates** and the console updates itself.
-> 🔒 Error reports: if the app crashes, a cleaned-up report (no account, IPs, names or tokens) goes to the Tube360 Ultra server — never to the original project — and you get a `T360-…` code to share in an issue. Turn it off in **Settings → Error reports** or with a `no-error-reports.txt` file next to `default.xex`.
+> 🔒 Error reports: if the app crashes, a cleaned-up report (no account, IPs, names or tokens) goes to the Replay 360 Ultra server — never to the original project — and you get a `T360-…` code to share in an issue. Turn it off in **Settings → Error reports** or with a `no-error-reports.txt` file next to `default.xex`.
 
 <p align="center">
-  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20DOWNLOAD%20TUBE360%20ULTRA-FREE-ff0f3c?style=for-the-badge" alt="Download Tube360 Ultra"></a>
+  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20DOWNLOAD%20TUBE360%20ULTRA-FREE-ff0f3c?style=for-the-badge" alt="Download Replay 360 Ultra"></a>
 </p>
 
 ---
 
 ## 🇪🇸 En español
 
-**Tube360 Ultra** es una app de YouTube gratis para Xbox 360 con RGH o JTAG. Sin PC y sin Xbox Live: tu mando, tu sofá y listo. 🛋️
+> **Basado en [Tube360](https://github.com/revive360/tube360) de Pedro Henrique Quadro (Revive360).** Lo principal de la app (reproducción, cuenta, YouTube Music, Shorts, Cast, control desde el móvil, SponsorBlock, comentarios, actualizaciones desde la consola, soporte 4:3/SD e idiomas) es trabajo suyo. Replay 360 Ultra es una versión comunitaria, no oficial, que añade estas cosas:
 
 - 🏠 **Interfaz animada** con anillo RGB, iconos animados y 30/45/60 FPS
-- 🎵 **YouTube Music**: mezcla del día, ánimo y géneros, karaoke, visualizador, modo fiesta y retos semanales
-- 📱 **Tu celular como teclado**: escanea el QR y escribe o dicta tus búsquedas
+- 🎵 **Hub de música**: mezcla del día, ánimo y géneros, karaoke, visualizador, modo fiesta y retos semanales
+- 📱 **Búsqueda con QR**: escanea el QR y escribe o dicta en el celular
 - 🏆 **Sube de nivel viendo videos**: EXP, rachas, cofre diario, ligas, logros y 63 objetos
-- 🔊 **Sonido 5.1 y 3D** para audífonos
-- 🔄 **Actualizaciones desde la consola**, ⬇️ descargas, 📺 miniatura, ⏭️ SponsorBlock y 🌙 temporizador
+- 🔊 **Upmix a 5.1** y sonido 3D para audífonos (YouTube envía estéreo)
+- ⬇️ Descargas, 📺 miniatura, ⚙️ configuración animada y estilos de barra
 
-**Instalar:** descarga el zip de la **[última versión](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** → copia la carpeta `Tube360 Ultra` a la consola → abre `default.xex` desde Aurora, FSD o XeXMenu. 🎮
+**Instalar:** descarga el zip de la **[última versión](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** → copia la carpeta `Replay 360 Ultra` a la consola → abre `default.xex` desde Aurora, FSD o XeXMenu. 🎮
 
-¿Te gustó? Dale una ⭐ al repositorio. 💛
+¿Te gustó? Dale una ⭐ a [Tube360](https://github.com/revive360/tube360), la app original. 💛
 
 ---
 
@@ -464,4 +479,4 @@ Built by [@PedroHenrique0713](https://github.com/PedroHenrique0713).
 
 </details>
 
-<p align="center"><sub>Based on <a href="https://github.com/revive360/tube360">Tube360</a> by Pedro Henrique Quadro (Revive360), MIT.</sub></p>
+<p align="center">Replay 360 Ultra is based on <a href="https://github.com/revive360/tube360">Tube360</a> by Pedro Henrique Quadro (Revive360), MIT license.</p>
