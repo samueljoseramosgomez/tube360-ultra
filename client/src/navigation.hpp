@@ -163,7 +163,7 @@ static void musicTabStrip(gfx::Gfx& g, SlidePill& pill, const NavPage& p, bool c
 
 struct Navigation {
   local::Library* local = nullptr;
-  bool signedIn = false;
+  bool signedIn = false, bandGuest = false;  // bandGuest: centro de la Música sin sesión (Y = iniciar sesión)
   uint64_t localRevision = 0;
   i18n::Lang localLang = i18n::Lang::Count;
   std::vector<NavPage> pages;
@@ -651,7 +651,7 @@ struct Navigation {
     // Reserva a dica de salvar no rodapé curto; X/Y continuam disponíveis.
     if (!videoMenu || (!ui::narrow && !ui::large)) {
       hx = hint(g, hx, 676, "X", XX, tr(K::Refresh));
-      hx = hint(g, hx, 676, "Y", XY, tr(K::Search));
+      hx = hint(g, hx, 676, "Y", XY, tr(bandGuest && p.zone == 4 && bandHere(p) ? K::ProgSignInBtn : K::Search));
     }
     if (videoMenu) hint(g, hx, 676, "Menu", XG, tr(K::MoreOptions));
   }

@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 61603,
+   "version": "7.1.3",
+   "notes": {
+    "en": "Same Music with or without an account: hub without signing in (Y signs in), mood chips on top, your songs as a list. Left on a hub shortcut no longer opens the side menu.",
+    "pt": "Mesma Música com ou sem conta: centro sem entrar (Y entra), chips de humor no topo, suas músicas em lista. Esquerda num atalho do centro não abre mais o menu lateral.",
+    "es": "Misma Música con o sin cuenta: centro sin iniciar sesión (Y inicia sesión), chips de ánimo arriba, tus canciones en lista. Izquierda en un acceso del centro ya no abre el menú lateral."
+   }
+  },
+  {
    "build": 61602,
    "version": "7.1.2",
    "notes": {

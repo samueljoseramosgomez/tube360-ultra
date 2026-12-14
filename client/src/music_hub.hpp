@@ -195,13 +195,14 @@ constexpr int ALBUM_SLOTS = 8;
 
 // Banda compacta (7.1.1): a la izquierda la mezcla del día; a la derecha (o debajo en 4:3 / texto grande) cuatro accesos.
 struct BandLayout { float heroH, tileH, gap = 12; bool stacked; float heroW(float w) const { return stacked ? w : (w - gap) * 1.15f / 2.15f; } float total() const { return stacked ? heroH + gap + tileH : heroH; } };
+inline bool guestMode = false;  // 7.1.3: sin sesión, el centro muestra "Inicia sesión para guardar tu EXP" (Y)
 inline float tileIconH() { return ui::large ? 26.f : 22.f; }
 inline int tileFont(bool stacked) { return stacked && ui::large ? ui::F_SMALL : ui::F_BODY; }
 inline BandLayout bandLayout(gfx::Gfx& g) {
   BandLayout L; L.stacked = ui::narrow || ui::large;
   const float chipH = std::ceil(g.fonts[ui::F_BADGE].lineH) + 6, lb = g.fonts[tileFont(L.stacked)].lineH;
   L.tileH = std::ceil(12 + tileIconH() + 6 + 2 * lb + 4 + chipH + 12);
-  const float lh = g.fonts[ui::F_TINY].lineH + 3 + g.fonts[ui::F_H2].lineH + 10 + std::ceil(g.fonts[ui::F_SMALL].lineH) + 14;
+  const float lh = g.fonts[ui::F_TINY].lineH + 3 + g.fonts[ui::F_H2].lineH + 10 + std::ceil(g.fonts[ui::F_SMALL].lineH) + 14 + (guestMode ? g.fonts[ui::F_TINY].lineH + 8 : 0.f);
   L.heroH = std::max(ui::large ? 132.f : 118.f, std::ceil(lh + 28));
   if (!L.stacked) L.heroH = L.tileH = std::max(L.heroH, L.tileH);
   return L;
@@ -274,9 +275,16 @@ inline void drawHub(gfx::Gfx& g, Hub& hub, const HubInfo& in, const Stats& st, f
     const std::string kick = std::string(tr(K::MusicMixToday)) + " · " + buf;
     const float tW = x + heroW - pad - tx;
     const float lh1 = g.fonts[ui::F_TINY].lineH, lh2 = g.fonts[ui::F_H2].lineH, bh = std::ceil(g.fonts[ui::F_SMALL].lineH) + 14;
-    float ty = y + (h - (lh1 + 3 + lh2 + 10 + bh)) / 2;
+    const float gl = guestMode ? lh1 + 8 : 0.f;
+    float ty = y + (h - (lh1 + 3 + lh2 + 10 + gl + bh)) / 2;
     gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, kick, std::max(60.f, std::min(tW, pillsLeft - tx - 10))), tx, ty, rgb(0xc4b5fd)); ty += lh1 + 3;
-    gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, tr(mixes[in.mixIndex % 6]), tW), tx, ty, white); ty += lh2 + 10;
+    gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, tr(mixes[in.mixIndex % 6]), tW), tx, ty, white); ty += lh2 + (guestMode ? 2 : 10);
+    if (guestMode) {  // sin sesión: la EXP espera a la cuenta; Y abre el inicio de sesión
+      const float gs = lh1 + 4; gfx::rect(g, tx, ty, gs, gs, rgb(0x222222), gs / 2);
+      gfx::text(g, ui::F_TINY, "Y", tx + gs / 2, ty + 2, XY, 1);
+      gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(K::MusicGuestSave), tW - gs - 8), tx + gs + 7, ty + 2, gold);
+      ty += gl;
+    }
     float bx = tx;
     auto button = [&](const char* glyph, Color gc, const char* label, bool primary) {
       const float lw = gfx::textWidth(g, ui::F_SMALL, label), gw = std::max(24.f, gfx::textWidth(g, ui::F_KEY, glyph) + 12), bw = 8 + gw + 7 + lw + 14;

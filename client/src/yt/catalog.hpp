@@ -616,6 +616,7 @@ public:
       args["browseId"] = J(browseId);
     }
     if (kind == "music_search") list.source = MusicSource::Public;  // filtros e cartão do topo só existem na busca WEB_REMIX; a TV ignora `params`
+    if (kind == "chip" && !offset && musicSource == "tv") list.source = MusicSource::Public;  // 7.1.4: a TV ignora os `params` do chip
     J data; failed.error = post(isMusic,route,args,data,&list.source);
     if (!failed.error.empty()) return failed;
     sortableSeen = false;
@@ -638,6 +639,16 @@ public:
     if (kind=="search") p.title=search;
     if (!offset && kind == "music_search" && (filter.empty() || filter == "0")) musicTopResult(data,p);
     if (!offset && ((kind == "music" && (search.empty() || search == "explore")) || kind == "chip")) musicHomeShape(data,p,kind == "chip" ? id : string{});
+    if (!offset && kind == "music" && search.empty() && list.source == MusicSource::TV &&
+        (p.items.empty() || p.items.front().section != "chips")) {  // 7.1.4: a TV não manda os chips de ánimo: vêm do Início público
+      J pub; MusicSource ps = MusicSource::Public; Object a; a["browseId"] = J(string(policy->s("musicHomeId")));
+      if (post(true,"browse",a,pub,&ps).empty()) {
+        Page found; std::set<string> seen; musicChips(pub,found,seen);
+        std::vector<Item> chips; for (auto& it : found.items) if (it.section == "chips") chips.push_back(std::move(it));
+        if (!chips.empty()) p.items.insert(p.items.begin(),std::make_move_iterator(chips.begin()),std::make_move_iterator(chips.end()));
+      }
+      musicSource = "tv";
+    }
     if (kind == "chip") { auto bar = id.rfind('|'); p.title = bar == string::npos ? string{} : id.substr(bar+1); }
     if (isMusic) p.musicSource=list.source==MusicSource::TV ? "tv" : list.source==MusicSource::Web ? "web" : "public";
     if (!p.error.empty()) { fail((isMusic ? "music/" : "WEB/")+route,200,p.error); return p; }
@@ -803,7 +814,17 @@ public:
     if (chipPage.empty()) {  // 7.1.2: "Selecciones rápidas" (lista de canciones) primero, justo debajo del centro de la Música
       auto quick = std::find_if(shelves.begin(),shelves.end(),[](const std::vector<Item>& s) {
         return s.size() >= 3 && std::all_of(s.begin(),s.end(),[](const Item& i) { return i.type == "video" && i.listStyle; }); });
+      if (quick == shelves.end()) {  // 7.1.4: sem Escolhas rápidas (a TV manda tudo em cartões): a 1ª prateleira só de músicas vira a lista
+        quick = std::find_if(shelves.begin(),shelves.end(),[](const std::vector<Item>& s) {
+          return s.size() >= 3 && std::all_of(s.begin(),s.end(),[](const Item& i) { return i.type == "video"; }); });
+        if (quick != shelves.end()) for (auto& i : *quick) i.listStyle = true;
+      }
       if (quick != shelves.end()) std::rotate(shelves.begin(),quick,quick + 1);
+      // 7.1.3: después, tus mixes (radios RD...): el mismo orden con y sin sesión
+      const auto from = shelves.begin() + (quick != shelves.end() && !shelves.empty() ? 1 : 0);
+      auto mixes = std::find_if(from,shelves.end(),[](const std::vector<Item>& s) {
+        return std::all_of(s.begin(),s.end(),[](const Item& i) { return i.type == "playlist" && (i.id.rfind("RD",0) == 0 || i.id.rfind("VLRD",0) == 0); }); });
+      if (mixes != shelves.end()) std::rotate(from,mixes,mixes + 1);
     }
     p.items.clear();
     Page found; std::set<string> seen; musicChips(data,found,seen);
@@ -813,6 +834,8 @@ public:
       if (list.empty() || list.back().front().section != item.section) list.emplace_back();
       list.back().push_back(std::move(item));
     }
+    // 7.1.3: si YouTube no manda los chips de ánimo arriba (pasa con sesión), sube el primer grupo de chips de ánimo
+    if (chipPage.empty() && top.empty() && !moods.empty()) { for (auto& item : moods.front()) item.section = "chips"; top.push_back(std::move(moods.front())); moods.erase(moods.begin()); }
     for (auto& group : top) for (auto& item : group) p.items.push_back(std::move(item));
     size_t at = 0;
     for (auto& shelf : shelves) {

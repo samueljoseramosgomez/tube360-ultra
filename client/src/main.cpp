@@ -4936,15 +4936,15 @@ int run(int argc, char** argv) {
       pl.leveler.on = settings.musicLevel;
       // Franja del Inicio de la Música: sin sesión, el regalo de bienvenida; con sesión, el centro de la Música (7.1)
       musicGuest = !progress.active && !account.signedIn() && !std::getenv("XT_MUSIC_HUB");  // XT_MUSIC_HUB: pruebas sin cuenta
-      if (!nav.guestBand) nav.guestBand = [&](gfx::Gfx& gg, float x, float y, float w, bool f) {
-        if (musicGuest) progressUI.drawGuestBand(gg, settings.lang, SDL_GetTicks() / 1000.0, x, y, w, f);
-        else drawMusicHub(gg, x, y, w, f);
-      };
-      if (!musicGuest && screen == NAV && !nav.pages.empty() && nav.page().kind == "music" && nav.page().query.empty()) {
+      // 7.1.3: el centro de la Música sale igual con y sin sesión; sin sesión lleva una línea "Inicia sesión para guardar tu EXP" (Y)
+      musichub::guestMode = musicGuest; nav.bandGuest = musicGuest;
+      if (!nav.guestBand) nav.guestBand = [&](gfx::Gfx& gg, float x, float y, float w, bool f) { drawMusicHub(gg, x, y, w, f); };
+      if (screen == NAV && !nav.pages.empty() && nav.page().kind == "music" && nav.page().query.empty()) {
         auto& hp = nav.page();
         const int base = musicTopChips(hp) ? 1 : 0;
         if (hp.stamp != hubStamp && !hp.shelves.empty()) {  // página nueva: sin chips de ánimo arriba, el foco empieza en el centro
           hubStamp = hp.stamp; hub.row = 0; hub.ring.x = -1;
+          { std::string ls; for (const auto& sh : hp.shelves) { if (!ls.empty()) ls += " | "; ls += sh.title + "(" + std::to_string(int(musicShelfStyle(hp, int(&sh - hp.shelves.data())))) + ")"; } LOG("musica inicio: estantes %s", ls.c_str()); }
           if (hp.zone == 3 && hp.shelf == base) { hp.zone = 4; hubZone = 4; hub.open = 1; }  // el foco empieza en el centro
         }
         if (hp.zone == 4 && hubZone != 4) { hub.row = hubZone == 3 && hp.shelf >= base && musichub::bandLayout(g).stacked ? 1 : 0; hub.ring.x = -1; }
@@ -4953,7 +4953,7 @@ int run(int argc, char** argv) {
         hub.open += (want - hub.open) * ui::ease(.25f);
         if (std::fabs(want - hub.open) < .01f) hub.open = want;
       }
-      nav.guestBandH = !accountKnown ? 0 : musicGuest ? progressUI.stripH(g) : std::max(1.f, musichub::hubHeight(g) * hub.open);
+      nav.guestBandH = !accountKnown ? 0 : std::max(1.f, musichub::hubHeight(g) * hub.open);
       const bool showVis = screen == PLAYER && nav.musicNow;
       musicdsp::analyzer().enabled = showVis;
       if (showVis) {
@@ -5630,7 +5630,7 @@ int run(int argc, char** argv) {
       bool hasItems = p.musicHome() ? count != 0 : !p.rows.empty();
       bool left = in.hit(Input::LEFT), right = in.hit(Input::RIGHT), up = in.hit(Input::UP), down = in.hit(Input::DOWN), a = in.hit(Input::A);
       bool firstColumn = p.musicHome() && !p.shelves.empty() ? p.sel == p.shelves[p.shelf].first : p.gridPosition() == 0;
-      if (left && (p.zone == 0 || (p.zone == 1 && p.tabSel == 0) || (p.zone == 2 && p.channelSel == 0) || p.zone == 4 || (p.zone == 3 && firstColumn))) {
+      if (left && (p.zone == 0 || (p.zone == 1 && p.tabSel == 0) || (p.zone == 2 && p.channelSel == 0) || (p.zone == 4 && (hub.row == 0 || (musichub::bandLayout(g).stacked && hub.game == 0))) || (p.zone == 3 && firstColumn))) {  // 7.1.3: en la banda, sólo desde el borde izquierdo
         railFocus = true; railSel = railPage();
       } else if (p.zone == 0) {
         if (down) p.zone = tabs ? 1 : !p.channels.empty() ? 2 : 3;
@@ -5670,10 +5670,10 @@ int run(int argc, char** argv) {
         else {
           const bool chipsTop = musicTopChips(p);
           // 7.1: el centro de la Música se recorre por dentro; sólo sale por arriba de la mezcla o por abajo del Top 5 / Álbum
-          const int leave = musicGuest ? (up ? -1 : down ? 1 : 0) : hubInput(left, right, up, down, a, in.hit(Input::X));
+          const int leave = hubInput(left, right, up, down, a, in.hit(Input::X));
           if (leave < 0) { if (chipsTop) { p.zone = 3; p.shelf = 0; p.sel = p.shelves[0].selected; } else p.zone = 1; }
           else if (leave > 0) { p.zone = 3; p.shelf = std::min(chipsTop ? 1 : 0, (int)p.shelves.size() - 1); p.sel = p.shelves[(size_t)p.shelf].selected; }
-          if (musicGuest && a) { progressUI.stripAction(0); uiSound.play(uisound::SELECT); }
+          if (musicGuest && in.hit(Input::Y)) { progressUI.stripAction(0); uiSound.play(uisound::SELECT); }  // Y: iniciar sesión
         }
       } else {
         if (p.musicHome() && !p.shelves.empty()) {
