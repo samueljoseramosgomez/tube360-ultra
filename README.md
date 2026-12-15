@@ -487,6 +487,12 @@ Tube360 is [MIT licensed](LICENSE). You can use, change and share it. Keep the c
 
 Built by [@PedroHenrique0713](https://github.com/PedroHenrique0713).
 
+### 💚 Community thanks
+
+**[MAGU-Terix](https://github.com/MAGU-Terix)** made the GOD (Games on Demand) shortcut that opens Replay 360 Ultra from the Xbox 360 dashboard and Aurora: **[Replay360-GOD](https://github.com/MAGU-Terix/Replay360-GOD)**. Thank you! The app itself is still needed, and shortcut v1.0 opens `\Aplicaciones\Replay360\default.xex` on the hard drive, so keep the `Replay360` folder in `Aplicaciones` (not `Apps`) to use it.
+
+🇪🇸 Gracias a **MAGU-Terix** por crear el acceso directo en formato GOD para abrir Replay 360 Ultra desde el menú de la Xbox 360 y Aurora. La versión 1.0 abre `\Aplicaciones\Replay360\default.xex`: para usarla, la carpeta `Replay360` debe estar en `Aplicaciones`, no en `Apps`.
+
 > [!IMPORTANT]
 > Tube360 is an independent project. It is not affiliated with, endorsed by, or sponsored by Google, YouTube or Microsoft. "YouTube" and "Xbox" are trademarks of their owners. Use it for personal use, at your own risk, and respect the terms of the services you connect to.
 
