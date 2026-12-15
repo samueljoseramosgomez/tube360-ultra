@@ -109,6 +109,30 @@ int main(int argc,char** argv) {
     check(text(doc,"version").find("0.3.3")==0 && text(doc,"build").find("33")==0,"previous running version/build from boot logs");
     check(text(doc,"hardware").find("Corona")!=string::npos && text(doc,"screen").find("Player")!=string::npos,"known hardware and last screen included");
     check(text(doc,"error").find("gpu.fence")!=string::npos && bytes.find("Sala da Maria")==string::npos,"error included and scrubbed before JSON");
+    {   // 8.0.3: informe pedido pelo usuário e dados de tela da sessão inteira.
+        auto m=scenario();string boot="boot app #0001 +1ms info main C runtime reached main; build=62003 version=8.0.3\n"
+            "boot app #0002 +2ms info storage.paths image=\\Device\\Harddisk0\\Partition1\\Apps\\MiCasaSecreta\\tube360.xex drive=HDD cwd=game: log=x\n"
+            "boot app #0003 +3ms end video.mode dashboard=1920x1080 interlaced=0 wide=1\n"
+            "boot app #0004 +4ms detect display.raster viewport=1680x1050 query=1680x1050 wide=1\n";
+        for(int i=0;i<900;++i)boot+="boot app #1000 +9ms info filler.step value=1\n";
+        boot+="boot app #2000 +99ms info guide.open system UI; kernel_display=0 screen=0\nboot app #2001 +99ms info trace.guide left=8 image acquired\n";
+        write(m+"session.txt",dirty);write(m+"boot-app.log",boot);write(m+"tube360.log",privateLog);
+        J r;check(parse(reports::make(m,installation,"picture"),r) && text(r,"error").find("manual report: picture")==0 && text(r,"category")=="other","manual report carries the chosen reason");
+        string hw=text(r,"hardware");
+        check(hw.find("1680x1050")!=string::npos && hw.find("video.mode")!=string::npos && hw.find("storage drive=HDD")!=string::npos,"early display and drive lines survive a long session");
+        check(hw.find("trace.guide")!=string::npos && hw.find("MiCasaSecreta")==string::npos && hw.size()<=8000,"Guide trace included, image path never included, receiver limit respected");
+        auto wire=reports::make(m,installation,"picture");
+        for(auto secret:{"192.168.1.50","Sala da Maria","dQw4w9WgXcQ","private search"})check(wire.find(secret)==string::npos,"manual report scrubs private data");
+        check(text(r,"hardware").find("settings:")==string::npos,"technical settings stay out by default");
+        write(m+"settings.txt","lang=es\ndetailed_reports=on\noutput_height=1080\nsound=nest\ncaption_lang=es\nprogress_pause=1-2\n");
+        check(parse(reports::make(m,installation,"picture"),r) && text(r,"hardware").find("output_height=1080 sound=speaker")!=string::npos && text(r,"hardware").find("caption_lang")==string::npos,"detailed reports add only the allowed settings");
+        check(text(r,"log").size()>J(text(r,"error")).serialize().size() && reports::make(m,installation,"picture").size()<=65536,"detailed report respects the wire cap");
+        for(auto secret:{"192.168.1.50","Sala da Maria","dQw4w9WgXcQ","private search"})check(reports::make(m,installation,"picture").find(secret)==string::npos,"detailed report scrubs private data too");
+        check(parse(reports::make(m),r) && text(r,"error").find("guide open at end")!=string::npos,"unclean session says the Guide was open");
+        write(m+"boot-app.log",boot+"boot app #2002 +100ms info guide.closed system UI\n");
+        check(parse(reports::make(m),r) && text(r,"error").find("guide open")==string::npos,"closed Guide is not blamed");
+        write(m+"session.txt","clean\n");check(reports::make(m).empty() && !reports::make(m,installation,"sound").empty(),"a clean session only reports when asked");
+    }
     for(int i=0;i<3;++i) {
         auto dir=scenario();write(dir+"session.txt",dirty);
         if(i==0)write(dir+"no-error-reports.txt","");

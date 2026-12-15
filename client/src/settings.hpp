@@ -26,7 +26,7 @@ struct Settings {
   int textSize = 0;  // tamanho do texto: 0 Normal, 1 Grande, 2 Mais grande; a TV SD usa no mínimo Grande
   bool h264FullFilter = false;
   bool server = false, nest = false, sleepNotebook = false, captions = false;
-  bool hideShorts = false, errorReports = true;
+  bool hideShorts = false, errorReports = true, detailedReports = false;  // 8.0.3: dados mais específicos só se o usuário ligar
   bool pcKeyboard = false;  // teclado da busca: false = ABC, true = como o de PC (QWERTY)
   bool progressOn = true; int pauseFrom = 0, pauseTo = 0;  // 8.0.1: EXP, racha, cofre, ranking e avisos; dias em que ficou desligado (a racha não conta esses dias)
   int monitor = 0;  // monitor de rendimento: 0 desligado, 1 compacto, 2 completo
@@ -84,6 +84,7 @@ struct Settings {
         else if (key == "server") server = false;
         else if (key == "shorts") hideShorts = val == "hide";
         else if (key == "error_reports") errorReports = val != "off";
+        else if (key == "detailed_reports") detailedReports = val == "on";
         else if (key == "keyboard") pcKeyboard = val == "pc";
         else if (key == "progress") progressOn = val != "off";
         else if (key == "progress_pause") { if (std::sscanf(val.c_str(), "%d-%d", &pauseFrom, &pauseTo) != 2) pauseFrom = pauseTo = 0; }
@@ -193,6 +194,7 @@ struct Settings {
     ok = ok && std::fprintf(f,"animations=%s\n",animations == 0 ? "always" : animations == 2 ? "reduced" : animations == 3 ? "off" : "auto") > 0;
     ok = ok && std::fprintf(f,"seek_preview=%s\nmost_watched=%s\nhint_style=%s\n",seekPreview ? "on" : "off",mostWatched ? "on" : "off",
                             hintStyle == 0 ? "classic" : hintStyle == 1 ? "mini" : hintStyle == 3 ? "animated" : "pointer") > 0;
+    ok = ok && std::fprintf(f,"detailed_reports=%s\n",detailedReports ? "on" : "off") > 0;
     ok = ok && std::fprintf(f,"keyboard=%s\n",pcKeyboard ? "pc" : "abc") > 0;
     ok = ok && std::fprintf(f,"progress=%s\nprogress_pause=%d-%d\n",progressOn ? "on" : "off",pauseFrom,pauseTo) > 0;
     ok = ok && std::fprintf(f,"shorts=%s\nerror_reports=%s\nui_sounds=%s\nselector=%s\nplayer_bar=%s\nandroid_color=%s\n",hideShorts ? "hide" : "row",errorReports ? "on" : "off",uiSounds == 0 ? "off" : uiSounds == 2 ? "bubble" : "classic",rgbSelector ? "rgb" : "classic",barNames[std::clamp(playerBar,0,5)],colorNames[std::clamp(androidColor,0,4)]) > 0;

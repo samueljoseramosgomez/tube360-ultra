@@ -68,8 +68,11 @@
 #include "../../bench/1080p-app/playback_probe.hpp"
 #endif
 
+#include "guide_watch.hpp"
 #ifdef __XSDK__
 #include "xsdk/net.h"
+#include "xsdk/xam.h"
+extern "C" int tube360_display_kernel;
 #include "xsdk/xam.h"  // xsdk_launch: "Reiniciar ahora" relança default.xex
 extern "C" void install_player_fault_handler();
 // XAM começa com recepção de 16 KB por socket; 63 KB segura o fluxo de vídeo com folga (xsdk/net.h).
@@ -3295,6 +3298,7 @@ static int auroraArtMain(void* data) {
 #include "rank.hpp"
 #include "progress_ui.hpp"
 #include "music_hub.hpp"
+#include "report_ui.hpp"
 
 // Prévia de "Informes de errores": a consola manda um informe limpo para o Tube360 Ultra, que devolve o código T360.
 static void reportsPreview(gfx::Gfx& g, bool on, float px, float py, float pw, float appear, uint64_t now, const char* caption, const char* name) {
@@ -3752,6 +3756,7 @@ int run(int argc, char** argv) {
   CommentsView commentsView;
   bool phonePanel = false; uint64_t phonePanelAt = 0;  // 6.4: entrada animada do painel Teléfono
   int settingsRow = 0; bool loginPanel = false, logoutPanel = false;
+  ReportUI reportUI;  // 8.0.3: informe enviado a pedido
   // 7.1: varias cuentas en la consola (la en uso y las guardadas), panel para cambiar, agregar y eliminar
   struct SavedAccount { int slot = 0; std::string name; bool active = false; };
   std::vector<SavedAccount> savedAccounts; bool accountsPanel = false; int accountsSel = 0, accountsAsk = -1; uint64_t accountsOpenAt = 0;
@@ -3773,7 +3778,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 8 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,49,50,51,52,53,30,18,3,13,4},{26,1,7,55,54,11},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,48,38,39,41}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8,57,56},{2,12,10,15,6,34,35,36},{24,49,50,51,52,53,30,18,3,13,4},{26,1,7,55,54,11},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,48,38,39,41}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) {
       if (i == 33 && !settings.progressOn) continue;  // vincular Xbox junta o progresso
@@ -4116,7 +4121,7 @@ int run(int argc, char** argv) {
     playing = v; playerFromRemote = fromRemote;
     if(localOpening)localRecording=!account.signedIn();
     videoTex.ready = false;
-    if (!miniStay) phonePanel = loginPanel = logoutPanel = accountsPanel = false;
+    if (!miniStay) reportUI.open = phonePanel = loginPanel = logoutPanel = accountsPanel = false;
     pl.nestOffset = nestOffsetMs / 1000.0;
     if (screen != PLAYER) nav.musicNow = nav.musicSession;
     pl.audioOnly = nav.musicSession && nav.musicNow && !nav.videoMode;
@@ -4545,6 +4550,12 @@ int run(int argc, char** argv) {
   searchbench::Frames searchFrames;
 #endif
   boot_event("begin","app.first-frame","enter render loop; no disk logging each frame after ready");
+#ifdef __XSDK__
+  uint64_t guideOpenAt=0,guideBeat=0;
+  GuideWatch guideWatch;  // do Tube360 0.4.1 (Pedro Henrique Quadro)
+  // No display do kernel (SD/entrelaçado) o Guide abre sem aparecer; ninguém conferiu no console se o aviso chega nesse modo.
+  if (tube360_display_kernel) boot_event("info","guide.unknown","kernel display: the Guide is not visible in this mode");
+#endif
   while (!quit) {
 #ifndef __XSDK__
     searchFrames.tick(screen==SEARCH);
@@ -4634,6 +4645,27 @@ int run(int argc, char** argv) {
       in.set(Input::LT, SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 12000, now); in.set(Input::RT, SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 12000, now);
     }
     in.tick(now);
+    if (settings.detailedReports) {  // 8.0.3, só com a opção ligada; nunca na busca nem no login (as teclas diriam o texto)
+      static const char* const names[Input::N] = {"up","down","left","right","A","B","X","Y","start","view","LB","RB","LT","RT","LS","RS"};
+      if (screen != SEARCH && !loginPanel && !phonePanel) for (int b = 0; b < Input::N; ++b) if (in.fired[b]) LOG("detalle: button=%s screen=%d", names[b], int(screen));
+      static uint64_t stateAt = 0; static unsigned frames = 0; ++frames;
+      if (now - stateAt >= 10000) {
+        long long used = 0, total = 0; bool own = false; video::memoryUse(used, total, own);
+        boot_event("info", "state", "screen=%d video=%d frames=%u ms=%llu used_kb=%lld total_kb=%lld", int(screen), int(pl.state), frames, (unsigned long long)(now - stateAt), used / 1024, total / 1024);
+        stateAt = now; frames = 0;
+      }
+    }
+#ifdef __XSDK__
+    // Vai ao boot-app.log, gravado na hora: sobrevive se o usuário precisar desligar o console.
+    guideWatch.sample(now,[]{return xsdk_system_ui_open();},[&](bool on){
+      boot_event("info",on?"guide.open":"guide.closed","system UI; kernel_display=%d screen=%d free_kb=%u run_ms=%llu video=%d",tube360_display_kernel,int(screen),
+                 unsigned(video::titleFreeBytes()/1024),(unsigned long long)(now-runStart),int(pl.state));
+      if(on)gfx::systemTrace=settings.detailedReports?40:8;
+      guideOpenAt=on?now:0;guideBeat=0;
+    });
+    // Depois dos 8 quadros detalhados, um pulso por segundo durante 10 s: diz se a app ainda andava com o Guide aberto.
+    if(guideOpenAt && guideBeat<10 && now-guideOpenAt>=(guideBeat+1)*1000)boot_event("info","trace.guide","alive s=%u",unsigned(++guideBeat));
+#endif
     boot_session_heartbeat();
     if (shotPath) {
       in.clear();
@@ -5362,7 +5394,7 @@ int run(int argc, char** argv) {
       mixIn(searchUI.filterOpen); mixIn(searchUI.filterRow); mixIn(localUI.selected); mixIn(nav.menu); mixIn(nav.menuSel);
       if (!nav.pages.empty()) { const auto& p = nav.page(); mixIn(p.sel); mixIn(p.zone); mixIn(p.tabSel); mixIn(p.channelSel); mixIn(p.shelf); }
       // Valores de Configuração: mudar um valor com esquerda/direita conta como movimento, não como borda.
-      mixIn(settings.cols); mixIn(settings.videoMode); mixIn(int(settings.lang)); mixIn(settings.hideShorts); mixIn(settings.errorReports);
+      mixIn(settings.cols); mixIn(settings.videoMode); mixIn(int(settings.lang)); mixIn(settings.hideShorts); mixIn(settings.errorReports); mixIn(settings.detailedReports);
       mixIn(settings.outputHeight); mixIn(settings.originalAudio); mixIn(settings.textSize); mixIn(settings.videoFill);
       mixIn(settings.uiSounds); mixIn(settings.animations); mixIn(settings.rgbSelector); mixIn(settings.playerBar); mixIn(settings.androidColor); mixIn(settings.sponsorBlock); mixIn(long(settings.sponsorCategories)); mixIn(nestOut); mixIn(nestOffsetMs); mixIn(sleepChoice);
       return h;
@@ -5470,7 +5502,7 @@ int run(int argc, char** argv) {
     } else if (cacheNotice.input(in)) {
     } else if (thanksUI.input(in)) {
     } else if (progressUI.shareInput(in)) { playerUI.touch(now);
-    } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !accountsPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel && !accountsPanel)) {
+    } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !accountsPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel && !accountsPanel && !reportUI.open)) {
     } else if (sleepWarning) {
       if (in.hit(Input::A) && !sleepPending) { requestSleep("/api/sleep/add?min=15"); sleepApplied = sleepChoice = 1; uiSound.play(uisound::ON); }
       if (in.hit(Input::B) && !sleepPending) { requestSleep("/api/sleep/cancel"); sleepApplied = sleepChoice = 0; uiSound.play(uisound::OFF); }
@@ -5699,6 +5731,8 @@ int run(int argc, char** argv) {
         }
         if (in.hit(Input::X) && !onAdd) { accountsAsk = accountsSel; accShakeAt = now; accAskAt = now; uiSound.play(uisound::BUMP); }
       }
+    } else if (reportUI.open) {
+      if (const int s = reportUI.input(in)) uiSound.play(s == 1 ? uisound::MOVE : s == 2 ? uisound::SELECT : uisound::BACK);
     } else if (logoutPanel) {
       if (in.hit(Input::B) && !accountBusy) logoutPanel = false;
       if (in.hit(Input::A) && !accountBusy) requestAccount("/api/account/logout");
@@ -5936,6 +5970,7 @@ int run(int argc, char** argv) {
       }
       if (settingsRow == 13 && in.hit(Input::A)) speakerPicker.begin(pl.directSpeaker.finder());
       if (settingsRow == 14 && in.hit(Input::A)) updateUI.show(updater);
+      if (settingsRow == 56 && in.hit(Input::A)) { reportUI.show(assets, now); uiSound.play(uisound::SELECT); }
       if (settingsRow == 15 && in.hit(Input::A)) sponsorUI.show();
       if (settingsRow>=16 && settingsRow<=17 && in.hit(Input::A)){localUI.clear=settingsRow-16;localUI.selected=0;}
       if (settingsRow==21 && (direction || in.hit(Input::A))) {
@@ -6036,6 +6071,7 @@ int run(int argc, char** argv) {
         // Desativado -> Clássico -> Bolha; o novo tema toca na hora como prévia.
         settings.uiSounds=(settings.uiSounds+(direction<0 ? 2 : 1))%3; uiSound.theme=settings.uiSounds; playerBarAt=now; saveSettings();
       }
+      if (settingsRow==57 && (direction || in.hit(Input::A))) { settings.detailedReports=!settings.detailedReports; playerBarAt=now; saveSettings(); }
       if (direction && settingsRow > 0 && settingsRow < 13) {
         bool changed = true;
         playerBarAt = now;  // as prévias "pulam" a cada troca
@@ -7299,7 +7335,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons,K::SettingMusicMini,K::SettingSurroundLevel,K::SettingSpeakerTest,K::SettingSpkCenter,K::SettingSpkRear,K::SettingSpkSub,K::SettingProgress,K::SettingKeyboard};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons,K::SettingMusicMini,K::SettingSurroundLevel,K::SettingSpeakerTest,K::SettingSpkCenter,K::SettingSpkRear,K::SettingSpkSub,K::SettingProgress,K::SettingKeyboard,K::SettingReport,K::SettingDetailed};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage,K::GroupYtMusic};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b),rgb(0xff2d55)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -7330,6 +7366,8 @@ int run(int argc, char** argv) {
         if (i==32) return std::string(tr(settings.clock12 ? K::Clock12 : K::Clock24));
         if (i==33) return std::string(tr(!progress.active ? K::LinkXboxSignIn : progress.linked ? K::LinkXboxOn : K::LinkXboxOff));
         if (i==34) return std::string(tr(settings.seekPreview ? K::SettingOn : K::SettingOff));
+        if (i==57) return std::string(tr(settings.detailedReports ? K::SettingOn : K::SettingOff));
+        if (i==56) return std::string(tr(K::Open));
         if (i==55) return settings.pcKeyboard ? std::string(tr(K::KeyboardPc)) : std::string("ABC");
         if (i==54) return std::string(tr(settings.progressOn ? K::SettingOn : K::SettingOff));
         if (i==35) return std::string(tr(settings.mostWatched ? K::SettingOn : K::SettingOff));
@@ -7607,12 +7645,12 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==54 ? K::SettingProgressHelp : settingsRow==55 ? K::SettingKeyboardHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==48 ? K::MusicMiniHelp : settingsRow==49 ? K::SurroundLevelHelp : settingsRow==50 ? K::SpeakerTestHelp : settingsRow>=51 && settingsRow<=53 ? K::SpkLevelHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==54 ? K::SettingProgressHelp : settingsRow==55 ? K::SettingKeyboardHelp : settingsRow==56 ? K::SettingReportHelp : settingsRow==57 ? K::SettingDetailedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==48 ? K::MusicMiniHelp : settingsRow==49 ? K::SurroundLevelHelp : settingsRow==50 ? K::SpeakerTestHelp : settingsRow>=51 && settingsRow<=53 ? K::SpkLevelHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
         hx=hint(g,hx,678,tr(K::BtnHorizontal),XG,tr(K::ChangeValue));
-        if (settingsRow==0 || settingsRow==13 || settingsRow==14 || (settingsRow>=15 && settingsRow<=17)) hx=hint(g,hx,678,"A",XA,tr(K::Open));
+        if (settingsRow==0 || settingsRow==13 || settingsRow==14 || settingsRow==56 || (settingsRow>=15 && settingsRow<=17)) hx=hint(g,hx,678,"A",XA,tr(K::Open));
         float lbw=buttonGlyph(g,hx,678,"LB",XG); hx=hint(g,hx+lbw+4,678,"RB",XG,tr(K::SettingsGroup));
         hint(g,hx,678,"B",XB,tr(K::Back));
       } else {
@@ -7628,7 +7666,7 @@ int run(int argc, char** argv) {
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
       static const bool hasPreview[49] = {0,1,1,0,0,1,1,1,1,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
-      if (listActive && (settingsRow == 54 || settingsRow == 55 || (settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]))) {
+      if (listActive && (settingsRow == 54 || settingsRow == 55 || settingsRow == 56 || settingsRow == 57 || (settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]))) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -9436,6 +9474,7 @@ int run(int argc, char** argv) {
       gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, accSwitchName, ui::W - 160), cx, cy + 104 + g.fonts[ui::F_SMALL].lineH + rise, ui::alpha(ui::TEXT, tu * fade), 1);
       (void)u;
     } else accSwitchAt = 0;
+    if (reportUI.open) reportUI.draw(g, settings.lang, now, t);
     if (loginPanel || logoutPanel) {
       gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.78f});
       float pw = 880, ph = logoutPanel ? 330 : 488 + 96, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
@@ -9863,6 +9902,7 @@ int run(int argc, char** argv) {
   downloads.close(); prefetch.close();
   diskcache::thumbs.close(); diskcache::media.close();
   phoneSearch.close();
+  reportUI.close();
   searchUI.worker.close();
   pl.directSpeaker.shutdown();
   SDL_LockMutex(worker.mu); worker.quit = true; SDL_SignalCondition(worker.cv); SDL_UnlockMutex(worker.mu);

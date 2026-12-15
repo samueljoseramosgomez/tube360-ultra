@@ -96,6 +96,15 @@ identifiers, and whole lines that mention accounts, logins, searches, tokens,
 cookies, Cast/Nest devices, Wi-Fi, e-mail or user folders. It never reads your
 account, history, library or Cast files.
 
+**Since 8.0.3**, reports also say the video mode, connector, output size, whether the
+app was opened from the hard disk or USB (never the folder), and whether the Xbox
+Guide was open. **Settings → Send a report** sends the same cleaned data when you
+ask for it, even if automatic reports are off, plus the problem you picked from the
+list. **Settings → Send more specific data** is **off by default**; when on, reports
+add up to about 900 log lines, memory use, controller buttons pressed (not in Search
+or sign-in) and technical settings such as output and quality. Never your account,
+names or searches.
+
 **Where it goes:** `https://tube360-rank.tube360ultra.workers.dev/v1/report`.
 Uploads are limited to 64 KiB. The server keeps the fields above (not your IP
 address), accepts at most 5 reports a day per installation, and **deletes reports
@@ -152,7 +161,12 @@ enviados depois de uma falha, travamento, início com erro ou queda de energia, 
 próxima abertura. Contêm versão, modelo do console, última tela, o erro, uma
 categoria, até ~300 linhas de log e um ID aleatório da instalação. Antes de
 enviar, o app remove IPs, IDs de vídeo e linhas com conta, login, buscas, tokens,
-cookies, Cast/Nest, Wi-Fi ou e-mail. No máximo 5 por dia, apagados após
+cookies, Cast/Nest, Wi-Fi ou e-mail. Desde a 8.0.3 dizem também o modo de vídeo, o
+conector, o tamanho da saída, se o app abriu do HD ou do USB e se o Guia do Xbox
+estava aberto. **Enviar relatório** manda os mesmos dados quando você pede, mesmo com
+os automáticos desligados. **Enviar dados mais específicos** vem **desligado**; ligado,
+acrescenta até ~900 linhas de log, memória, botões usados (menos na busca e no login) e
+ajustes técnicos. No máximo 5 por dia, apagados após
 **90 dias**, só o mantenedor lê. O console mostra um código `T360-…` para colar
 num issue.
 
@@ -195,6 +209,11 @@ vez que abres la app. Incluyen versión, modelo de consola, última pantalla, el
 error, una categoría, hasta ~300 líneas del registro y un ID aleatorio de la
 instalación. Antes de enviarlo, la app borra IPs, IDs de video y las líneas que
 mencionan cuenta, inicio de sesión, búsquedas, tokens, cookies, Cast/Nest, Wi-Fi o
-correo. Como máximo 5 al día, se borran a los **90 días** y solo los lee el
+correo. Desde la 8.0.3 dicen también el modo de video, el conector, el tamaño de
+salida, si la app se abrió desde el disco duro o USB y si la Guía del Xbox estaba
+abierta. **Enviar informe** manda esos mismos datos cuando tú lo pides, aunque los
+automáticos estén apagados. **Enviar datos más específicos** viene **apagado**; si lo
+enciendes, añade hasta ~900 líneas del registro, memoria, botones pulsados (menos en la
+búsqueda y al iniciar sesión) y ajustes técnicos. Como máximo 5 al día, se borran a los **90 días** y solo los lee el
 responsable de Replay 360 Ultra. La consola muestra un código `T360-…` para
 pegarlo en un issue.

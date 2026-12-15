@@ -1094,6 +1094,10 @@ inline bool output(Gfx& g, int height) {
   return true;
 }
 
+// 8.0.3: com o Guide recém-aberto, cada etapa do quadro vai ao boot-app.log (gravado na hora). Se o console travar aí, a última
+// linha diz onde; fora disso não escreve nada.
+inline int systemTrace = 0;
+inline void traceStage(const char* stage) { if (systemTrace > 0) boot_event("info", "trace.guide", "left=%d %s", systemTrace, stage); }
 inline void begin(Gfx& g) {
   if(g.simFrameDelay)SDL_Delay(g.simFrameDelay);
   uint64_t began = SDL_GetTicksNS();
@@ -1101,6 +1105,7 @@ inline void begin(Gfx& g) {
   VK(vkWaitForFences(g.dev, 1, &g.fences[g.fi], VK_TRUE, g.bootFrame?5000000000ULL:UINT64_MAX));
   if(g.bootFrame)boot_event("end","frame.fence","ready");
   g.fenceNs = SDL_GetTicksNS() - began;
+  traceStage("fence ready");
   g.retained[g.fi].reset();
   if (g.framePending[g.fi]) {
     uint64_t stamps[2]{};
@@ -1136,6 +1141,7 @@ inline void end(Gfx& g, const char* shotPath = nullptr) {
   VK(acquired);
   if(g.bootFrame)boot_event("end","frame.acquire","image=%u",g.img);
   g.acquireNs = SDL_GetTicksNS() - acquireAt;
+  traceStage("image acquired");
   uint64_t recordAt = SDL_GetTicksNS();
   VK(vkResetFences(g.dev, 1, &g.fences[g.fi]));
   VkCommandBuffer c = g.cbs[g.fi];
@@ -1212,10 +1218,13 @@ inline void end(Gfx& g, const char* shotPath = nullptr) {
   if(g.bootFrame)boot_event("begin","frame.submit","dark clear then UI");
   VK(vkQueueSubmit(g.queue, 1, &si, g.fences[g.fi]));
   if(g.bootFrame)boot_event("end","frame.submit","submitted");
+  traceStage("frame submitted");
   uint64_t submission = SDL_GetTicksNS() - beganSubmit, beganPresent = SDL_GetTicksNS();
   VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR}; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &g.rends[g.fi]; pi.swapchainCount = 1; pi.pSwapchains = &g.swap; pi.pImageIndices = &g.img;
   if(g.bootFrame)boot_event("begin","frame.present","waiting for present return");
   VkResult presented=vkQueuePresentKHR(g.queue, &pi);
+  traceStage("present returned");
+  if (systemTrace > 0) --systemTrace;
 #ifndef __XSDK__
   if (presented == VK_ERROR_OUT_OF_DATE_KHR && !g.bootFrame) g.outOfDate = true;
   if (presented == VK_SUBOPTIMAL_KHR) presented = VK_SUCCESS;

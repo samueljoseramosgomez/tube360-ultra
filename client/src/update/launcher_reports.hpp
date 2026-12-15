@@ -177,9 +177,56 @@ inline bool enabled(const string& dir) {
     while(std::fgets(line,sizeof(line),f))if(std::sscanf(line," %127[^= \t] = %127s",key,value)==2 && string(key)=="error_reports" && string(value)=="off")result=false;
     std::fclose(f);return result;
 }
-inline string make(const string& dir,const string& id={}) {
+// 8.0.3: o que o modo de vídeo, o cabo, o disco e o Guide disseram nesta sessão. Sai da sessão inteira (as linhas de tela são do
+// arranque e caíam fora das últimas 100) e só com textos fixos: nenhum caminho ou nome entra aqui.
+struct SessionFacts {string text;bool guideOpen=false;};
+inline SessionFacts sessionFacts(const string& data) {
+    static constexpr const char* steps[]={"detect video.policy ","end video.mode ","end video.connector ","end display.signal ","detect display.raster ",
+        "detect display.output ","end display.output ","end display.kernel-viewport ","end gpu.swapchain ","info storage.paths ","info guide.","info trace.guide "};
+    constexpr size_t count=sizeof(steps)/sizeof(steps[0]);
+    string last[count];
+    for(size_t at=0;at<data.size();) {
+        auto end=data.find('\n',at);if(end==string::npos)end=data.size();
+        for(size_t i=0;i<count;++i) {
+            auto step=data.find(steps[i],at);
+            if(step<end){last[i]=data.substr(step,std::min(size_t(420),end-step));break;}
+        }
+        at=end+1;
+    }
+    SessionFacts out;
+    for(size_t i=0;i<count;++i) {
+        string line=last[i];if(line.empty())continue;
+        if(string(steps[i])=="info storage.paths ") {
+            auto at=line.find(" drive=");if(at==string::npos)continue;
+            line="storage"+line.substr(at,line.find(' ',at+1)-at);
+        }
+        if(string(steps[i])=="info guide.")out.guideOpen=line.rfind("info guide.open",0)==0;
+        // "query" apagaria a linha inteira na limpeza: aqui é a medida da tela, não uma busca.
+        for(auto at=line.find("query");at!=string::npos;at=line.find("query",at))line.replace(at,5,"mode");
+        out.text+="session: "+line+'\n';
+    }
+    return out;
+}
+// 8.0.3: "Enviar datos más específicos", desligado de fábrica. Liga mais linhas de log e os ajustes técnicos desta lista fechada
+// (nada de conta, idioma, histórico nem buscas).
+inline string technicalSettings(const string& dir,bool& detailed) {
+    static constexpr const char* allowed[]={"output_height","quality","video_mode","fps","cols","text_size","video_fit","h264_loop_filter","sound","audio_channels",
+        "surround_level","intro","animations","screensaver","monitor","ui_sounds","player_bar","music_visual","music_mini","seek_preview","keyboard"};
+    detailed=false;string out;FILE* f=std::fopen((dir+"settings.txt").c_str(),"r");if(!f)return out;
+    char line[512],key[128],value[128];
+    while(std::fgets(line,sizeof(line),f))if(std::sscanf(line," %127[^= \t] = %127s",key,value)==2) {
+        if(string(key)=="detailed_reports")detailed=string(value)=="on";
+        string v=value;if(v=="nest")v="speaker"; // a limpeza apagaria a linha inteira
+        for(auto item:allowed)if(string(key)==item && v.size()<=16)out+=string(out.empty()?"settings: ":" ")+key+'='+v;
+    }
+    std::fclose(f);return detailed && !out.empty()?out+'\n':string{};
+}
+// `manual`: motivo escolhido em "Enviar informe"; vale com a sessão aberta e sem queda.
+inline string make(const string& dir,const string& id={},const string& manual={}) {
     string marker=read(dir+"session.txt",2048);
-    if(!exists(dir+"session.txt") || marker.rfind("clean\n",0)==0 || marker.rfind("reported\n",0)==0)return {};
+    if(manual.empty())if(!exists(dir+"session.txt") || marker.rfind("clean\n",0)==0 || marker.rfind("reported\n",0)==0)return {};
+    bool detailed=false;const string technical=technicalSettings(dir,detailed);
+    const size_t lineCap=detailed?900:300;
     O fields;fields["version"]=J(string(appVersion));fields["build"]=J(std::to_string(buildId));
     auto metadata=[&](const char* name){auto pos=marker.rfind(name);if(pos==string::npos)return string{};pos+=std::strlen(name);return marker.substr(pos,marker.find_first_of(" \r\n",pos)-pos);};
     if(!metadata("version=").empty())fields["version"]=J(metadata("version="));
@@ -188,11 +235,11 @@ inline string make(const string& dir,const string& id={}) {
     auto offset=[&](const char* name){auto key=string("\n")+name+"=";auto pos=marker.find(key);return pos==string::npos?0L:std::max(0L,std::strtol(marker.c_str()+pos+key.size(),nullptr,10));};
     string lastCheckpoint;
     bool handoff=marker.find("launcher=1\n")!=string::npos,appStarted=marker.find("app_started=1\n")!=string::npos;
-    string logs,hardware="exploit=unknown\n",runtime=tail(dir+"tube360.log",48*1024,300,handoff?0:offset("tube360.log"));
+    string logs,hardware="exploit=unknown\n",runtime=tail(dir+"tube360.log",48*1024,lineCap,handoff?0:offset("tube360.log"));
     if(runtime.empty())runtime=tail(dir+"default.log",48*1024,300,offset("default.log"));
     if(handoff && !appStarted)runtime.clear();
     for(auto name:{"boot-app.log","ba.log","boot-early.log","be.log","startup.log"}) {
-        string data=tail(dir+name,20*1024,100,offset(name));
+        string data=tail(dir+name,detailed?40*1024:20*1024,detailed?350:100,offset(name));
         if(data.empty())continue;
         logs+=string("--- ")+name+" ---\n"+data;
         if(string(name)=="startup.log") {
@@ -218,6 +265,9 @@ inline string make(const string& dir,const string& id={}) {
             pos=end<data.size()?end+1:end;
         }
     }
+    string boot;
+    for(auto name:{"boot-app.log","ba.log"})if(boot.empty())boot=tail(dir+name,256*1024,size_t(-1),offset(name));
+    auto facts=sessionFacts(boot);
     if(hardware.find("model=")==string::npos) {
         string current=tail(dir+"boot-launcher.log",20*1024,100);
         if(current.empty())current=tail(dir+"bl.log",20*1024,100);
@@ -232,17 +282,19 @@ inline string make(const string& dir,const string& id={}) {
     if(navigation!=string::npos){auto arrow=runtime.find(" -> ",navigation),end=runtime.find('\n',navigation);if(arrow!=string::npos)fields["screen"]=J(runtime.substr(arrow+4,std::min(size_t(128),end-(arrow+4))));}
     fields["screen"]=J(screenName(text(fields["screen"])));
     if(text(fields["error"]).find("unclean session")==0 && text(fields["screen"])=="startup/unknown")fields["error"]=J("startup.incomplete last checkpoint: "+(lastCheckpoint.empty()?string("handoff"):lastCheckpoint));
+    if(facts.guideOpen && (text(fields["error"]).find("unclean session")==0 || text(fields["error"]).find("startup.incomplete")==0))fields["error"]=J(text(fields["error"])+"; guide open at end");
     logs+="--- app log ---\n"+runtime;
-    fields["hardware"]=J(hardware.substr(hardware.size()>7000?hardware.size()-7000:0));
-    auto kind=category(text(fields["error"]),logs);
-    fields["error"]=J(cause(text(fields["error"]),logs,kind));
+    hardware=hardware.substr(hardware.size()>4000?hardware.size()-4000:0);
+    fields["hardware"]=J(facts.text.substr(0,3000)+technical+hardware);
+    auto kind=manual.empty()?category(text(fields["error"]),logs):string("other");
+    fields["error"]=J(manual.empty()?cause(text(fields["error"]),logs,kind):"manual report: "+manual);
     // Limpa antes de truncar ou serializar; nenhum arquivo de conta é lido.
     for(auto& item:fields)if(item.first!="screen" && item.second.is<string>())item.second=J(scrub(item.second.get<string>()));
     fields["category"]=J(kind);
     fields["installation_id"]=J(id);
     logs=scrub(logs);
     size_t begin=logs.size(),count=0;
-    while(begin>0){--begin;if(logs[begin]=='\n' && ++count>300){++begin;break;}}
+    while(begin>0){--begin;if(logs[begin]=='\n' && ++count>lineCap){++begin;break;}}
     logs=logs.substr(begin);
     fields["log"]=J(logs);
     string bytes=J(fields).serialize();

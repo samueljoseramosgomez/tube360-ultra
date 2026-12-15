@@ -600,6 +600,23 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SettingProgressHelp, "Off: no XP, streaks, chest, challenges, ranking or their notices, just videos and music. Your progress stays saved.", "Desligado: sem EXP, sequências, baú, desafios, ranking nem avisos, só vídeos e música. Seu progresso fica guardado.", "Desactivado: sin EXP, rachas, cofre, retos, ranking ni avisos, solo videos y música. Tu progreso queda guardado.") \
   X(ProgressOnToast, "XP and streaks are back", "EXP e sequências de volta", "EXP y rachas de vuelta") \
   X(ProgressOffToast, "XP and streaks paused. Progress saved", "EXP e sequências em pausa. Progresso guardado", "EXP y rachas en pausa. Progreso guardado") \
+  X(SettingReport, "Send a report", "Enviar relatório", "Enviar informe") \
+  X(SettingReportHelp, "Something is wrong but the app did not close? Send us the console and screen data and get a T360 code to share.", "Algo está errado, mas o app não fechou? Envie os dados do console e da tela e receba um código T360 para compartilhar.", "¿Algo falla, pero la app no se cerró? Envía los datos de la consola y de la pantalla y recibe un código T360 para compartir.") \
+  X(SettingDetailed, "Send more specific data", "Enviar dados mais específicos", "Enviar datos más específicos") \
+  X(SettingDetailedHelp, "Off by default. Adds more log lines, memory, the buttons you press and technical settings to reports. No account, names or searches.", "Desligado de fábrica. Acrescenta aos relatórios mais linhas do registro, memória, botões usados e ajustes técnicos. Sem conta, nomes nem buscas.", "Apagado de fábrica. Añade a los informes más registro, memoria, botones pulsados y ajustes técnicos. Sin cuenta, nombres ni búsquedas.") \
+  X(ReportTitle, "What is failing?", "O que está falhando?", "¿Qué está fallando?") \
+  X(ReportPicture, "The picture: size, color or cut edges", "A imagem: tamanho, cor ou bordas cortadas", "La imagen: tamaño, color o bordes cortados") \
+  X(ReportSound, "The sound", "O som", "El sonido") \
+  X(ReportVideo, "Videos: they do not open or they stop", "Vídeos: não abrem ou param", "Los videos: no abren o se detienen") \
+  X(ReportFreeze, "It freezes, or the Xbox button fails", "Trava, ou o botão Xbox falha", "Se traba, o falla el botón Xbox") \
+  X(ReportOther, "Something else", "Outra coisa", "Otra cosa") \
+  X(ReportPrivacy, "It sends the version, console model, screen mode and the app log. No account, names or searches.", "Envia a versão, o modelo do console, o modo de tela e o registro do app. Sem conta, nomes nem buscas.", "Envía la versión, el modelo de consola, el modo de pantalla y el registro de la app. Sin cuenta, nombres ni búsquedas.") \
+  X(ReportSendNow, "Send", "Enviar", "Enviar") \
+  X(ReportRetry, "Try again", "Tentar de novo", "Reintentar") \
+  X(ReportSending, "Sending the report…", "Enviando o relatório…", "Enviando el informe…") \
+  X(ReportSent, "Report sent", "Relatório enviado", "Informe enviado") \
+  X(ReportCodeHelp, "Take a photo of this code and share it with whoever is helping you.", "Tire uma foto deste código e mande para quem está ajudando você.", "Haz una foto de este código y pásalo a quien te esté ayudando.") \
+  X(ReportFailed, "It could not be sent. Check the internet connection, or try later: up to 5 reports a day.", "Não foi possível enviar. Verifique a internet ou tente mais tarde: até 5 relatórios por dia.", "No se pudo enviar. Revisa la conexión a internet o prueba más tarde: hasta 5 informes al día.") \
   X(SettingErrorReports, "Reports and usage count", "Relatórios e contagem de uso", "Informes y conteo de uso") \
   X(SettingUiSounds, "Navigation sounds", "Sons de navegação", "Sonidos de navegación") \
   X(SoundClassic, "Classic", "Clássico", "Clásico") \
