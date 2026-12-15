@@ -6,7 +6,7 @@
 
 > [!NOTE]
 > ## 🔄 Already have the app? Update from the console
-> **Settings → App updates** installs 8.0.1. Your account, settings and progress stay.
+> **Settings → App updates** installs 8.0.2. Your account, settings and progress stay.
 > New install: copy the `Replay360` folder from the **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** to `\Apps\` and open **`\Apps\Replay360\default.xex`**. That path will not change, so dashboard shortcuts can point to it; if your folder has another name you can rename it to `Replay360` with the app closed.
 >
 > 🇪🇸 **¿Ya tienes la app? Actualízala desde la consola:** *Configuración → Actualizaciones de la app*. Conservas tu cuenta, ajustes y progreso. Si es la primera vez, copia la carpeta `Replay360` del **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** en `\Apps\`.
@@ -90,7 +90,8 @@ YouTube account on the TV · Home, search, subscriptions and library · YouTube 
 
 | Version | |
 |---|---|
-| **8.0.1** 🆕 | 🎚️ New switch to turn off XP, streaks and ranking (Settings → Home). Your progress is saved and your streak is paused. Installs from Settings → App updates |
+| **8.0.2** 🆕 | ⌨️ PC-style search keyboard (QWERTY), next to the usual ABC one: Settings → Home → Search keyboard. Installs from Settings → App updates |
+| **8.0.1** | 🎚️ New switch to turn off XP, streaks and ranking (Settings → Home). Your progress is saved and your streak is paused. Installs from Settings → App updates |
 | **8.0.0** | 👥 Friends and duels, new Progress screens (Today, Compete, Collection, Friends), full-screen player profiles and a fixed folder. **Manual download** |
 | **7.1.9** | 🎬 Cleaner startup intros: just the new logo |
 | **7.1.8** | ✨ New name: Replay 360 Ultra (formerly Tube360 Ultra), with visible credit to Tube360 in the app and Aurora cover |

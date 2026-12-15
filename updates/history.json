@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 62002,
+   "version": "8.0.2",
+   "notes": {
+    "en": "PC-style search keyboard (QWERTY): Settings > Home > Search keyboard. ABC is still the default.",
+    "pt": "Teclado de busca como o de PC (QWERTY): Configurações > Início > Teclado da busca. O ABC continua sendo o padrão.",
+    "es": "Teclado de búsqueda como el de PC (QWERTY): Configuración > Inicio > Teclado de búsqueda. ABC sigue siendo el predeterminado."
+   }
+  },
+  {
    "build": 62001,
    "version": "8.0.1",
    "notes": {
