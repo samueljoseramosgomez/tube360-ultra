@@ -545,15 +545,16 @@ struct ProgressUI {
     const prog::Guest* guest = nullptr;  // EXP de convidado (sem sessão)
     int welcomeGuest = 0;                // EXP de convidado que esta conta recebeu ao entrar (mostra nas boas-vindas)
     int guestToastXp = 0; uint64_t guestToastAt = 0;
-    int guestXp() const { return guest && !guest->claimed ? guest->xp : 0; }
+    bool off = false;  // 8.0.1: progresso desligado nas Configurações: nem chip, nem avisos, nem página
+    int guestXp() const { return !off && guest && !guest->claimed ? guest->xp : 0; }
     // Ganhou EXP sem sessão: aviso "+N EXP sin guardar" no máximo a cada 10 minutos.
     void guestGain(int n) {
         const uint64_t now = SDL_GetTicks();
-        if (n <= 0 || (guestToastAt && now - guestToastAt < 600000)) return;
+        if (off || n <= 0 || (guestToastAt && now - guestToastAt < 600000)) return;
         guestToastXp = n; guestToastAt = std::max<uint64_t>(1, now);
     }
     void drawGuestToast(gfx::Gfx& g, i18n::Lang lang, double t) {
-        if (!guestToastAt) return;
+        if (off || !guestToastAt) return;
         const uint64_t now = SDL_GetTicks(), age = now - guestToastAt;
         if (age > 7000) return;
         auto tr = [&](K k) { return i18n::get(lang, k); };
@@ -644,6 +645,7 @@ struct ProgressUI {
     std::function<void(gfx::Gfx&, float, float, float, float)> drawPhoto;
 
     void show() {
+        if (off) return;
         open = true; group = 0; gsub[0] = 0; tab = TAB_TODAY; openAt = tabAt = SDL_GetTicks();
         tdRow = 1; tdCol = tdMis = tdHits = 0; tdLane = -1; tbRing[0] = -1; tbSayAt = 0; coRow = 1; for (int i = 0; i < 3; ++i) tdOpen[i] = i == 0;
         if (net) net->request(rank::LEAGUE);
@@ -1163,7 +1165,7 @@ struct ProgressUI {
         const uint64_t now = SDL_GetTicks();
         const float sH = g.fonts[ui::F_SMALL].lineH, tH = g.fonts[ui::F_TINY].lineH;
         const float h = std::max(48.f, sH + tH + 22);
-        if (!p) return 0;
+        if (!p || off) return 0;
         if (!p->active && guestXp() > 0) {  // convidado: anel dourado, barra listrada andando e a EXP esperando
             const string top = tr(K::ProgGuestChip), bottom = fmtN(tr(K::ProgGuestWaiting), guestXp());
             const float tw = std::max(gfx::textWidth(g, ui::F_TINY, top), gfx::textWidth(g, ui::F_TINY, bottom));

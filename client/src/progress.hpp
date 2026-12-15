@@ -45,6 +45,12 @@ inline int nthWeekday(int y, int m, int weekday, int n) {
     return first + (weekday - weekdayMon0(first) + 7) % 7 + 7 * (n - 1);
 }
 struct Date { int y = 0, m = 0, d = 0, day = 0; bool valid = false; };
+// 8.0.1: últimos dias (inclusive) em que o progresso ficou desligado nas Configurações: não quebram a racha nem o cofre.
+inline int pauseFrom = 0, pauseTo = 0;
+inline int pausedDays(int last, int day) {  // quantos dias entre last e day (sem eles) estavam em pausa
+    if (last <= 0 || pauseFrom <= 0 || pauseTo < pauseFrom) return 0;
+    return std::max(0, std::min(day - 1, pauseTo) - std::max(last + 1, pauseFrom) + 1);
+}
 // Relógio do console. Antes de 2024 o relógio não foi acertado: sem racha nem temporadas.
 // XT_DATE=AAAA-MM-DD simula uma data nos testes.
 inline Date today() {
@@ -599,6 +605,7 @@ struct Progress {
     string baseText;                               // esse progresso (o último em comum com o servidor), em progress-…-sync.txt
     // Sessão
     bool checking = false;
+    bool looks = false;      // 8.0.1: progresso desligado: só a cor, o efeito, a barra e o salvapantallas da conta
     bool active = false;     // só com sessão iniciada: sem conta não ganha EXP nem entra no ranking
     string account, file = "progress.txt";
     bool existed = false, dirty = false;
@@ -871,7 +878,9 @@ struct Progress {
     void checkIn() {
         if (!welcomed || !date.valid) return;
         const int day = date.day;
+        if (const int n = pausedDays(chestDay, day)) { chestDay += n; dirty = true; }
         if (day > lastDay) {
+            if (const int n = pausedDays(lastDay, day)) { lastDay += n; activeMask = n < 32 ? activeMask << n : 0; }
             int gap = day - lastDay;
             const int missed = lastDay > 0 ? gap - 1 : 0;
             if (missed > 0 && streak > 0 && missed <= shields) {  // protetores cobrem os dias que faltaram
@@ -968,6 +977,17 @@ struct Progress {
         }
         active = true;
         begin(directory, lang, seed);
+    }
+    // 8.0.1: progresso desligado nas Configurações: guarda e fecha a conta; ficam só os objetos visuais escolhidos.
+    void openOff(const string& directory, const string& acct) {
+        if (active && dirty) save();
+        Progress saved, fresh; saved.dir = directory;
+        if (!acct.empty()) { saved.file = accountFile(acct); saved.load(); }
+        *this = fresh; dir = directory; account = acct; looks = true;
+        if (!acct.empty()) file = accountFile(acct);
+        for (int c = 0; c < CAT_COUNT; ++c) { const int v = saved.equipped(c); equipped(c) = v >= 0 && v < catCount(c) && saved.unlocked(c, v) ? v : 0; }
+        seasonal = saved.seasonal;
+        roll(); dirty = false;
     }
     void begin(const string& directory, i18n::Lang lang, uint64_t seed) {
         dir = directory; load();
@@ -1238,7 +1258,7 @@ struct Progress {
     uint64_t rolledAt = 0;
     void tick(uint64_t now, bool force = false) {
         if (now - rolledAt > 5000) { rolledAt = now; roll(); }  // a data só é lida a cada 5 s
-        if (dirty && (force || now - savedAt > 20000)) { savedAt = now; save(); }
+        if (active && dirty && (force || now - savedAt > 20000)) { savedAt = now; save(); }
     }
 };
 }  // namespace prog

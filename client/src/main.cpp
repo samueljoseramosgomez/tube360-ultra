@@ -3773,9 +3773,10 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 8 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,49,50,51,52,53,30,18,3,13,4},{26,1,7,11},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,48,38,39,41}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,49,50,51,52,53,30,18,3,13,4},{26,1,7,54,11},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,48,38,39,41}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) {
+      if (i == 33 && !settings.progressOn) continue;  // vincular Xbox junta o progresso
       if (i == 27 && settings.playerBar != barstyle::ANDROID) continue;
       if (i == 49 && settings.surround != audio::SURROUND51 && settings.surround != audio::HEADPHONES) continue;  // 6.6: envolvente só no 5.1 e nos fones 3D
       if (i >= 50 && i <= 53 && settings.surround != audio::SURROUND51) continue;  // prueba e níveis: só com 6 alto-falantes
@@ -3879,24 +3880,26 @@ int run(int argc, char** argv) {
                  std::vector<musicfun::PartyEntry> log; } party;
   qr::Code partyQr; std::string partyQrUrl;
   std::string songId; double songSec = 0; bool songCounted = false; uint64_t musicTick = 0;
+  prog::pauseFrom = settings.pauseFrom; prog::pauseTo = settings.pauseTo;
   prog::Guest guest; guest.load(assets);  // EXP de quem ainda não entrou
   auto dayWide = [&](const Feed& f) {
     if (inResults || cat != 0 || !progress.active || !progress.welcomed) return -1;
     for (int i = 0; i < (int)f.items.size(); ++i) if (progress.isDayVideo(f.items[(size_t)i].id)) return i;
     return -1;
   };
-  auto homeStripOn = [&]() { return !inResults && ((progress.active && progress.welcomed) || (!progress.active && !account.signedIn() && accountKnown)); };
+  auto homeStripOn = [&]() { return !inResults && settings.progressOn && ((progress.active && progress.welcomed) || (!progress.active && !account.signedIn() && accountKnown)); };
   rank::Client rankNet; rankNet.start(assets, "");
-  progui::ProgressUI progressUI; progressUI.p = &progress; progressUI.net = &rankNet; progressUI.sound = &uiSound; progressUI.version = updates::appVersion; progressUI.guest = &guest;
+  progui::ProgressUI progressUI; progressUI.p = &progress; progressUI.net = &rankNet; progressUI.sound = &uiSound; progressUI.version = updates::appVersion; progressUI.guest = &guest; progressUI.off = !settings.progressOn;
 #ifndef __XSDK__
   if (const char* gt = std::getenv("XT_GUEST_TOAST")) progressUI.guestGain(std::atoi(gt));  // testes no PC: aviso de EXP sem salvar
 #endif
   auto applyAccent = [&]() { const auto& ac = prog::accentInfo(progress.accent); ui::A1 = rgb(ac.c1); ui::A2 = rgb(ac.c2); };
-  std::string progressOwner; bool progressInit = false;
+  std::string progressOwner; bool progressInit = false, progressMode = true;
   // Abriu uma versão mais nova que a última vista: cada conta ganha +100 EXP uma vez por versão (progress.updated).
   const bool justUpdated = (settings.existed && settings.seenBuild < unsigned(updates::buildId)) || std::getenv("XT_THANKS");
   auto switchProgress = [&](const std::string& acct) {
-    progress.open(assets, acct, settings.lang, SDL_GetPerformanceCounter());
+    if (settings.progressOn) progress.open(assets, acct, settings.lang, SDL_GetPerformanceCounter());
+    else progress.openOff(assets, acct);  // 8.0.1: desligado nas Configurações
     progress.updated(int(updates::buildId), justUpdated);
     if (progress.active) { const int gx = guest.claim(); if (gx > 0) { progress.addGuest(gx); progressUI.welcomeGuest = gx; LOG("progresso: %d EXP de convidado para a conta", gx); } }
     rankNet.setUid(progress.uid);
@@ -3915,11 +3918,11 @@ int run(int argc, char** argv) {
   static const char* saverForced = std::getenv("XT_SAVER");
   auto saverStyle = [&]() {
     if (saverForced && *saverForced >= '0' && *saverForced <= '9') return std::clamp(std::atoi(saverForced), 0, saver::ST_COUNT - 1);
-    return progress.active && progress.unlocked(prog::CAT_SAVER, progress.saver) ? progress.saver : 0;
+    return progress.looks || (progress.active && progress.unlocked(prog::CAT_SAVER, progress.saver)) ? progress.saver : 0;
   };
   auto saveSettings = [&]() {
     if (!settings.save(assets)) { toast = tr(K::SaveFailed); toastUntil = SDL_GetTicks() + 4000; }
-    if (screen == SETTINGS) { progress.step(prog::STEP_CHANGE_SETTING); progress.settingChanged(settingsRow); }
+    if (screen == SETTINGS && settingsRow != 54) { progress.step(prog::STEP_CHANGE_SETTING); progress.settingChanged(settingsRow); }
   };
   // "¡Gracias por actualizar!": uma vez, na primeira abertura de uma versão mais nova que a última vista.
   // Instalação nova (sem settings.txt) só registra a versão. XT_THANKS=1 força a janela para teste.
@@ -4288,8 +4291,10 @@ int run(int argc, char** argv) {
     for (size_t i = 0; i < opts.size(); ++i) if (opts[i].id == right.id) mg.right = (int)i;
     gamePlay(right);
   };
+  auto musicXp = [&](int want, int day) { return settings.progressOn ? musicStats.grant(want, day) : 0; };
   // 7.1.5: retos de la semana: da la EXP de cada reto completo y abre el cofre (pegatina dorada) al completar los 4
   auto weeklyCheck = [&]() {
+    if (!settings.progressOn) return;  // los retos esperan a que el progreso vuelva
     const int got = musicStats.claim();
     if (!got) return;
     static const K names[4] = {K::MusicW0, K::MusicW1, K::MusicW2, K::MusicW3};
@@ -4308,7 +4313,7 @@ int run(int argc, char** argv) {
     if (pick == mg.right) {
       ++mg.streak; musicStats.best = std::max(musicStats.best, mg.streak); musicStats.dirty = true;
       musicStats.roll(musicDay()); ++musicStats.wQuiz; weeklyCheck();
-      mg.gained = musicStats.grant(std::min(5 * mg.streak, 25), musicDay()); progress.add(mg.gained, prog::R_MUSIC, 12);
+      mg.gained = musicXp(std::min(5 * mg.streak, 25), musicDay()); progress.add(mg.gained, prog::R_MUSIC, 12);
       uiSound.play(uisound::UPD_READY, 1 + .05f * std::min(mg.streak, 6));
     } else { mg.streak = 0; mg.shakeAt = mg.answerAt; uiSound.play(uisound::BUMP); }
     LOG("musica adivina: %s (racha %d)", pick == mg.right ? "acierto" : "fallo", mg.streak);
@@ -4326,7 +4331,7 @@ int run(int argc, char** argv) {
       if (!mg.picked.empty()) {
         mg.done = true; mg.flyAt = t;
         const int day = musicDay();
-        if (mg.likes >= musichub::LIKES_GOAL && musicStats.discoverDay != day) { musicStats.discoverDay = day; mg.doneXp = musicStats.grant(30, day); progress.add(mg.doneXp, prog::R_MUSIC, 11); }
+        if (mg.likes >= musichub::LIKES_GOAL && musicStats.discoverDay != day) { musicStats.discoverDay = day; mg.doneXp = musicXp(30, day); progress.add(mg.doneXp, prog::R_MUSIC, 11); }
         uiSound.play(uisound::UPD_READY);
       }
       musicStats.save();
@@ -4381,6 +4386,8 @@ int run(int argc, char** argv) {
     auto move = [&](int& v, int nv, int n) { if (nv >= 0 && nv < n) { v = nv; uiSound.play(uisound::MOVE, 1 + v * .04f); return true; } return false; };
     auto bump = [&]() { hub.bumpAt = t; uiSound.play(uisound::BUMP); };
     const bool stacked = musichub::bandLayout(g).stacked;
+    if (musichub::simple && hub.row == 2) hub.row = stacked ? 1 : 0;
+    if (musichub::simple && d && (hub.row == 1 || !stacked)) return 1;  // 8.0.1: sin franja de retos se sale directo
     if (hub.row == 2) {  // 7.1.5: franja de retos de la semana, debajo de todo el centro
       if (u) { hub.row = stacked ? 1 : 0; uiSound.play(uisound::MOVE); }
       if (d) return 1;
@@ -4507,7 +4514,7 @@ int run(int argc, char** argv) {
   auto accountPhoto = [&]() {
     if (!account.signedIn() || account.avatar.empty() || !progressUI.hasPhoto()) return;
     const int lv = progress.active ? progress.level() : 1;
-    progressUI.avatar(g, ui::W - 52, 46, 19, lv, progress.active ? progress.frame : 0, true, SDL_GetTicks() / 1000.0, 1, [] {});
+    progressUI.avatar(g, ui::W - 52, 46, 19, lv, progress.active || progress.looks ? progress.frame : 0, true, SDL_GetTicks() / 1000.0, 1, [] {});
   };
   if (const char* pv = std::getenv("XT_PLAY")) { Video v; v.id = pv; v.shortForm = std::getenv("XT_PLAY_SHORT") != nullptr; requestVideo(v); }
 #ifndef __XSDK__
@@ -4743,7 +4750,7 @@ int run(int argc, char** argv) {
         }
       }
       if (watching && watchTick) progress.watch(int(now - watchTick), playing.id);
-      if (watching && watchTick && !progress.active && !account.signedIn()) progressUI.guestGain(guest.watch(int(now - watchTick), playing.id));
+      if (settings.progressOn && watching && watchTick && !progress.active && !account.signedIn()) progressUI.guestGain(guest.watch(int(now - watchTick), playing.id));
       watchTick = watching ? now : 0;
       {  // a conta manda: entrou, saiu ou trocou -> abre o progresso dela
         bool known = accountKnown; std::string want = account.signedIn() ? (account.name.empty() ? std::string("account") : account.name) : std::string();
@@ -4752,12 +4759,12 @@ int run(int argc, char** argv) {
         static const char* gain = std::getenv("XT_GAIN");  // testes no PC: "ms:exp" ganha EXP com o chip à vista
         if (gain) { int at = 0, amt = 0; if (std::sscanf(gain, "%d:%d", &at, &amt) == 2 && now - runStart >= uint64_t(at)) { progress.add(amt, prog::R_VIDEO); gain = nullptr; } }
 #endif
-        if (known && (!progressInit || want != progressOwner)) { progressInit = true; progressOwner = want; switchProgress(want); }
+        if (known && (!progressInit || want != progressOwner || progressMode != settings.progressOn)) { progressInit = true; progressMode = settings.progressOn; progressOwner = want; switchProgress(want); }
       }
       if (screen == SETTINGS) { progress.step(prog::STEP_OPEN_SETTINGS); progress.settingsVisit(); }
       if (progressUI.accentDirty) { progressUI.accentDirty = false; applyAccent(); progress.tick(now, true); }
-      if (progress.active && progress.accent == prog::ACCENT_RAINBOW && !ui::fxOff()) { const float h = float(std::fmod(now / 1000.0 * 0.04, 1.0)); ui::A1 = hsv(h, .85f, 1); ui::A2 = hsv(h + .12f, .7f, 1); }
-      barSkin = progress.active ? progress.bar : 0;
+      if ((progress.active || progress.looks) && progress.accent == prog::ACCENT_RAINBOW && !ui::fxOff()) { const float h = float(std::fmod(now / 1000.0 * 0.04, 1.0)); ui::A1 = hsv(h, .85f, 1); ui::A2 = hsv(h + .12f, .7f, 1); }
+      barSkin = progress.active || progress.looks ? progress.bar : 0;
       if (progressUI.loginRequested) { progressUI.loginRequested = false; progressUI.open = false; screen = SETTINGS; beginLogin(); }
       if (!progressUI.playVideo.empty()) {  // vídeo recomendado por um amigo
         Video v; v.id = progressUI.playVideo; v.title = progressUI.playTitle; progressUI.playVideo.clear(); progressUI.open = false;
@@ -5068,7 +5075,8 @@ int run(int argc, char** argv) {
       const int dms = musicTick ? int(std::min<uint64_t>(now - musicTick, 1000)) : 0; musicTick = now;
       pl.leveler.on = settings.musicLevel;
       // Franja del Inicio de la Música: sin sesión, el regalo de bienvenida; con sesión, el centro de la Música (7.1)
-      musicGuest = !progress.active && !account.signedIn() && !std::getenv("XT_MUSIC_HUB");  // XT_MUSIC_HUB: pruebas sin cuenta
+      musichub::simple = !settings.progressOn; updateUI.rewardXp = settings.progressOn ? prog::UPDATE_XP : 0;
+      musicGuest = settings.progressOn && !progress.active && !account.signedIn() && !std::getenv("XT_MUSIC_HUB");  // XT_MUSIC_HUB: pruebas sin cuenta
       // 7.1.3: el centro de la Música sale igual con y sin sesión; sin sesión lleva una línea "Inicia sesión para guardar tu EXP" (Y)
       musichub::guestMode = musicGuest; nav.bandGuest = musicGuest;
       if (!nav.guestBand) nav.guestBand = [&](gfx::Gfx& gg, float x, float y, float w, bool f) { drawMusicHub(gg, x, y, w, f); };
@@ -5080,7 +5088,7 @@ int run(int argc, char** argv) {
           { std::string ls; for (const auto& sh : hp.shelves) { if (!ls.empty()) ls += " | "; ls += sh.title + "(" + std::to_string(int(musicShelfStyle(hp, int(&sh - hp.shelves.data())))) + ")"; } LOG("musica inicio: estantes %s", ls.c_str()); }
           if (hp.zone == 3 && hp.shelf == base) { hp.zone = 4; hubZone = 4; hub.open = 1; }  // el foco empieza en el centro
         }
-        if (hp.zone == 4 && hubZone != 4) { hub.row = hubZone == 3 && hp.shelf >= base ? 2 : 0; hub.ring.x = -1; }  // desde los estantes: a la franja de retos
+        if (hp.zone == 4 && hubZone != 4) { hub.row = hubZone != 3 || hp.shelf < base ? 0 : !musichub::simple ? 2 : musichub::bandLayout(g).stacked ? 1 : 0; hub.ring.x = -1; }  // desde los estantes: a la franja de retos
         hubZone = hp.zone;
         const float want = hp.zone == 3 && hp.shelf >= base ? 0.f : 1.f;
         hub.open += (want - hub.open) * ui::ease(.25f);
@@ -5096,10 +5104,10 @@ int run(int argc, char** argv) {
       } else nav.vis = nullptr;
       nav.clock = now / 1000.0;
       if (progress.active) { musicArtists.open(assets + "music-" + progress.file); progress.musicRoll(); }
-      musicStats.open(assets + "musichub-" + (progress.active && !progress.file.empty() ? progress.file : std::string("local")));
+      musicStats.open(assets + "musichub-" + (!progress.account.empty() && !progress.file.empty() ? progress.file : std::string("local")));
       if (mg.endless) {  // 7.1: Radio sin fin: +20 EXP por cada hora escuchando
         if (!nav.musicSession) { mg.endless = false; mg.endlessMs = 0; }
-        else if (listening && (mg.endlessMs += dms) >= 3600000) { mg.endlessMs -= 3600000; progress.add(musicStats.grant(20, musicDay()), prog::R_MUSIC, 13); }
+        else if (listening && (mg.endlessMs += dms) >= 3600000) { mg.endlessMs -= 3600000; progress.add(musicXp(20, musicDay()), prog::R_MUSIC, 13); }
       }
       if (listening) {
         progress.musicListen(dms);
@@ -5118,10 +5126,10 @@ int run(int argc, char** argv) {
             const int day = musicDay();
             const auto h = musicStats.heard(playing.id, playing.title.empty() ? pl.title : playing.title, musicfun::cleanArtist(playing.channel), img,
                                             musicfun::Artists::key(playing.channel), day, now);
-            if (h.sticker) { toast = std::string(tr(K::MusicStickerGot)) + h.artist; toastUntil = now + 4000; uiSound.play(uisound::UPD_READY); progress.add(musicStats.grant(15, day), prog::R_MUSIC, 14); }
-            if (h.comboUp) {
+            if (h.sticker && settings.progressOn) { toast = std::string(tr(K::MusicStickerGot)) + h.artist; toastUntil = now + 4000; uiSound.play(uisound::UPD_READY); progress.add(musicXp(15, day), prog::R_MUSIC, 14); }
+            if (h.comboUp && settings.progressOn) {
               if (!h.sticker) { char b[96]; std::snprintf(b, sizeof b, tr(K::MusicComboUp), h.comboUp); toast = b; toastUntil = now + 3000; }
-              progress.add(musicStats.grant(h.comboUp == 2 ? 5 : 10, day), prog::R_MUSIC, 10);
+              progress.add(musicXp(h.comboUp == 2 ? 5 : 10, day), prog::R_MUSIC, 10);
             }
             weeklyCheck(); musicStats.save();
             LOG("musica hub: %s (semana %d, combo x%d, racha %d)", playing.id.c_str(), musicStats.week, musicStats.combo, musicStats.streak);
@@ -5963,6 +5971,14 @@ int run(int argc, char** argv) {
         settings.musicFade = fades[(i + (direction < 0 ? 3 : 1)) % 4]; playerBarAt=now; saveSettings();
       }
       if (settingsRow==36 && (direction || in.hit(Input::A))) { settings.hintStyle=(settings.hintStyle+(direction<0 ? HINTS_STYLES-1 : 1))%HINTS_STYLES; saveSettings(); LOG("pistas do controle: %d", settings.hintStyle); }
+      if (settingsRow==54 && (direction || in.hit(Input::A))) {  // 8.0.1: EXP, rachas, cofre, ranking e avisos; o progresso fica guardado
+        settings.progressOn=!settings.progressOn;
+        const prog::Date today = prog::today(); const int day = today.valid ? today.day : 0;
+        if (!settings.progressOn) { settings.pauseFrom=day; settings.pauseTo=0; } else settings.pauseTo=settings.pauseFrom ? day : 0;
+        prog::pauseFrom=settings.pauseFrom; prog::pauseTo=settings.pauseTo; progressUI.off=!settings.progressOn;
+        playerBarAt=now; saveSettings(); toast=tr(settings.progressOn ? K::ProgressOnToast : K::ProgressOffToast); toastUntil=now+5000;
+        LOG("progresso: %s (pausa %d-%d)", settings.progressOn ? "ligado" : "desligado", settings.pauseFrom, settings.pauseTo);
+      }
       if (settingsRow==35 && (direction || in.hit(Input::A))) { settings.mostWatched=!settings.mostWatched; preview.clear(previewWorker); playerBarAt=now; saveSettings(); }
       if (settingsRow==32 && (direction || in.hit(Input::A))) {  // formato da hora: 24 h / 12 h
         settings.clock12 = !settings.clock12; saveSettings(); LOG("relogio: %s", settings.clock12 ? "12h" : "24h");
@@ -6087,8 +6103,8 @@ int run(int argc, char** argv) {
         else if (in.fired[Input::A]) { if (musicMiniCan()) musicMiniEnter(); else leaveMusic(); }
       }
       // Volta ao outro extremo: de Início para Sair e vice-versa.
-      if (in.hit(Input::UP)) railSel = (railSel + 8) % 9;
-      if (in.hit(Input::DOWN)) railSel = (railSel + 1) % 9;
+      const int railBack = in.hit(Input::UP) ? 8 : 0, railFwd = in.hit(Input::DOWN) ? 1 : 0;
+      for (int d : {railBack, railFwd}) if (d) { railSel = (railSel + d) % 9; if (railSel == 6 && !settings.progressOn) railSel = (railSel + d) % 9; }  // sem Progreso quando está desligado
       if (in.hit(Input::RIGHT) || in.hit(Input::B)) railFocus = false;
       if (in.fired[Input::A]) railPress = 1;
       if (in.hit(Input::A)) {
@@ -6979,7 +6995,7 @@ int run(int argc, char** argv) {
           gfx::text(g,ui::F_TINY,d,ix+w-dw/2-7,badgeY+(badgeH-g.fonts[ui::F_TINY].size)/2,rgb(0xffffff),1);
         }
         if (iy+7+(ui::large ? std::max(36.f,g.fonts[ui::F_TINY].size+8) : 20)<=646) memberBadge(g,v.members,settings.lang,ix+7,iy+7);
-        if (!row.shorts && iy+h<=646 && !progress.active && !account.signedIn() && guest.canEarn()) {  // sem sessão: EXP com cadeado
+        if (!row.shorts && iy+h<=646 && settings.progressOn && !progress.active && !account.signedIn() && guest.canEarn()) {  // sem sessão: EXP com cadeado
           const float bh=std::max(20.f,g.fonts[ui::F_TINY].lineH+4), by=iy+h-bh-7;
           const std::string xp="+5 "+std::string(tr(K::ProgXp));
           const float txw=gfx::textWidth(g,ui::F_TINY,xp), ls=std::max(5.f,g.fonts[ui::F_TINY].lineH*.3f), xw=txw+22+2*ls+4;
@@ -7280,7 +7296,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons,K::SettingMusicMini,K::SettingSurroundLevel,K::SettingSpeakerTest,K::SettingSpkCenter,K::SettingSpkRear,K::SettingSpkSub};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons,K::SettingMusicMini,K::SettingSurroundLevel,K::SettingSpeakerTest,K::SettingSpkCenter,K::SettingSpkRear,K::SettingSpkSub,K::SettingProgress};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage,K::GroupYtMusic};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b),rgb(0xff2d55)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -7311,6 +7327,7 @@ int run(int argc, char** argv) {
         if (i==32) return std::string(tr(settings.clock12 ? K::Clock12 : K::Clock24));
         if (i==33) return std::string(tr(!progress.active ? K::LinkXboxSignIn : progress.linked ? K::LinkXboxOn : K::LinkXboxOff));
         if (i==34) return std::string(tr(settings.seekPreview ? K::SettingOn : K::SettingOff));
+        if (i==54) return std::string(tr(settings.progressOn ? K::SettingOn : K::SettingOff));
         if (i==35) return std::string(tr(settings.mostWatched ? K::SettingOn : K::SettingOff));
         if (i==37) return std::to_string(recapYear());
         if (i==38) return std::string(tr(settings.musicLevel ? K::SettingOn : K::SettingOff));
@@ -7586,7 +7603,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==48 ? K::MusicMiniHelp : settingsRow==49 ? K::SurroundLevelHelp : settingsRow==50 ? K::SpeakerTestHelp : settingsRow>=51 && settingsRow<=53 ? K::SpkLevelHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==54 ? K::SettingProgressHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==48 ? K::MusicMiniHelp : settingsRow==49 ? K::SurroundLevelHelp : settingsRow==50 ? K::SpeakerTestHelp : settingsRow>=51 && settingsRow<=53 ? K::SpkLevelHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -7607,7 +7624,7 @@ int run(int argc, char** argv) {
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
       static const bool hasPreview[49] = {0,1,1,0,0,1,1,1,1,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
-      if (listActive && settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]) {
+      if (listActive && (settingsRow == 54 || (settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]))) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -7637,6 +7654,23 @@ int run(int argc, char** argv) {
           }
           gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 28, ui::alpha(ui::MUTED, e));
           gfx::text(g, ui::F_SMALL, valueOf(28), PX + PW - 16, py + ph - 28, ui::alpha(ui::TEXT, e), 2);
+        } else if (settingsRow == 54) {  // 8.0.1: EXP, racha e cofre vivos; desligado, cinzas e quietos, só fica o vídeo
+          static float lit = 1; lit += ((settings.progressOn ? 1.f : 0.f) - lit) * ui::ease(.14f);
+          const float cw = (PW - 60 - 24) / 3, ch = ph - 76, cy = py + 26, live = ui::reduced() ? 0.f : lit, tt = float(t);
+          const Color gold = rgb(0xffd23f), grey = rgb(0x52525b);
+          for (int k = 0; k < 3; ++k) {
+            const float cx = PX + 30 + k * (cw + 12), mx = cx + cw / 2, my = cy + ch * .42f + std::sin(tt * 2.4f + k) * 4 * live;
+            gfx::rect(g, cx, cy, cw, ch, ui::alpha(ui::mix(rgb(0x141417), rgb(0x1f1f25), lit), e), 14);
+            const float r = std::min(cw, ch) * .24f;
+            if (k == 0) { progui::circle(g, mx, my, r * 1.25f, ui::alpha(ui::mix(rgb(0x26262b), rgb(0x3b2a0a), lit), e)); progui::star(g, mx, my, r, ui::alpha(ui::mix(grey, gold, lit), e)); }
+            else if (k == 1) progui::flame(g, mx, my, r * 1.15f, ui::alpha(ui::mix(grey, rgb(0xff7a00), lit), e), ui::alpha(ui::mix(rgb(0x71717a), gold, lit), e), settings.progressOn ? t : 0);
+            else progui::chestIcon(g, mx, my + r * .2f, r, ui::alpha(ui::mix(rgb(0x3f3f46), rgb(0x9a3412), lit), e), ui::alpha(ui::mix(rgb(0x71717a), rgb(0xfbbf24), lit), e), 0, 1);
+            gfx::rect(g, cx + cw * .2f, cy + ch - 24, cw * .6f, 7, ui::alpha(rgb(0x2c2c33), e), 3.5f);
+            const float fill = cw * .6f * (.45f + .2f * k) * lit;
+            if (fill > 7) gfx::rect(g, cx + cw * .2f, cy + ch - 24, fill, 7, ui::alpha(gold, lit * e), 3.5f);
+          }
+          gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
+          gfx::text(g, ui::F_SMALL, valueOf(54), PX + PW - 16, py + ph - 32, ui::alpha(ui::TEXT, e), 2);
         } else if (settingsRow == 48) {
           // 48: una pantalla de Inicio en miniatura con el mini reproductor elegido funcionando; abajo, los cuatro estilos.
           const int st = std::clamp(settings.musicMini, 0, 3);
@@ -8220,7 +8254,8 @@ int run(int argc, char** argv) {
       }
       const char* names[] = {tr(K::Home), tr(K::Search), tr(K::Subscriptions), tr(K::Library), tr(K::Music), tr(K::Phone), tr(K::Progress), tr(K::Settings), tr(K::Exit)};
       int page = railPage();
-      auto itemY = [](int i) { return 138.f + i * 61; };
+      const bool noProg = !settings.progressOn;  // 8.0.1: sem o item Progreso; os de baixo sobem
+      auto itemY = [noProg](int i) { return 138.f + (i - (noProg && i > 6 ? 1 : 0)) * 61; };
       // Cápsula de foco: mola levemente amortecida, nasce no item ao entrar no menu.
       float targetY = itemY(railSel);
       if (!railWasFocused || railY < 0) { railY = targetY; railV = 0; }
@@ -8251,6 +8286,7 @@ int run(int argc, char** argv) {
         gfx::rect(g, 30 + squeeze, railY - ph / 2, pw, ph, pill, ph / 2);
       }
       for (int i = 0; i < 9; i++) {
+        if (i == 6 && noProg) continue;
         float y = itemY(i);
         bool f = railFocus && railSel == i, act = i == page;
         railHot[i] += ((f ? 1.f : 0.f) - railHot[i]) * ui::ease(0.25f);
@@ -9422,7 +9458,7 @@ int run(int argc, char** argv) {
           gfx::textGrad(g, ui::F_CODE, account.code, cx - w / 2, py + 252, ui::A1, ui::A2);
         } else if (accountBusy) spinner(g, cx, py + 286, 22, t);
         gfx::text(g, ui::F_BODY, tr(loginError != K::None ? loginError : K::LoginWaiting), cx, py + 352, ui::MUTED, 1);
-        {  // o que a conta desbloqueia (e a EXP de convidado que vai junto)
+        if (settings.progressOn) {  // o que a conta desbloqueia (e a EXP de convidado que vai junto)
           const float ly = py + 404, tH = g.fonts[ui::F_TINY].lineH, sH = g.fonts[ui::F_SMALL].lineH;
           gfx::rect(g, px + 48, ly - 14, pw - 96, 1, ui::alpha(rgb(0xffffff), 0.08f));
           gfx::text(g, ui::F_SMALL, tr(K::ProgUnlockTitle), px + 48, ly, ui::MUTED);

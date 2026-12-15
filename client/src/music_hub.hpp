@@ -222,7 +222,8 @@ constexpr int ALBUM_SLOTS = 8;
 struct BandLayout { float heroH, tileH, gap = 12; bool stacked; float stripH = 0;  // stripH: franja de retos de la semana (7.1.5)
   float heroW(float w) const { return stacked ? w : (w - gap) * 1.15f / 2.15f; }
   float stripY() const { return (stacked ? heroH + gap + tileH : heroH) + gap; }
-  float total() const { return stripY() + stripH; } };
+  float total() const { return stripH > 0 ? stripY() + stripH : stripY() - gap; } };
+inline bool simple = false;     // 8.0.1: progresso desligado: sem racha, combo, EXP nem retos da semana
 inline bool guestMode = false;  // 7.1.3: sin sesión, el centro muestra "Inicia sesión para guardar tu EXP" (Y)
 inline float tileIconH() { return ui::large ? 26.f : 22.f; }
 inline int tileFont(bool stacked) { return stacked && ui::large ? ui::F_SMALL : ui::F_BODY; }
@@ -233,7 +234,7 @@ inline BandLayout bandLayout(gfx::Gfx& g) {
   const float lh = g.fonts[ui::F_TINY].lineH + 3 + g.fonts[ui::F_H2].lineH + 10 + std::ceil(g.fonts[ui::F_SMALL].lineH) + 14 + (guestMode ? g.fonts[ui::F_TINY].lineH + 8 : 0.f);
   L.heroH = std::max(ui::large ? 132.f : 118.f, std::ceil(lh + 28));
   if (!L.stacked) L.heroH = L.tileH = std::max(L.heroH, L.tileH);
-  L.stripH = std::max(54.f, std::ceil(g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_TINY].lineH + 18));
+  L.stripH = simple ? 0.f : std::max(54.f, std::ceil(g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_TINY].lineH + 18));
   return L;
 }
 inline float hubHeight(gfx::Gfx& g) { return bandLayout(g).total(); }
@@ -305,9 +306,9 @@ inline void drawHub(gfx::Gfx& g, Hub& hub, const HubInfo& in, const Stats& st, f
       gfx::text(g, ui::F_TINY, s, right + 10 + (fire ? 16 : 0), py + 4, fg);
       right -= 6;
     };
-    if (in.streak > 0) { std::snprintf(buf, sizeof buf, tr(K::MusicDays), in.streak); pill(buf, rgb(0x1c1c22), white, true); }
+    if (!simple && in.streak > 0) { std::snprintf(buf, sizeof buf, tr(K::MusicDays), in.streak); pill(buf, rgb(0x1c1c22), white, true); }
     std::snprintf(buf, sizeof buf, tr(K::MusicCombo), in.combo);
-    if (right - gfx::textWidth(g, ui::F_TINY, buf) - 20 > tx + 200) pill(buf, rgb(0x2e0c14), gold, false);
+    if (!simple && right - gfx::textWidth(g, ui::F_TINY, buf) - 20 > tx + 200) pill(buf, rgb(0x2e0c14), gold, false);
     const float pillsLeft = right;
     static const K mixes[6] = {K::MusicMix0, K::MusicMix1, K::MusicMix2, K::MusicMix3, K::MusicMix4, K::MusicMix5};
     std::snprintf(buf, sizeof buf, tr(K::MusicMixRenew), in.mixHours);
@@ -372,7 +373,7 @@ inline void drawHub(gfx::Gfx& g, Hub& hub, const HubInfo& in, const Stats& st, f
       const int tf = tileFont(L.stacked);
       for (const auto& line : gfx::wrap(g, tf, tr(titles[i]), cw - 2 * pad, 2)) { gfx::text(g, tf, line, cx + pad, ty, white); ty += g.fonts[tf].lineH; }
       const float sy = cy + h - 12 - (std::ceil(g.fonts[ui::F_BADGE].lineH) + 6) + 3;
-      if (i < 3) gfx::text(g, ui::F_BADGE, gfx::ellipsize(g, ui::F_BADGE, tr(chips[i]), cw - 2 * pad), cx + pad, sy, gold);
+      if (i < 3) { if (!simple) gfx::text(g, ui::F_BADGE, gfx::ellipsize(g, ui::F_BADGE, tr(chips[i]), cw - 2 * pad), cx + pad, sy, gold); }
       else {
         std::snprintf(buf, sizeof buf, tr(K::MusicStickersN), st.stickers(), std::max(ALBUM_SLOTS, (int)st.artists.size()));
         gfx::text(g, ui::F_BADGE, gfx::ellipsize(g, ui::F_BADGE, buf, cw - 2 * pad), cx + pad, sy, ui::MUTED);
@@ -380,7 +381,7 @@ inline void drawHub(gfx::Gfx& g, Hub& hub, const HubInfo& in, const Stats& st, f
     }
   }
   // ---------------- retos de la semana (7.1.5): trofeo, título, avance y 4 barritas con la EXP que queda
-  {
+  if (!simple) {
     const float sy = y + L.stripY(), h = L.stripH, pad = 14, ic = h - 20;
     if (focus && hub.row == 2) ringTo(g, hub, hub.ring, in.now, x, sy, w, h, 14);
     gfx::rect(g, x, sy, w, h, rgb(0x16161b), 14);

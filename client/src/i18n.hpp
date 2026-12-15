@@ -593,6 +593,10 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ErrorReportsOnHint, "If the app crashes, a cleaned-up report is sent; your console is also counted anonymously (no account or name)", "Se o app travar, um relatório limpo é enviado; seu console também é contado de forma anônima (sem conta nem nome)", "Si la app falla se envía un informe limpio; además tu consola se cuenta de forma anónima (sin cuenta ni nombre)") \
   X(ErrorReportsOffHint, "Reports and usage count off: nothing is sent", "Relatórios e contagem desligados: nada é enviado", "Informes y conteo desactivados: no se envía nada") \
   X(ErrorReportsFork, "Error reports are off in this fork: nothing is sent", "Os relatórios de erro estão desligados neste fork: nada é enviado", "Los informes de errores están desactivados en este fork: no se envía nada") \
+  X(SettingProgress, "XP, streaks and ranking", "EXP, sequências e ranking", "EXP, rachas y ranking") \
+  X(SettingProgressHelp, "Off: no XP, streaks, chest, challenges, ranking or their notices, just videos and music. Your progress stays saved.", "Desligado: sem EXP, sequências, baú, desafios, ranking nem avisos, só vídeos e música. Seu progresso fica guardado.", "Desactivado: sin EXP, rachas, cofre, retos, ranking ni avisos, solo videos y música. Tu progreso queda guardado.") \
+  X(ProgressOnToast, "XP and streaks are back", "EXP e sequências de volta", "EXP y rachas de vuelta") \
+  X(ProgressOffToast, "XP and streaks paused. Progress saved", "EXP e sequências em pausa. Progresso guardado", "EXP y rachas en pausa. Progreso guardado") \
   X(SettingErrorReports, "Reports and usage count", "Relatórios e contagem de uso", "Informes y conteo de uso") \
   X(SettingUiSounds, "Navigation sounds", "Sons de navegação", "Sonidos de navegación") \
   X(SoundClassic, "Classic", "Clássico", "Clásico") \

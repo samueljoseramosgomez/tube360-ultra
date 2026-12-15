@@ -92,7 +92,8 @@ YouTube account on the TV · Home, search, subscriptions and library · YouTube 
 
 | Version | |
 |---|---|
-| **8.0.0** 🆕 | 👥 Friends and duels, new Progress screens (Today, Compete, Collection, Friends), full-screen player profiles and a fixed folder. **Manual download** |
+| **8.0.1** 🆕 | 🎚️ New switch to turn off XP, streaks and ranking (Settings → Home). Your progress is saved and your streak is paused. **Manual download** |
+| **8.0.0** | 👥 Friends and duels, new Progress screens (Today, Compete, Collection, Friends), full-screen player profiles and a fixed folder. **Manual download** |
 | **7.1.9** | 🎬 Cleaner startup intros: just the new logo |
 | **7.1.8** | ✨ New name: Replay 360 Ultra (formerly Tube360 Ultra), with visible credit to Tube360 in the app and Aurora cover |
 | **7.1.7** | 🛟 Error reports you can turn on and off: crashes reach us with a code you can share |
