@@ -29,7 +29,7 @@ struct Settings {
   bool hideShorts = false, errorReports = true, detailedReports = false;  // 8.0.3: dados mais específicos só se o usuário ligar
   bool pcKeyboard = false;  // teclado da busca: false = ABC, true = como o de PC (QWERTY)
   bool progressOn = true; int pauseFrom = 0, pauseTo = 0;  // 8.0.1: EXP, racha, cofre, ranking e avisos; dias em que ficou desligado (a racha não conta esses dias)
-  int monitor = 0;  // monitor de rendimento: 0 desligado, 1 compacto, 2 completo
+  int monitor = 0;  // monitor de rendimento: 0 desligado, 1 compacto, 2 completo, 3 mini
   int saver = 5;  // salvapantallas: minutos sem tocar no controle (0 desligado, 2, 5, 10 ou 15)
   bool clock12 = false;  // relógio do salvapantallas: 12 h (AM/PM) em vez de 24 h
   int animations = 0;  // 0 completas (sempre), 1 automáticas, 2 reduzidas, 3 desligadas (ui::fxSetting)
@@ -125,7 +125,7 @@ struct Settings {
           const char* names[] = {"classic","android","glass","minimal","x360","neon"};
           for (int i = 0; i < 6; ++i) if (val == names[i]) playerBar = i;
         }
-        else if (key == "monitor") monitor = val == "full" ? 2 : val == "compact" ? 1 : 0;
+        else if (key == "monitor") monitor = val == "mini" ? 3 : val == "full" ? 2 : val == "compact" ? 1 : 0;
         else if (key == "clock") clock12 = val == "12h";
         else if (key == "screensaver") { const int m = std::atoi(val.c_str()); if (val == "off") saver = 0; else if (m == 2 || m == 5 || m == 10 || m == 15) saver = m; }
         else if (key == "animations") animations = val == "always" ? 0 : val == "reduced" ? 2 : val == "off" ? 3 : 1;  // "full" antigo = automáticas
@@ -188,7 +188,7 @@ struct Settings {
     { static const char* const lv[3] = {"classic", "normal", "intense"}; ok = ok && std::fprintf(f, "surround_level=%s\nspk_center=%d\nspk_rear=%d\nspk_sub=%d\n", lv[std::clamp(surroundLevel, 0, 2)], spkCenter, spkRear, spkSub) > 0; }
     ok = ok && std::fprintf(f,"audio_channels=%s\n",surround == 3 ? "5.1" : surround == 2 ? "3d" : surround == 1 ? "wide" : "stereo") > 0;
     ok = ok && std::fprintf(f,"volume=%d\nfps=%d\nseen_build=%u\n",volume,fps,seenBuild) > 0;
-    ok = ok && std::fprintf(f,"monitor=%s\n",monitor == 2 ? "full" : monitor == 1 ? "compact" : "off") > 0;
+    ok = ok && std::fprintf(f,"monitor=%s\n",monitor == 3 ? "mini" : monitor == 2 ? "full" : monitor == 1 ? "compact" : "off") > 0;
     ok = ok && (saver ? std::fprintf(f,"screensaver=%d\n",saver) : std::fprintf(f,"screensaver=off\n")) > 0;
     ok = ok && std::fprintf(f,"clock=%s\n",clock12 ? "12h" : "24h") > 0;
     ok = ok && std::fprintf(f,"animations=%s\n",animations == 0 ? "always" : animations == 2 ? "reduced" : animations == 3 ? "off" : "auto") > 0;

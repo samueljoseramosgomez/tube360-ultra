@@ -668,6 +668,7 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SettingLayout, "Settings layout", "Layout das configurações", "Diseño de Configuración")   X(LayoutTabs, "Tabs", "Abas", "Pestañas")   X(LayoutCategories, "Categories", "Categorias", "Categorías")   X(LayoutTiles, "Tiles", "Mosaico", "Mosaico")   X(LayoutHelp, "How Settings is organized: tabs you switch with LB/RB, a list of categories, or big tiles.", "Como as configurações se organizam: abas trocadas com LB/RB, uma lista de categorias ou cartões grandes.", "Cómo se organiza la Configuración: pestañas que cambias con LB/RB, una lista de categorías o tarjetas grandes.")   X(GroupAccount, "Account & app", "Conta e app", "Cuenta y app")   X(GroupPlayback, "Playback", "Reprodução", "Reproducción")   X(GroupSound, "Sound", "Som", "Sonido")   X(GroupHome, "Home", "Início", "Inicio")   X(GroupLook, "Appearance", "Aparência", "Apariencia")   X(GroupDisplay, "Display", "Tela", "Pantalla")   X(GroupStorage, "Storage", "Armazenamento", "Almacenamiento")   X(SettingsGroup, "Group", "Grupo", "Grupo")   X(SettingsPick, "Choose what to adjust.", "Escolha o que ajustar.", "Elige qué quieres ajustar.")   X(IntroOffPreview, "The app opens straight to Home", "O app abre direto na Home", "La app abre directo en el Inicio") \
   X(SettingAndroidColor, "Android bar color", "Cor da barra Android", "Color de la barra Android") \
   X(SettingMonitor, "Performance monitor", "Monitor de desempenho", "Monitor de rendimiento") \
+  X(MonitorMini, "Mini", "Mini", "Mini") \
   X(MonitorCompact, "Compact", "Compacto", "Compacto") \
   X(MonitorFull, "Full", "Completo", "Completo") \
   X(Output1080Warn, "1080p uses a lot of resources", "1080p consome muitos recursos", "1080p consume muchos recursos") \
@@ -676,7 +677,7 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(OutputRecommended, "Recommended", "Recomendado", "Recomendado") \
   X(OutputPixels, "Pixels per frame", "Pixels por quadro", "Píxeles por cuadro") \
   X(OutputGpuLoad, "GPU load", "Carga da GPU", "Carga de la GPU") \
-  X(MonitorHelp, "Shows FPS, CPU by task, exact GPU time and RAM in a corner over every screen; costs almost nothing.", "Mostra FPS, CPU por tarefa, tempo exato da GPU e RAM num canto, por cima de tudo; quase não pesa.", "Muestra FPS, CPU por tarea, tiempo exacto de GPU y RAM en una esquina, encima de todo; casi no consume.") \
+  X(MonitorHelp, "Shows FPS, CPU by task, exact GPU time and RAM over every screen; costs almost nothing. Mini is a thin strip at the top.", "Mostra FPS, CPU por tarefa, tempo exato da GPU e RAM por cima de tudo; quase não pesa. Mini é uma faixa fina no topo.", "Muestra FPS, CPU por tarea, tiempo exacto de GPU y RAM encima de todo; casi no consume. Mini es una tira fina arriba.") \
   X(MonitorTitle, "Performance", "Desempenho", "Rendimiento") \
   X(MonitorByTask, "by task", "por tarefa", "por tarea") \
   X(MonitorUi, "Interface", "Interface", "Interfaz") \

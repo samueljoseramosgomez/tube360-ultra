@@ -129,6 +129,11 @@ int main(int argc,char** argv) {
         check(text(r,"log").size()>J(text(r,"error")).serialize().size() && reports::make(m,installation,"picture").size()<=65536,"detailed report respects the wire cap");
         for(auto secret:{"192.168.1.50","Sala da Maria","dQw4w9WgXcQ","private search"})check(reports::make(m,installation,"picture").find(secret)==string::npos,"detailed report scrubs private data too");
         check(parse(reports::make(m),r) && text(r,"error").find("guide open at end")!=string::npos,"unclean session says the Guide was open");
+        {   // 8.0.4: a linha compacta que o app repete leva só medidas e sobrevive à limpeza.
+            auto line=reports::compactFacts(reports::sessionFacts(boot+"boot app #2001 +99ms end video.connector avpack=8 connector=HDMI (unrecognized codes remain unknown)\n").text);
+            check(line=="video.mode dashboard=1920x1080 interlaced=0; video.connector connector=HDMI; display.raster mode=1680x1050; storage drive=HDD","compact session line");
+            check(reports::scrub("session: "+line)=="session: "+line+"\n" && reports::compactFacts("").empty(),"compact session line survives the scrub");
+        }
         write(m+"boot-app.log",boot+"boot app #2002 +100ms info guide.closed system UI\n");
         check(parse(reports::make(m),r) && text(r,"error").find("guide open")==string::npos,"closed Guide is not blamed");
         write(m+"session.txt","clean\n");check(reports::make(m).empty() && !reports::make(m,installation,"sound").empty(),"a clean session only reports when asked");

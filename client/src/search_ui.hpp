@@ -16,7 +16,7 @@ struct SearchUI {
     i18n::Lang cachedLanguage=i18n::Lang::EN;
     std::string heading;
     // Animação do teclado: tecla apertada afunda; o destaque desliza entre as teclas.
-    enum Action { NONE, KEY, SPACE, ERASE, SUBMIT, COMPLETE };
+    enum Action { NONE, KEY, SPACE, ERASE, SUBMIT, COMPLETE, SHIFT };
     // Lista de sugestões: barra com mola, entrada em cascata e pedidos ao main (apagar recente).
     float listY=-1, listV=0, listAcc=0;
     double entriesAt=-10;           // quando a lista mudou (segundos), para a cascata
@@ -27,6 +27,28 @@ struct SearchUI {
     int pressRow=-1, pressCol=-1; double pressAt=-10;
     float cursor[4]={-1,0,0,0};     // x, y, largura, altura do destaque animado
     std::string typed;  // texto do teclado físico (PC) deste quadro, para animar a tecla e tocar o som
+    // Maiúsculas: 0 desligadas, 1 só a próxima letra, 2 fixas. LT ou a tecla da seta. O árabe não tem maiúsculas: a tecla fica apagada.
+    int shift=0; bool hasCase=true; double caseAt=-10;
+    std::string casedRows[4]; const char* casedPtr[4]={};
+    void setShift(int value) { if (shift!=value) { if (!shift!=!value) caseAt=SDL_GetTicks()/1000.0; shift=value; } }
+    void nextShift() { if (hasCase) { setShift((shift+1)%3); press(4,0,SHIFT); } }
+    static std::string upper(const std::string& text) {  // a-z e as letras latinas com acento (U+00E0..U+00FE menos ÷)
+        std::string out=text;
+        for (size_t i=0;i<out.size();++i) {
+            unsigned char c=(unsigned char)out[i];
+            if (c>='a' && c<='z') out[i]=char(c-32);
+            else if (c==0xc3 && i+1<out.size()) { unsigned char d=(unsigned char)out[++i]; if (d>=0xa0 && d<=0xbe && d!=0xb7) out[i]=char(d-32); }
+            else if (c>=0xc0) while (i+1<out.size() && ((unsigned char)out[i+1]&0xc0)==0x80) ++i;
+        }
+        return out;
+    }
+    // As teclas como estão na tela: com maiúsculas, a letra desenhada é a que entra na busca.
+    const char* const* cased(const char* const* keys) {
+        hasCase=false; for (int r=0;r<4 && !hasCase;++r) hasCase=upper(keys[r])!=keys[r];
+        if (!hasCase || !shift) return keys;
+        for (int r=0;r<4;++r) { casedRows[r]=upper(keys[r]); casedPtr[r]=casedRows[r].c_str(); }
+        return casedPtr;
+    }
     void press(int row,int col,int action) { pressRow=row; pressCol=col; pressAt=SDL_GetTicks()/1000.0; lastAction=action; }
     // Teclado como o de PC: números em cima com apagar, letras QWERTY escalonadas, Enter alto (linhas 1 e 2) e barra de espaço.
     // Colunas 0..9 são caracteres; a 10 é apagar (linha 0) ou Enter (linhas 1 e 2). Na barra, keyCol guarda a coluna de onde veio.
@@ -39,12 +61,14 @@ struct SearchUI {
         return lang==i18n::Lang::AR ? ar : lang==i18n::Lang::PT ? pt : lang==i18n::Lang::ES ? es : en;
     }
     void setPc(bool on) { if (pc!=on) { pc=on; resetFocus(); pressRow=-1; } }
-    bool atLeft() const { return keyCol==0 || (pc && keyRow==4); }
+    // No PC, a tecla de maiúsculas é a coluna 11 da linha 3 (alta, ocupa também a esquerda da barra de espaço).
+    bool atLeft() const { return pc ? keyCol==11 || (keyCol==0 && keyRow<3) : keyCol==0; }
     // x, y, largura e altura da tecla, a partir do canto do teclado (652 de largura nos dois estilos).
     static void keyBox(bool pc,int row,int col,float out[4]) {
-        const float kw=58, kh=54, kg=8, aw=(652-16)/3.f, pitch=56;
+        const float kw=58, kh=54, kg=8, sw=2*kw+kg, aw=(652-sw-3*kg)/3.f, pitch=56;
         out[1]=row*(kh+kg); out[3]=kh;
-        if (!pc) { out[0]=row<4 ? col*(kw+kg) : col*(aw+kg); out[2]=row<4 ? kw : aw; return; }
+        if (!pc) { out[0]=row<4 ? col*(kw+kg) : col ? sw+kg+(col-1)*(aw+kg) : 0; out[2]=row<4 ? kw : col ? aw : sw; return; }
+        if (col==11) { out[0]=0; out[2]=62; out[1]=3*(kh+kg); out[3]=2*kh+kg; return; }
         static const float shift[]={0,28,42,70};
         if (row==4) { out[0]=70; out[2]=10*pitch-7; return; }
         out[0]=shift[row]+col*pitch; out[2]=pitch-7;
@@ -52,7 +76,7 @@ struct SearchUI {
         if (row==0) out[2]=652-out[0];
         else { out[0]=602; out[2]=50; out[1]=kh+kg; out[3]=2*kh+kg; }
     }
-    void resetFocus() { keyRow=keyCol=selected=0; listFocus=false; cursor[0]=-1; }
+    void resetFocus() { shift=0; keyRow=keyCol=selected=0; listFocus=false; cursor[0]=-1; }
     static K value(const yt::search::Filters& f,int row) {
         const K types[]={K::AllResults,K::Videos,K::Channel,K::Playlists,K::Live};
         const K durations[]={K::SearchAny,K::SearchShort,K::SearchMedium,K::SearchLong};
@@ -115,6 +139,7 @@ struct SearchUI {
         const char* row=keys[keyRow]; int ci=0; size_t i=0;
         while (row[i]) { size_t start=i; gfx::utf8(row,i); if (ci++==keyCol) { if (query.size()<256) query.append(row+start,i-start); break; } }
         press(keyRow,keyCol,KEY);
+        if (shift==1 && keyRow<(pc ? 4 : 3) && !(pc && keyRow==0)) setShift(0);  // só a próxima letra; os números não gastam
     }
     std::string keyboardInput(Input& in,std::string& query,const char* const* keys) {
         auto backspace=[&]() { if (!query.empty()) { size_t i=query.size()-1; while (i && ((unsigned char)query[i]&0xc0)==0x80) --i; query.resize(i); } };
@@ -122,12 +147,12 @@ struct SearchUI {
         lastAction=NONE;
         // Teclado físico: a barra de espaço afunda "Espaço"; uma letra afunda a tecla igual na tela.
         if (!typed.empty()) {
-            if (typed==" ") press(4,0,SPACE);
+            if (typed==" ") press(4,1,SPACE);
             else {
                 int foundRow=-1, foundCol=-1;
                 for (int rr=0;rr<4 && foundRow<0;++rr) {
                     const char* row=keys[rr]; size_t i=0; int c=0;
-                    while (row[i]) { size_t start=i; gfx::utf8(row,i); if (typed==std::string(row+start,i-start)) { foundRow=rr; foundCol=c; break; } ++c; }
+                    while (row[i]) { size_t start=i; gfx::utf8(row,i); if (upper(typed)==upper(std::string(row+start,i-start))) { foundRow=rr; foundCol=c; break; } ++c; }
                 }
                 press(foundRow,foundCol,KEY);
             }
@@ -147,9 +172,15 @@ struct SearchUI {
             }
             if (in.hit(Input::A) && selected<int(entries.size())) { chosen=entries[selected].text; lastAction=SUBMIT; }
         } else {
-            int cols=pc ? (keyRow<3 ? 11 : keyRow==3 ? 10 : 1) : keyRow<4 ? 10 : 3;
+            int cols=pc ? (keyRow<3 ? 11 : keyRow==3 ? 10 : 1) : keyRow<4 ? 10 : 4;
             if (pc) {
                 // Enter ocupa duas linhas: descer dele vai à linha 3 e subir vai a apagar.
+                if (keyCol==11) {  // maiúsculas: direita vai às letras, acima à linha de cima
+                    if (in.hit(Input::UP)) { keyRow=2; keyCol=0; }
+                    else if (in.hit(Input::RIGHT)) keyCol=0;
+                    else if (in.hit(Input::A)) nextShift();
+                    in.hit(Input::DOWN); in.hit(Input::LEFT);
+                } else if (keyRow>=3 && (keyRow==4 || keyCol==0) && in.hit(Input::LEFT)) { keyRow=3; keyCol=11; }
                 if (in.hit(Input::UP) && keyRow>0) keyRow=keyCol==10 ? 0 : keyRow-1;
                 if (in.hit(Input::DOWN) && keyRow<4) { if (keyCol==10 && keyRow>0) { keyRow=3; keyCol=9; } else ++keyRow; }
                 if (in.hit(Input::LEFT) && keyCol>0 && keyRow<4) --keyCol;
@@ -158,14 +189,14 @@ struct SearchUI {
                     else if (!entries.empty()) { listFocus=true; selected=0; }
                 }
                 if (in.hit(Input::A)) {
-                    if (keyRow==4) { if (query.size()<256) query+=' '; press(4,0,SPACE); }
-                    else if (keyCol==10 && keyRow==0) { backspace(); press(4,1,ERASE); }
-                    else if (keyCol==10) { chosen=query; press(4,2,SUBMIT); }
+                    if (keyRow==4) { if (query.size()<256) query+=' '; press(4,1,SPACE); }
+                    else if (keyCol==10 && keyRow==0) { backspace(); press(4,2,ERASE); }
+                    else if (keyCol==10) { chosen=query; press(4,3,SUBMIT); }
                     else typeKey(query,keys);
                 }
             }
-            if (in.hit(Input::UP) && keyRow>0) { if (keyRow==4) keyCol=keyCol*3+1; --keyRow; }
-            if (in.hit(Input::DOWN) && keyRow<4) { ++keyRow; if (keyRow==4) keyCol=std::min(2,keyCol/4); }
+            if (in.hit(Input::UP) && keyRow>0) { if (keyRow==4) { static const int up[4]={0,3,6,8}; keyCol=up[keyCol&3]; } --keyRow; }
+            if (in.hit(Input::DOWN) && keyRow<4) { ++keyRow; if (keyRow==4) keyCol=keyCol<2 ? 0 : keyCol<5 ? 1 : keyCol<8 ? 2 : 3; }
             if (in.hit(Input::LEFT) && keyCol>0) --keyCol;
             if (in.hit(Input::RIGHT)) {
                 if (keyCol+1<cols) ++keyCol;
@@ -173,15 +204,17 @@ struct SearchUI {
             }
             if (in.hit(Input::A)) {
                 if (keyRow<4) typeKey(query,keys);
-                else if (keyCol==0) { if (query.size()<256) query+=' '; press(4,0,SPACE); }
-                else if (keyCol==1) { backspace(); press(4,1,ERASE); }
-                else { chosen=query; press(4,2,SUBMIT); }
+                else if (keyCol==0) nextShift();
+                else if (keyCol==1) { if (query.size()<256) query+=' '; press(4,1,SPACE); }
+                else if (keyCol==2) { backspace(); press(4,2,ERASE); }
+                else { chosen=query; press(4,3,SUBMIT); }
             }
         }
         // Atalhos do controle também afundam a tecla correspondente na tela.
-        if (in.hit(Input::X)) { backspace(); press(4,1,ERASE); }
-        if (in.hit(Input::Y) && query.size()<256) { query+=' '; press(4,0,SPACE); }
-        if (in.hit(Input::START)) { chosen=query; press(4,2,SUBMIT); }
+        if (in.hit(Input::LT)) nextShift();
+        if (in.hit(Input::X)) { backspace(); press(4,2,ERASE); }
+        if (in.hit(Input::Y) && query.size()<256) { query+=' '; press(4,1,SPACE); }
+        if (in.hit(Input::START)) { chosen=query; press(4,3,SUBMIT); }
         return chosen;
     }
     void draw(gfx::Gfx& g,const std::string& query,const char* const* keys,i18n::Lang lang,bool music,bool railFocus,double t) {
@@ -197,7 +230,7 @@ struct SearchUI {
         else gfx::textBox(g,ui::F_KEY,gfx::ellipsize(g,ui::F_KEY,query,width),fx+62,fy+17,width,ui::TEXT);
         if (std::fmod(t,1.0)<0.55) gfx::rect(g,g.rtlText ? fx+fw-18 : fx+fw-22,fy+16,3,28,ui::A1,1.5f);
         const float kx=ui::X0, ky=200, lift=4;
-        const K acts[]={K::Space,K::Delete,K::Search};
+        const K acts[]={K::Space,K::Space,K::Delete,K::Search};
         bool keyboardFocus=!listFocus && !railFocus;
         // Profundidade da tecla apertada: desce rápido e volta com leve atraso (180 ms).
         auto depth=[&](int rr,int c) {
@@ -209,7 +242,7 @@ struct SearchUI {
             keyBox(pc,rr,c,out); out[0]+=kx; out[1]+=ky;
         };
         // Destaque branco desliza com mola curta até a tecla focada.
-        float target[4]; keyRect(keyRow,pc ? keyCol : std::min(keyCol,keyRow<4 ? 9 : 2),target);
+        float target[4]; keyRect(keyRow,pc ? keyCol : std::min(keyCol,keyRow<4 ? 9 : 3),target);
         for (int k=0;k<4;++k) {
             if (cursor[0]<0) cursor[k]=target[k];
             else { cursor[k]+=(target[k]-cursor[k])*ui::ease(0.35f); if (std::abs(target[k]-cursor[k])<0.05f) cursor[k]=target[k]; }
@@ -220,10 +253,13 @@ struct SearchUI {
             float oy=std::max(0.f,std::min(r[1]+r[3],cursor[1]+cursor[3])-std::max(r[1],cursor[1]));
             return std::min(1.f,ox*oy/(r[2]*r[3]));
         };
+        // Troca de maiúsculas: as letras sobem para o lugar em onda, da esquerda para a direita (180 ms cada).
+        auto popLetter=[&](int rr,int c) { float p=float((t-caseAt-c*0.012-rr*0.02)/0.18); p=ui::reduced() ? 1.f : std::clamp(p,0.f,1.f); return 1-(1-p)*(1-p); };
+        static float shiftOn=0; shiftOn+=((hasCase && shift ? 1.f : 0.f)-shiftOn)*ui::ease(0.3f);
         auto drawKey=[&](int rr,int c,const std::string& label,int font,Color face) {
             float r[4]; keyRect(rr,c,r);
-            const bool erase=pc && rr==0 && c==10, enter=pc && rr>0 && rr<4 && c==10;
-            float d=erase ? depth(4,1) : enter ? depth(4,2) : depth(rr,c), cv=cover(r);
+            const bool erase=pc && rr==0 && c==10, enter=pc && rr>0 && rr<4 && c==10, caps=c==(pc ? 11 : 0) && rr==(pc ? 3 : 4);
+            float d=erase ? depth(4,2) : enter ? depth(4,3) : caps ? depth(4,0) : depth(rr,c), cv=cover(r);
             // Base escura dá relevo; a face desce sobre ela ao apertar e encolhe um pouco.
             gfx::rect(g,r[0],r[1]+lift,r[2],r[3],ui::mix(face,ui::BG,0.55f),14);
             float sink=d*lift, inset=d*1.5f;
@@ -231,6 +267,17 @@ struct SearchUI {
             gfx::rect(g,r[0]+inset,r[1]+sink+inset,r[2]-2*inset,r[3]-2*inset,top,14);
             if (d>0) gfx::rect(g,r[0]+inset,r[1]+sink+inset,r[2]-2*inset,r[3]-2*inset,ui::alpha(ui::A1,0.25f*d),14);
             Color ink=ui::mix(ui::TEXT,ui::INK,cv);
+            if (caps) {  // seta para cima, barra embaixo quando está fixa e o gatilho que faz o mesmo
+                const float cx=r[0]+(pc ? r[2]/2 : r[2]*0.34f), cy=r[1]+(pc ? r[3]*0.36f : r[3]/2)+sink;
+                if (!hasCase) ink=ui::alpha(ink,0.35f);
+                const float up=-2.5f*shiftOn;
+                gfx::triangle(g,cx,cy-13+up,cx-12,cy+1+up,cx+12,cy+1+up,ink);
+                gfx::rect(g,cx-5,cy+up,10,8,ink,1);
+                if (hasCase && shift==2) gfx::rect(g,cx-11,cy+10,22,3,ink,1.5f);
+                const float tw=gfx::textWidth(g,ui::F_TINY,"LT"), lh=g.fonts[ui::F_TINY].lineH;
+                gfx::text(g,ui::F_TINY,"LT",pc ? cx : r[0]+r[2]*0.72f,pc ? r[1]+r[3]*0.70f+sink-lh/2 : r[1]+r[3]/2+sink-lh/2,ui::alpha(ink,tw>r[2] ? 0.f : 0.75f),1);
+                return;
+            }
             if (erase || enter) {  // seta de apagar e seta de Enter, como nas teclas de verdade
                 const float cx=r[0]+r[2]/2, cy=r[1]+r[3]/2+sink;
                 gfx::triangle(g,cx-15,cy,cx-5,cy-8,cx-5,cy+8,ink);
@@ -238,7 +285,8 @@ struct SearchUI {
                 if (enter) gfx::rect(g,cx+10,cy-14,3,15.5f,ink,1);
                 return;
             }
-            gfx::text(g,font,label,r[0]+r[2]/2,r[1]+sink+(rr<4 ? 15 : 16),ink,1);
+            if (rr<4) { const float k=popLetter(rr,c); gfx::text(g,font,label,r[0]+r[2]/2,r[1]+sink+15+(1-k)*9,ui::alpha(ink,0.25f+0.75f*k),1); }
+            else gfx::text(g,font,gfx::ellipsize(g,font,label,r[2]-12),r[0]+r[2]/2,r[1]+sink+16,ink,1);
         };
         for (int rr=0;rr<4;++rr) {
             const char* row=keys[rr]; size_t i=0; int c=0;
@@ -247,8 +295,8 @@ struct SearchUI {
                 drawKey(rr,c,std::string(row+start,i-start),ui::F_KEY,ui::SURFACE2); ++c;
             }
         }
-        if (pc) { drawKey(0,10,"",ui::F_KEY,ui::SURFACE2); drawKey(1,10,"",ui::F_KEY,ui::A1); drawKey(4,0,tr(K::Space),ui::F_BODY,ui::SURFACE2); }
-        else for (int c=0;c<3;++c) drawKey(4,c,tr(acts[c]),ui::F_BODY,c==2 ? ui::A1 : ui::SURFACE2);
+        if (pc) { drawKey(0,10,"",ui::F_KEY,ui::SURFACE2); drawKey(1,10,"",ui::F_KEY,ui::A1); drawKey(4,1,tr(K::Space),ui::F_BODY,ui::SURFACE2); drawKey(3,11,"",ui::F_BODY,ui::mix(ui::SURFACE2,ui::A1,shiftOn*(shift==2 ? 1.f : 0.6f))); }
+        else for (int c=0;c<4;++c) drawKey(4,c,tr(acts[c]),ui::F_BODY,c==3 ? ui::A1 : c==0 ? ui::mix(ui::SURFACE2,ui::A1,shiftOn*(shift==2 ? 1.f : 0.6f)) : ui::SURFACE2);
         float rx=ui::narrow ? ui::X0 : 846, top=ui::narrow ? 536 : 198;
         gfx::textBox(g,ui::F_H2,heading,rx,top,listWidth,ui::TEXT);
         int visible=ui::narrow ? 1 : 8;

@@ -2834,9 +2834,65 @@ struct MonitorStats {
   K tip = K::None;
 };
 static Color monitorColor(float pct) { return pct > 85 ? rgb(0xff5a52) : pct > 65 ? rgb(0xffcf3f) : rgb(0x7ed957); }
-static void drawMonitor(gfx::Gfx& g, const MonitorStats& m, bool full, i18n::Lang lang) {
+// Mini (mockups/monitor-mini.html, estilo B): tira fina colada na borda de cima, com uma barrinha por dado. As colunas têm largura
+// fixa para não tremer quando o número muda; se não couber (4:3 com texto grande), saem primeiro as barrinhas e depois a RAM.
+// Entrada ao escolher um modo (0..1) e barras que deslizam até o valor novo em vez de pular 2x por segundo.
+static float monitorReveal(int mode) {
+  static int last = 0; static float k = 1;
+  if (mode != last) { last = mode; k = 0; }
+  k += (1 - k) * ui::ease(.16f); if (k > .995f) k = 1;
+  return ui::reduced() ? 1.f : k;
+}
+static float monitorGlide(int slot, float value) {
+  static float shown[4] = {}; float& s = shown[slot];
+  s += (value - s) * ui::ease(.12f); if (std::abs(value - s) < .05f) s = value;
+  return s;
+}
+static void drawMonitorMini(gfx::Gfx& g, const MonitorStats& m, float reveal) {
+  const auto& f = g.fonts[ui::F_TINY];
+  const float h = std::max(18.f, f.size + 5), bw = 44, gap = 14, pad = 12, in = 5;
+  const float rest = g.extent.height <= 576 ? 10.f : 0.f, top = rest - (1 - reveal) * (h + rest + 2);  // TV de tubo corta a borda: ali a tira desce e fica arredondada
+  const float cpu = std::min(100.f, m.cpuVideo + m.cpuUi), ram = m.ramTotal > 0 ? float(double(m.ramUsed) / m.ramTotal * 100) : 0;
+  const bool slow = m.fps < m.target * 0.75f;
+  struct Cell { const char* name; char value[24]; const char* widest; float pct; bool neutral; } cells[3] = {
+      {"CPU", {}, "100%", cpu, false}, {"GPU", {}, "100%", std::max(0.f, m.gpuPct), m.gpuPct < 0}, {"RAM", {}, "512 MB", std::min(100.f, ram), m.ramApp}};
+  std::snprintf(cells[0].value, sizeof cells[0].value, "%.0f%%", cpu);
+  if (m.gpuPct >= 0) std::snprintf(cells[1].value, sizeof cells[1].value, "%.0f%%", m.gpuPct); else std::snprintf(cells[1].value, sizeof cells[1].value, "n/d");
+  std::snprintf(cells[2].value, sizeof cells[2].value, "%lld MB", m.ramUsed >> 20);
+  char fps[24]; std::snprintf(fps, sizeof fps, "%.0f fps", m.fps);
+  const float fpsW = std::max(gfx::textWidth(g, ui::F_TINY, "60 fps"), gfx::textWidth(g, ui::F_TINY, fps));
+  int shown = 3; bool bars = true; float w = 0;
+  auto measure = [&]() {
+    w = pad * 2 + 8 + in + fpsW;
+    for (int i = 0; i < shown; ++i)
+      w += gap + gfx::textWidth(g, ui::F_TINY, cells[i].name) + in + (bars ? bw + in : 0) + std::max(gfx::textWidth(g, ui::F_TINY, cells[i].widest), gfx::textWidth(g, ui::F_TINY, cells[i].value));
+  };
+  measure();
+  if (w > ui::W - 40) { bars = false; measure(); }
+  if (w > ui::W - 40) { shown = 2; measure(); }
+  float x = (ui::W - w) / 2; const float ty = top + (h - f.lineH) / 2, mid = top + h / 2;
+  if (rest > 0) gfx::rect(g, x, top, w, h, {.039f, .039f, .055f, .97f}, 9);
+  else gfx::rect(g, x, top - 12, w, h + 12, {.039f, .039f, .055f, .84f}, 9);
+  x += pad;
+  gfx::rect(g, x, mid - 3.5f, 7, 7, slow ? monitorColor(90) : monitorColor(0), 3.5f); x += 8 + in;
+  gfx::text(g, ui::F_TINY, fps, x + fpsW, ty, slow ? monitorColor(90) : ui::TEXT, 2); x += fpsW;
+  for (int i = 0; i < shown; ++i) {
+    const Cell& c = cells[i]; const Color tint = c.neutral ? monitorColor(0) : monitorColor(c.pct);
+    x += gap; gfx::text(g, ui::F_TINY, c.name, x, ty, ui::MUTED); x += gfx::textWidth(g, ui::F_TINY, c.name) + in;
+    if (bars) {
+      gfx::rect(g, x, mid - 2.5f, bw, 5, ui::alpha(rgb(0xffffff), .18f), 2.5f);
+      const float bar = monitorGlide(i, c.pct);
+      if (bar > 0) gfx::rect(g, x, mid - 2.5f, std::max(5.f, bw * bar / 100), 5, tint, 2.5f);
+      x += bw + in;
+    }
+    const float vw = std::max(gfx::textWidth(g, ui::F_TINY, c.widest), gfx::textWidth(g, ui::F_TINY, c.value));
+    gfx::text(g, ui::F_TINY, c.value, x + vw, ty, !c.neutral && c.pct > 65 ? tint : ui::TEXT, 2); x += vw;
+  }
+}
+static void drawMonitor(gfx::Gfx& g, const MonitorStats& stats, bool full, i18n::Lang lang, float reveal) {
+  MonitorStats m = stats;
   auto tr = [&](K k) { return i18n::get(lang, k); };
-  const float w = full ? 340.f : 236.f, x = ui::W - 24 - w, y = 24, pad = 14;
+  const float w = full ? 340.f : 236.f, x = ui::W - 24 - w + (1 - reveal) * (w + 60), y = 24, pad = 14;
   float lh = g.fonts[ui::F_SMALL].lineH, th = g.fonts[ui::F_TINY].lineH;
   int tipLines = full && m.tip != K::None ? (int)gfx::wrap(g, ui::F_TINY, tr(m.tip), w - pad * 2 - 4, 3).size() : 0;
   float h = full ? pad * 2 + lh + 10 + (lh + 14) * 3 + 12 + th * 2 + 44 + 12 + lh + 8 + (tipLines ? tipLines * th + 8 : 0) : pad * 2 + lh + 10 + (lh + 18) * 3 - 8;
@@ -2868,7 +2924,7 @@ static void drawMonitor(gfx::Gfx& g, const MonitorStats& m, bool full, i18n::Lan
   float cpu = std::min(100.f, m.cpuVideo + m.cpuUi);
   std::snprintf(b, sizeof b, "%.0f%%", cpu);
   rowHead("CPU", b, monitorColor(cpu), tr(K::MonitorByTask));
-  track(m.cpuVideo, rgb(0xff5a52), m.cpuUi, rgb(0xffb86b));
+  track(monitorGlide(0, m.cpuVideo), rgb(0xff5a52), monitorGlide(3, m.cpuUi), rgb(0xffb86b));
   if (full) {
     std::snprintf(b, sizeof b, "%s %.0f%%   %s %.0f%%", tr(K::CacheVideo), m.cpuVideo, tr(K::MonitorUi), m.cpuUi);
     gfx::text(g, ui::F_TINY, b, x + pad, cy, ui::MUTED); cy += th + 4;
@@ -2890,7 +2946,7 @@ static void drawMonitor(gfx::Gfx& g, const MonitorStats& m, bool full, i18n::Lan
   if (m.gpuPct >= 0) { std::snprintf(b, sizeof b, "%.0f%%", m.gpuPct); std::snprintf(b + 40, 40, "%.1f ms", m.gpuMs); }
   else { std::snprintf(b, sizeof b, "n/d"); b[40] = 0; }
   rowHead("GPU", b, m.gpuPct >= 0 ? monitorColor(m.gpuPct) : ui::MUTED, b + 40);
-  track(std::max(0.f, m.gpuPct), monitorColor(m.gpuPct));
+  track(monitorGlide(1, std::max(0.f, m.gpuPct)), monitorColor(m.gpuPct));
   cy += 4;
   // RAM
   float ramPct = m.ramTotal > 0 ? float(double(m.ramUsed) / m.ramTotal * 100) : 0;
@@ -4656,15 +4712,25 @@ int run(int argc, char** argv) {
       }
     }
 #ifdef __XSDK__
+    {   // 8.0.4: tela, cabo e disco a cada 10 s no tube360.log, o único que um default.xex antigo envia depois de uma queda.
+      static std::string facts; static uint64_t factsAt = now + 3000; static bool factsRead = false;
+      if (now >= factsAt) {
+        if (!factsRead) { factsRead = true; facts = updates::reports::compactFacts(updates::reports::sessionFacts(updates::reports::tail(boot_log_path(), 64 * 1024, 400)).text); }
+        LOG("session: %s screen=%s", facts.c_str(), screen == PLAYER ? "player" : screen == HOME ? "home" : screen == SETTINGS ? "settings" : "other");
+        factsAt = now + 10000;
+      }
+    }
     // Vai ao boot-app.log, gravado na hora: sobrevive se o usuário precisar desligar o console.
     guideWatch.sample(now,[]{return xsdk_system_ui_open();},[&](bool on){
       boot_event("info",on?"guide.open":"guide.closed","system UI; kernel_display=%d screen=%d free_kb=%u run_ms=%llu video=%d",tube360_display_kernel,int(screen),
                  unsigned(video::titleFreeBytes()/1024),(unsigned long long)(now-runStart),int(pl.state));
+      LOG("guide: %s screen=%d video=%d kernel_display=%d output=%ux%u free_kb=%u run_ms=%llu",on?"open":"closed",int(screen),int(pl.state),tube360_display_kernel,
+          g.extent.width,g.extent.height,unsigned(video::titleFreeBytes()/1024),(unsigned long long)(now-runStart));
       if(on)gfx::systemTrace=settings.detailedReports?40:8;
       guideOpenAt=on?now:0;guideBeat=0;
     });
     // Depois dos 8 quadros detalhados, um pulso por segundo durante 10 s: diz se a app ainda andava com o Guide aberto.
-    if(guideOpenAt && guideBeat<10 && now-guideOpenAt>=(guideBeat+1)*1000)boot_event("info","trace.guide","alive s=%u",unsigned(++guideBeat));
+    if(guideOpenAt && guideBeat<10 && now-guideOpenAt>=(guideBeat+1)*1000){boot_event("info","trace.guide","alive s=%u",unsigned(++guideBeat));LOG("guide: alive s=%u",unsigned(guideBeat));}
 #endif
     boot_session_heartbeat();
     if (shotPath) {
@@ -5390,7 +5456,7 @@ int run(int argc, char** argv) {
       const Shelf& shelf = inResults ? results : cats[(size_t)cat];
       mixIn(screen); mixIn(railFocus); mixIn(railSel); mixIn(settingsRow); mixIn(sponsorUI.open); mixIn(sponsorUI.row);
       mixIn(zone); mixIn(cat); mixIn(inResults); mixIn(shelf.sel); mixIn(phonePanel); mixIn(speakerPicker.selected);
-      mixIn(searchUI.keyRow); mixIn(searchUI.keyCol); mixIn(searchUI.listFocus); mixIn(searchUI.selected);
+      mixIn(searchUI.shift); mixIn(searchUI.keyRow); mixIn(searchUI.keyCol); mixIn(searchUI.listFocus); mixIn(searchUI.selected);
       mixIn(searchUI.filterOpen); mixIn(searchUI.filterRow); mixIn(localUI.selected); mixIn(nav.menu); mixIn(nav.menuSel);
       if (!nav.pages.empty()) { const auto& p = nav.page(); mixIn(p.sel); mixIn(p.zone); mixIn(p.tabSel); mixIn(p.channelSel); mixIn(p.shelf); }
       // Valores de Configuração: mudar um valor com esquerda/direita conta como movimento, não como borda.
@@ -5413,6 +5479,7 @@ int run(int argc, char** argv) {
     const char* abcKeys[] = {keyboardText(K::Keyboard1), keyboardText(K::Keyboard2), keyboardText(K::Keyboard3), keyboardText(K::Keyboard4)};
     searchUI.setPc(settings.pcKeyboard);
     const char* const* keys = settings.pcKeyboard ? SearchUI::pcRows(alternateKeyboard ? i18n::Lang::EN : settings.lang) : abcKeys;
+    if (screen == SEARCH) keys = searchUI.cased(keys);
     bool behindLive = screen == PLAYER && pl.live && (pl.paused || (pl.shownFrames &&
         (pl.liveDebt >= 1.0 || (pl.lastFrameMs && now > pl.lastFrameMs + 1000))));
     extras.poll();
@@ -6026,7 +6093,7 @@ int run(int argc, char** argv) {
         settings.saver = saver::DELAYS[(at + (direction < 0 ? saver::DELAY_COUNT - 1 : 1)) % saver::DELAY_COUNT]; saveSettings(); LOG("salvapantallas: %d min", settings.saver);
       }
       if (settingsRow==23 && (direction || in.hit(Input::A))) {
-        settings.monitor=(settings.monitor+(direction<0 ? 2 : 1))%3; saveSettings(); LOG("monitor: %d",settings.monitor);
+        static const int next[4]={3,2,0,1},prev[4]={2,3,1,0}; settings.monitor=(direction<0 ? prev : next)[settings.monitor&3]; saveSettings(); LOG("monitor: %d",settings.monitor);
       }
       if (settingsRow==49 && (direction || in.hit(Input::A))) {  // 6.6: envolvente clássico / normal / intenso, na hora
         settings.surroundLevel=(settings.surroundLevel+(direction<0?2:1))%3; playerBarAt=now; saveSettings();
@@ -6793,7 +6860,7 @@ int run(int argc, char** argv) {
     }
     // Teclado de busca: espaço, apagar, buscar e teclas têm sons próprios (inclusive X, Y e Menu).
     if (searchUI.lastAction != SearchUI::NONE) {  // só keyboardInput define a ação
-      const uisound::Kind keySounds[] = {uisound::KEY, uisound::KEY, uisound::SPACE, uisound::ERASE, uisound::SUBMIT, uisound::ON};
+      const uisound::Kind keySounds[] = {uisound::KEY, uisound::KEY, uisound::SPACE, uisound::ERASE, uisound::SUBMIT, uisound::ON, uisound::ON};
       uiSound.play(keySounds[searchUI.lastAction]);
       searchUI.lastAction = SearchUI::NONE;
     } else if (soundScreen && (soundDir || soundA || soundB)) {
@@ -7401,7 +7468,7 @@ int run(int argc, char** argv) {
         else if(i==22){static uint64_t cacheAt=0; static std::string cacheValue;
           if(now>=cacheAt){char b[48];std::snprintf(b,sizeof b,"%lld / %lld MB",(diskcache::thumbs.used()+diskcache::media.used())>>20,(thumbsCacheBytes+mediaCacheBytes)>>20);cacheValue=b;cacheAt=now+1000;}
           value=cacheValue;}
-        else if(i==23)value=tr(settings.monitor==2 ? K::MonitorFull : settings.monitor==1 ? K::MonitorCompact : K::SettingOff);
+        else if(i==23)value=tr(settings.monitor==3 ? K::MonitorMini : settings.monitor==2 ? K::MonitorFull : settings.monitor==1 ? K::MonitorCompact : K::SettingOff);
         else if(i==24){const K names[]={K::SurroundStereo,K::SurroundWide,K::Surround3D,K::Surround51};value=tr(names[std::clamp(settings.surround,0,3)]);}
         else if(i==25){const K names[]={K::UltraRainbow,K::UltraRed,K::UltraType,K::UltraGold,K::UltraXbox,K::UltraWave,K::UltraGlitch};value=tr(names[std::clamp(settings.ultraStyle,0,ULTRA_COUNT-1)]);}
         else if(i==26){const K names[]={K::IntroOff,K::IntroParticles,K::IntroRings,K::IntroWarp,K::IntroSweep,K::IntroOrb,K::IntroTv,K::IntroBounce,K::IntroFireworks,K::IntroRandom};value=tr(names[std::clamp(settings.intro,0,intro::CHOICES-1)]);}
@@ -7696,6 +7763,53 @@ int run(int argc, char** argv) {
           }
           gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 28, ui::alpha(ui::MUTED, e));
           gfx::text(g, ui::F_SMALL, valueOf(28), PX + PW - 16, py + ph - 28, ui::alpha(ui::TEXT, e), 2);
+        } else if (settingsRow == 23) {  // TV pequena com um vídeo andando e o monitor escolhido entrando por cima
+          static float on[4] = {1, 0, 0, 0};  // desligado, compacto, completo, mini
+          const bool calm = ui::reduced(); const float tt = calm ? 0.f : float(t);
+          for (int k = 0; k < 4; ++k) on[k] += ((settings.monitor == k ? 1.f : 0.f) - on[k]) * ui::ease(.16f);
+          const float vh = ph - 72, vw = std::min(PW - 48, vh * 16 / 9), vx = PX + (PW - vw) / 2, vy = py + 24, u = vw / 400;
+          gfx::rect(g, vx - 4, vy - 4, vw + 8, vh + 8, ui::alpha(rgb(0x2a2a31), e), 12);
+          gfx::rect(g, vx, vy, vw, vh, ui::alpha(rgb(0x10202b), e), 8);
+          gfx::rect(g, vx, vy + vh * .62f, vw, vh * .38f, ui::alpha(rgb(0x14532d), e), 8);  // campo
+          for (int k = 0; k < 5; ++k) {  // jogadores correndo, com sombra
+            const float q = std::fmod(k * .23f + tt * (.05f + .012f * k), 1.f), xx = vx + 14 * u + q * (vw - 30 * u), yy = vy + vh * (.56f + .07f * (k % 4)) + std::sin(tt * 9 + k * 2) * 2 * u, edge = std::min(1.f, std::min(q, 1 - q) * 12);
+            const Color shirt = k % 2 ? rgb(0xf4f4f5) : rgb(0xef4444);
+            gfx::rect(g, xx - 3 * u, yy + 27 * u, 15 * u, 4 * u, ui::alpha(rgb(0x000000), .3f * edge * e), 2 * u);
+            gfx::rect(g, xx + 1 * u, yy - 8 * u, 7 * u, 7 * u, ui::alpha(rgb(0xd6a77a), edge * e), 3.5f * u);
+            gfx::rect(g, xx, yy, 9 * u, 15 * u, ui::alpha(shirt, edge * e), 3 * u);
+            gfx::rect(g, xx + 1 * u, yy + 14 * u, 3 * u, 12 * u, ui::alpha(rgb(0x27272a), edge * e), 1); gfx::rect(g, xx + 5 * u, yy + 14 * u, 3 * u, 12 * u, ui::alpha(rgb(0x27272a), edge * e), 1);
+          }
+          gfx::rect(g, vx + 14 * u, vy + vh - 12 * u, vw - 28 * u, 4 * u, ui::alpha(rgb(0xffffff), .25f * e), 2 * u);
+          gfx::rect(g, vx + 14 * u, vy + vh - 12 * u, (vw - 28 * u) * (calm ? .4f : std::fmod(tt * .03f + .2f, 1.f)), 4 * u, ui::alpha(ui::A1, e), 2 * u);
+          auto load = [&](int k) { static const float base[3] = {46, 34, 60}; return base[k] + (calm ? 0.f : (k == 2 ? 3.f : 18.f) * std::sin(tt * (1.3f + .4f * k) + k * 2)); };
+          auto bar = [&](float x0, float y0, float bw2, float bh, int k, float a) {
+            gfx::rect(g, x0, y0, bw2, bh, ui::alpha(rgb(0xffffff), .2f * a), bh / 2);
+            gfx::rect(g, x0, y0, std::max(bh, bw2 * load(k) / 100), bh, ui::alpha(k == 2 ? rgb(0xc084fc) : monitorColor(load(k)), a), bh / 2);
+          };
+          const Color glass = rgb(0x0c0c10);
+          if (on[3] > .01f) {  // mini: tira que desce da borda
+            const float a = on[3] * e, sw2 = 210 * u, sh2 = 15 * u, sx2 = vx + (vw - sw2) / 2, sy2 = vy - (1 - on[3]) * 8 * u;
+            gfx::rect(g, sx2, sy2, sw2, sh2, ui::alpha(glass, .9f * a), 6 * u);
+            gfx::rect(g, sx2 + 9 * u, sy2 + 4.5f * u, 6 * u, 6 * u, ui::alpha(monitorColor(0), a), 3 * u);
+            for (int k = 0; k < 3; ++k) bar(sx2 + (27 + k * 60) * u, sy2 + 5 * u, 50 * u, 5 * u, k, a);
+          }
+          for (int full = 0; full < 2; ++full) {  // compacto e completo: cartão que entra pela direita
+            const float o = on[1 + full]; if (o <= .01f) continue;
+            const float a = o * e, cw = (full ? 132 : 104) * u, chh = (full ? 150 : 74) * u, cx0 = vx + vw - cw - 10 * u + (1 - o) * 10 * u, cy0 = vy + 10 * u;
+            gfx::rect(g, cx0, cy0, cw, chh, ui::alpha(glass, .9f * a), 8 * u);
+            gfx::rect(g, cx0 + 9 * u, cy0 + 9 * u, 6 * u, 6 * u, ui::alpha(monitorColor(0), a), 3 * u);
+            gfx::rect(g, cx0 + 20 * u, cy0 + 10 * u, 34 * u, 4 * u, ui::alpha(rgb(0xe4e4e7), a), 2 * u);
+            for (int k = 0; k < 3; ++k) bar(cx0 + 9 * u, cy0 + (26 + k * 15) * u, cw - 18 * u, 6 * u, k, a);
+            if (full) {
+              for (int i = 1; i < 16; ++i) {
+                auto yAt = [&](int n) { return cy0 + (106 - 14 * std::sin(tt * 1.6f + n * .55f) * std::sin(n * .31f + 1)) * u; };
+                gfx::strokeSegment(g, cx0 + (9 + (i - 1) * 7.6f) * u, yAt(i - 1), cx0 + (9 + i * 7.6f) * u, yAt(i), 2, ui::alpha(rgb(0xff5a52), a));
+              }
+              gfx::rect(g, cx0 + 9 * u, cy0 + 130 * u, 72 * u, 4 * u, ui::alpha(rgb(0xa1a1aa), a), 2 * u); gfx::rect(g, cx0 + 9 * u, cy0 + 139 * u, 50 * u, 4 * u, ui::alpha(rgb(0x71717a), a), 2 * u);
+            }
+          }
+          gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
+          gfx::text(g, ui::F_SMALL, valueOf(23), PX + PW - 16, py + ph - 32, ui::alpha(ui::TEXT, e), 2);
         } else if (settingsRow == 55) {  // miniatura do teclado escolhido, com as teclas no lugar de verdade
           const float mw = PW - 48, u = mw / 652, mx = PX + 24, my = py + 24, v = std::min(u, (ph - 80) / 302);
           const bool pcOn = settings.pcKeyboard;
@@ -7706,8 +7820,8 @@ int run(int argc, char** argv) {
             if (!label.empty()) gfx::text(g, ui::F_TINY, label, mx + (r[0] + r[2] / 2) * u, my + (r[1] + r[3] / 2) * v - g.fonts[ui::F_TINY].lineH / 2 + (1 - a) * 8, ui::alpha(ui::TEXT, a), 1);
           };
           for (int rr = 0; rr < 4; ++rr) { const char* row = keys[rr]; size_t i = 0; int c = 0; while (row[i]) { size_t s0 = i; gfx::utf8(row, i); key(rr, c++, std::string(row + s0, i - s0), rgb(0x2a2a31)); } }
-          if (pcOn) { key(0, 10, "", rgb(0x3f3f46)); key(1, 10, "", ui::A1); key(4, 0, "", rgb(0x2a2a31)); }
-          else for (int c = 0; c < 3; ++c) key(4, c, "", c == 2 ? ui::A1 : rgb(0x2a2a31));
+          if (pcOn) { key(0, 10, "", rgb(0x3f3f46)); key(1, 10, "", ui::A1); key(4, 0, "", rgb(0x2a2a31)); key(3, 11, "", rgb(0x3f3f46)); }
+          else for (int c = 0; c < 4; ++c) key(4, c, "", c == 3 ? ui::A1 : c == 0 ? rgb(0x3f3f46) : rgb(0x2a2a31));
           gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
           gfx::text(g, ui::F_SMALL, valueOf(55), PX + PW - 16, py + ph - 32, ui::alpha(ui::TEXT, e), 2);
         } else if (settingsRow == 54) {  // 8.0.1: EXP, racha e cofre vivos; desligado, cinzas e quietos, só fica o vídeo
@@ -9788,7 +9902,7 @@ int run(int argc, char** argv) {
         gfx::text(g,ui::F_SMALL,line,ui::X0+16,fy,ui::TEXT); fy+=g.fonts[ui::F_SMALL].lineH+2;
       }
     }
-    g.monitor = settings.monitor != 0;
+    g.monitor = settings.monitor != 0; if (!settings.monitor) monitorReveal(0);
     if (settings.monitor) {
       // trabalho da interface neste quadro: do começo até aqui, sem a espera da GPU (fence)
       static double uiBusyMs = 0, frameSumMs = 0, gpuSumMs = 0; static int frames = 0, gpuFrames = 0;
@@ -9823,7 +9937,9 @@ int run(int argc, char** argv) {
                         mon.fps, mon.cpuVideo, mon.cpuUi, mon.gpuMs, mon.gpuPct, mon.ramUsed >> 20, mon.ramTotal >> 20, mon.dropped);
         uiBusyMs = frameSumMs = gpuSumMs = 0; frames = gpuFrames = 0;
       }
-      mon.target = float(settings.fps); drawMonitor(g, mon, settings.monitor == 2, settings.lang);
+      mon.target = float(settings.fps);
+      const float reveal = monitorReveal(settings.monitor);
+      if (settings.monitor == 3) drawMonitorMini(g, mon, reveal); else drawMonitor(g, mon, settings.monitor == 2, settings.lang, reveal);
     }
     if (introMode == 1) {  // tela cheia por cima da Home; some em 0,4 s no fim (ou ao pular)
       gfx::rect(g, -400, -400, ui::W + 800, ui::H + 800, ui::alpha(rgb(0x0a0a0d), std::clamp(introAlpha, 0.f, 1.f)), 0);

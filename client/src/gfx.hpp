@@ -1096,8 +1096,10 @@ inline bool output(Gfx& g, int height) {
 
 // 8.0.3: com o Guide recém-aberto, cada etapa do quadro vai ao boot-app.log (gravado na hora). Se o console travar aí, a última
 // linha diz onde; fora disso não escreve nada.
+// 8.0.4: as mesmas linhas vão também ao tube360.log: depois de uma queda quem monta o informe é o default.xex, que a atualização
+// pelo console não troca, e o de versões antigas só envia esse registro.
 inline int systemTrace = 0;
-inline void traceStage(const char* stage) { if (systemTrace > 0) boot_event("info", "trace.guide", "left=%d %s", systemTrace, stage); }
+inline void traceStage(const char* stage) { if (systemTrace > 0) { boot_event("info", "trace.guide", "left=%d %s", systemTrace, stage); LOG("guide: trace left=%d %s", systemTrace, stage); } }
 inline void begin(Gfx& g) {
   if(g.simFrameDelay)SDL_Delay(g.simFrameDelay);
   uint64_t began = SDL_GetTicksNS();

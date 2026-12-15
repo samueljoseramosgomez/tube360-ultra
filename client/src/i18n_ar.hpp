@@ -575,6 +575,7 @@ inline const char* arabic(Key key) {
     case Key::CacheVideo: return "الفيديو";
     case Key::CacheFree: return "متاح";
     case Key::SettingMonitor: return "مراقب الأداء";
+    case Key::MonitorMini: return "مصغّر";
     case Key::MonitorCompact: return "مضغوط";
     case Key::MonitorFull: return "كامل";
     case Key::Output1080Warn: return "دقة 1080p تستهلك موارد كثيرة";

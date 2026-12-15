@@ -207,6 +207,20 @@ inline SessionFacts sessionFacts(const string& data) {
     }
     return out;
 }
+// 8.0.4: os dados da sessão numa linha só, para o app repetir no tube360.log. Só valores de campos conhecidos, com letras de medida.
+inline string compactFacts(const string& text) {
+    static constexpr const char* fields[][3]={{"end video.mode "," dashboard=","video.mode dashboard="},{"end video.mode "," interlaced="," interlaced="},{"end video.mode "," hz="," hz="},
+        {"end video.connector "," connector=","; video.connector connector="},{"detect display.raster "," mode=","; display.raster mode="},{"end gpu.swapchain "," extent=","; swapchain extent="},{"storage "," drive=","; storage drive="}};
+    string out;
+    for(auto& field:fields) {
+        auto line=text.find(string("session: ")+field[0]);if(line==string::npos)continue;
+        auto end=text.find('\n',line),at=text.find(field[1],line);if(at==string::npos || at>=end)continue;
+        at+=std::strlen(field[1]);string value;
+        while(at<end && value.size()<24 && (std::isalnum(static_cast<unsigned char>(text[at])) || text[at]=='.' || text[at]=='_' || text[at]=='/'))value+=text[at++];
+        if(!value.empty())out+=field[2]+value;
+    }
+    return out;
+}
 // 8.0.3: "Enviar datos más específicos", desligado de fábrica. Liga mais linhas de log e os ajustes técnicos desta lista fechada
 // (nada de conta, idioma, histórico nem buscas).
 inline string technicalSettings(const string& dir,bool& detailed) {
