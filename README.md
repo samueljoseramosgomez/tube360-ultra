@@ -4,14 +4,12 @@
 
 <h3 align="center">An unofficial, community-made version of <a href="https://github.com/revive360/tube360">Tube360</a> with an animated interface, a music hub, levels and more.</h3>
 
-> [!WARNING]
-> ## 📢 Version 8.0 must be downloaded by hand
-> The app now lives in a **fixed folder**, and **Settings → App updates does not install this version**. Do it once:
-> 1. Close the app and rename your current folder to **`Replay360`**, inside `\Apps\` on the hard drive. Your account, settings and progress are in it.
-> 2. Download the **[8.0 zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** and copy its `Replay360` folder **over yours**, replacing the files.
-> 3. Open **`\Apps\Replay360\default.xex`**. Please do not rename the folder or `default.xex` again.
+> [!NOTE]
+> ## 🔄 Already have the app? Update from the console
+> **Settings → App updates** installs 8.0.1. Your account, settings and progress stay.
+> New install: copy the `Replay360` folder from the **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** to `\Apps\` and open **`\Apps\Replay360\default.xex`**. That path will not change, so dashboard shortcuts can point to it; if your folder has another name you can rename it to `Replay360` with the app closed.
 >
-> 🇪🇸 **La versión 8.0 se descarga a mano.** La app ahora usa una **carpeta fija** y *Actualizaciones de la app* no instala esta versión. Cierra la app, cambia el nombre de tu carpeta a **`Replay360`** y ponla en `\Apps\`; copia encima la carpeta del **[zip 8.0](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** y abre **`\Apps\Replay360\default.xex`**. Conservas tu cuenta, ajustes y progreso.
+> 🇪🇸 **¿Ya tienes la app? Actualízala desde la consola:** *Configuración → Actualizaciones de la app*. Conservas tu cuenta, ajustes y progreso. Si es la primera vez, copia la carpeta `Replay360` del **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** en `\Apps\`.
 
 > [!IMPORTANT]
 > 🙏 **Based on [Tube360](https://github.com/revive360/tube360) by Pedro Henrique Quadro** ([Revive360](https://github.com/revive360) · [website](https://tube360.hypermind.space)). The core of the app is his work; Replay 360 Ultra is an unofficial version, not endorsed by him. Problems go to [this repo's issues](https://github.com/samueljoseramosgomez/tube360-ultra/issues).
@@ -111,7 +109,7 @@ Every version is in the [CHANGELOG](CHANGELOG.md).
 | Get the zip from the **[latest release](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** and extract it | Copy the `Replay360` folder to `\Apps\` on your console, so you get `\Apps\Replay360\default.xex` (do not rename it) | Open `default.xex` from Aurora, FSD or XeXMenu 🎮 |
 
 > [!NOTE]
-> 🔄 Already have the app? **Version 8.0 is a manual download** (see the notice at the top): rename your folder to `Replay360` and copy the new one over it.
+> 🔄 Already have the app? Update it from **Settings → App updates**.
 > 🔒 Error reports: if the app crashes, a cleaned-up report (no account, IPs, names or tokens) goes to the Replay 360 Ultra server — never to the original project — and you get a `T360-…` code to share in an issue. Turn it off in **Settings → Error reports** or with a `no-error-reports.txt` file next to `default.xex`.
 
 <p align="center">
