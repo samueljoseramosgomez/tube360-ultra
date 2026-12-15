@@ -85,6 +85,11 @@ YouTube account on the TV · Home, search, subscriptions and library · YouTube 
 
 ## 🆕 What's new
 
+<p align="center">
+  <a href="https://samueljoseramosgomez.github.io/tube360-ultra/#video-8"><img src="docs/img/promo-8-play.jpg" width="720" alt="Watch the Replay 360 Ultra 8.0 video: We are connected"></a><br>
+  <b>🎬 8.0: We are connected.</b> Watch the 33-second video · <i>Mira el video: estamos conectados.</i>
+</p>
+
 | Version | |
 |---|---|
 | **8.0.0** 🆕 | 👥 Friends and duels, new Progress screens (Today, Compete, Collection, Friends), full-screen player profiles and a fixed folder. **Manual download** |
