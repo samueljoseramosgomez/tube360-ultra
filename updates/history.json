@@ -3,6 +3,24 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 62001,
+   "version": "8.0.1",
+   "notes": {
+    "en": "New switch to turn off XP, streaks and ranking: Settings > Home. Your progress is saved and your streak is paused.",
+    "pt": "Nova opção para desligar EXP, sequências e ranking: Configurações > Início. Seu progresso fica guardado e a sequência em pausa.",
+    "es": "Nueva opción para apagar la EXP, las rachas y el ranking: Configuración > Inicio. Tu progreso queda guardado y la racha en pausa."
+   }
+  },
+  {
+   "build": 62000,
+   "version": "8.0.0",
+   "notes": {
+    "en": "Friends and duels, new Progress screens (Today, Compete, Collection, Friends), full-screen player profiles and recommended videos between friends.",
+    "pt": "Amigos e duelos, novas telas de Progresso (Hoje, Competir, Coleção, Amigos), perfis de jogador em tela cheia e vídeos recomendados entre amigos.",
+    "es": "Amigos y duelos, pantallas nuevas de Progreso (Hoy, Competir, Colección, Amigos), perfiles de jugador a pantalla completa y videos recomendados entre amigos."
+   }
+  },
+  {
    "build": 61609,
    "version": "7.1.9",
    "notes": {

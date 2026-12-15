@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 61609,
-  "version": "7.1.9",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v7.1.9/tube360.xex",
-  "size": 16547840,
-  "sha256": "aec0f7de898f03dcff6578618ec123f9d9083b2d05b2a3dfb55e171046d68725",
+  "build": 62001,
+  "version": "8.0.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.0.1/tube360.xex",
+  "size": 16773120,
+  "sha256": "bad97539c69c8e4bfcee9f2362adbf0bc88117e3535ae91b3e5695dd2e39bace",
   "notes": {
-    "en": "Replay 360 Ultra 7.1.9: cleaner startup intros with just the new logo (they come in the full zip).",
-    "pt": "Replay 360 Ultra 7.1.9: intros de abertura mais limpas, só com o novo logo (vêm no zip completo).",
-    "es": "Replay 360 Ultra 7.1.9: intros de inicio más limpias, solo con el logo nuevo (vienen en el zip completo)."
+    "en": "New: turn off XP, streaks and ranking in Settings > Home (your progress is saved). Coming from 7.x you also get friends and duels, new Progress screens and player profiles.",
+    "pt": "Novo: desligue EXP, sequências e ranking em Configurações > Início (seu progresso fica guardado). Vindo da 7.x, chegam também amigos e duelos, novas telas de Progresso e perfis de jogador.",
+    "es": "Nuevo: apaga la EXP, las rachas y el ranking en Configuración > Inicio (tu progreso queda guardado). Si vienes de la 7.x, llegan también amigos y duelos, pantallas nuevas de Progreso y perfiles de jugador."
   }
 }
