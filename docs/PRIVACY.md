@@ -1,10 +1,87 @@
-# Error reports / Relatórios de erro / Informes de errores
+# Privacy / Privacidade / Privacidad
+
+Replay 360 Ultra (formerly Tube360 Ultra) talks to two kinds of servers:
+**YouTube/Google**, to sign in and play videos, and the **Replay 360 Ultra server**
+(`https://tube360-rank.tube360ultra.workers.dev`, a Cloudflare Worker run by the
+Replay 360 Ultra maintainer). Nothing is ever sent to the original Tube360 project.
+This page lists everything the Replay 360 Ultra server receives.
 
 ## English
 
-Since 7.1.7, Tube360 Ultra error reports are **on by default**. Turn them off in
-**Settings → Error reports**, or create an empty `no-error-reports.txt` file next
-to `default.xex` before launching.
+### What never leaves your console
+
+Your YouTube sign-in tokens, cookies, watch history, searches, library, downloads,
+Cast/Nest devices and Wi-Fi details stay on the console. They are only exchanged
+with YouTube/Google as needed to use YouTube, never with the Replay 360 Ultra server.
+
+### Progress, ranking and profile
+
+When Progress is active, the console sends:
+
+- **your display name**: the name of your signed-in YouTube account, or the name
+  you chose in Progress. **It is public**: other players see it in the weekly,
+  global, league and friends tops and on your profile;
+- a random player ID and a secret key created by the app (the server keeps only a
+  hash of the key);
+- XP, level, streak, best streak, weekly XP, league, frame and title, videos
+  watched and minutes (counts only, never which videos), achievements, which of
+  the last 7 days you were active, and hearts received;
+- your invite code and who invited you, if anyone;
+- if you link another Xbox: your full progress, so the other console can load it.
+
+Other players can see your name, level, streak, frame, title, rank and profile
+numbers. Failed link-code attempts are counted per hashed IP address for at most
+2 hours, to stop guessing.
+
+This data has **no automatic expiry** while you use the ranking. To have it
+deleted, open an
+[issue](https://github.com/samueljoseramosgomez/tube360-ultra/issues) with your
+ranking name.
+
+### Friends and duels (8.0.0)
+
+- **Requests and friends:** who sent a request to whom, and who are friends.
+  Friends see each other's name, level, streak, frame, title and how many days
+  since each was last active.
+- **Blocks:** who you blocked. The blocked player is not told; their requests and
+  challenges just stop reaching you.
+- **"Receive friend requests"**: if you turn it off, the server remembers that.
+- **Duels:** the two players, kind (XP or streak), start and end, the starting
+  scores and the result. Finished duels are deleted **7 days** after they end.
+  Your total number of duels won is kept.
+- **Recommended videos:** only when you press Recommend in the player and pick a
+  friend, the server receives that video's ID and title and who it is for. Only
+  that friend sees it. Deleted after **14 days**. This is the only case in which
+  the server learns about a video.
+- **Reactions:** who reacted to whom and with which icon. Deleted after **14 days**.
+- **Weekly XP:** your friends' app receives your XP of the week, to tell them when
+  one passes the other.
+- **Friend notifications** (request, accepted, challenge, result) are deleted
+  after **14 days**.
+
+Removing a friend deletes the friendship and any duel in progress between you.
+
+### Anonymous usage count (8.0.0)
+
+If **Settings → Reports and usage count** is on, about 20 seconds after the app
+starts it sends **once**:
+
+- a random installation number, stored in `stats-id.txt` beside the app. It is not
+  taken from the hardware and is not linked to your account, name or player ID;
+- the app version;
+- whether Progress is active on this console (yes/no).
+
+The server keeps that number with the first and last day it was seen, the version,
+the yes/no and how many days it was used. It does **not** store your IP address.
+A number not seen for **180 days** is deleted. This is only used to count how many
+consoles use the app and which versions they run. With the setting off, nothing is
+sent. Deleting `stats-id.txt` gives the console a new number.
+
+### Error reports
+
+Since 7.1.7, error reports are **on by default**. Turn them off in
+**Settings → Reports and usage count** (this also stops the usage count), or create
+an empty `no-error-reports.txt` file next to `default.xex` before launching.
 
 **When:** only after a crash, hang, failed start or sudden power loss. A normal
 exit sends nothing. On the next launch, `default.xex` sends one report before it
@@ -19,12 +96,10 @@ identifiers, and whole lines that mention accounts, logins, searches, tokens,
 cookies, Cast/Nest devices, Wi-Fi, e-mail or user folders. It never reads your
 account, history, library or Cast files.
 
-**Where it goes:** `https://tube360-rank.tube360ultra.workers.dev/v1/report`, the
-Tube360 Ultra server (a Cloudflare Worker). Reports are **never** sent to the
-original Tube360 project. Uploads are limited to 64 KiB. The server keeps the
-fields above (not your IP address), accepts at most 5 reports a day per
-installation, and **deletes reports after 90 days**. Only the Tube360 Ultra
-maintainer can read them.
+**Where it goes:** `https://tube360-rank.tube360ultra.workers.dev/v1/report`.
+Uploads are limited to 64 KiB. The server keeps the fields above (not your IP
+address), accepts at most 5 reports a day per installation, and **deletes reports
+after 90 days**. Only the Replay 360 Ultra maintainer can read them.
 
 **Receipt code:** after a report is accepted, the console shows a `T360-…` code
 for a few seconds. Paste it in an
@@ -35,33 +110,91 @@ If the network is down, the sanitized report waits in `error-report.json` beside
 the app and is retried on the next launch. Reports are sent by `default.xex`, so
 they need the launcher from the 7.1.7 zip or later.
 
+### Hosting
+
+The server runs on Cloudflare, which handles the network connection like it does
+for any website. Only the Replay 360 Ultra maintainer has access to the database.
+
 ## Português
 
-Desde a 7.1.7, os relatórios de erro do Tube360 Ultra vêm **ligados**. Desligue
-em **Configurações → Relatórios de erro** ou crie um arquivo vazio
-`no-error-reports.txt` junto do `default.xex`.
+**Nunca sai do console:** tokens e cookies do YouTube, histórico, buscas,
+biblioteca, downloads, Cast/Nest e Wi-Fi.
 
-Só são enviados depois de uma falha, travamento, início com erro ou queda de
-energia, na próxima abertura. Contêm versão, modelo do console, última tela, o
-erro, uma categoria, até ~300 linhas de log e um ID aleatório da instalação. Antes
-de enviar, o app remove IPs, IDs de vídeo e linhas com conta, login, buscas,
-tokens, cookies, Cast/Nest, Wi-Fi ou e-mail. Vão **só** para o servidor do
-Tube360 Ultra (nunca para o projeto original), no máximo 5 por dia, e são
-apagados após **90 dias**. Só o mantenedor do Tube360 Ultra lê. O console mostra
-um código `T360-…` para colar num issue.
+**Progresso e ranking:** quando o Progresso está ativo, o console envia o **nome
+exibido** (o nome da sua conta do YouTube ou o que você escolheu), que é
+**público** nos tops e no seu perfil; um ID de jogador aleatório e uma chave
+secreta (o servidor guarda só o hash); EXP, nível, sequência, liga, moldura,
+título, quantidade de vídeos e minutos (nunca quais vídeos), conquistas, dias
+ativos da última semana, corações, código de convite e, se vincular outro Xbox,
+o progresso completo. Não expira sozinho; para apagar, abra um issue com o seu nome
+do ranking.
+
+**Amigos e duelos (8.0.0):** pedidos, amizades, bloqueios (o bloqueado não é
+avisado), a opção "Receber pedidos de amizade" e os duelos (jogadores, tipo,
+datas, placar inicial e resultado; apagados **7 dias** após terminar). Os avisos
+de amigos são apagados após **14 dias**. Amigos veem nome, nível, sequência,
+moldura, título, EXP da semana e há quantos dias o outro não entra.
+
+**Recomendações e reações (8.0.0):** só quando você aperta Recomendar no player e
+escolhe um amigo, o servidor recebe o ID e o título daquele vídeo e para quem é.
+Só esse amigo vê. É o único caso em que o servidor fica sabendo de um vídeo. As
+reações guardam quem reagiu, a quem e com qual ícone. Tudo é apagado após **14 dias**.
+
+**Contagem anônima de uso (8.0.0):** com **Configurações → Relatórios e contagem
+de uso** ligado, uma vez por abertura o app envia um número aleatório da
+instalação (`stats-id.txt`, sem ligação com a conta ou o hardware), a versão e se
+o Progresso está ativo (sim/não). Não guarda o IP; apagado após **180 dias** sem
+uso. Desligado, nada é enviado.
+
+**Relatórios de erro:** desde a 7.1.7 vêm **ligados**. Desligue na mesma opção ou
+crie um arquivo vazio `no-error-reports.txt` junto do `default.xex`. Só são
+enviados depois de uma falha, travamento, início com erro ou queda de energia, na
+próxima abertura. Contêm versão, modelo do console, última tela, o erro, uma
+categoria, até ~300 linhas de log e um ID aleatório da instalação. Antes de
+enviar, o app remove IPs, IDs de vídeo e linhas com conta, login, buscas, tokens,
+cookies, Cast/Nest, Wi-Fi ou e-mail. No máximo 5 por dia, apagados após
+**90 dias**, só o mantenedor lê. O console mostra um código `T360-…` para colar
+num issue.
 
 ## Español
 
-Desde la 7.1.7, los informes de errores de Tube360 Ultra vienen **activados**.
-Apágalos en **Configuración → Informes de errores** o crea un archivo vacío
-`no-error-reports.txt` junto a `default.xex`.
+**Nunca sale de la consola:** tokens y cookies de YouTube, historial, búsquedas,
+biblioteca, descargas, Cast/Nest y Wi-Fi.
 
-Solo se envían después de un fallo, cuelgue, arranque con error o corte de luz,
-la siguiente vez que abres la app. Incluyen versión, modelo de consola, última
-pantalla, el error, una categoría, hasta ~300 líneas del registro y un ID
-aleatorio de la instalación. Antes de enviarlo, la app borra IPs, IDs de video y
-las líneas que mencionan cuenta, inicio de sesión, búsquedas, tokens, cookies,
-Cast/Nest, Wi-Fi o correo. Van **solo** al servidor de Tube360 Ultra (nunca al
-proyecto original), como máximo 5 al día, y se borran a los **90 días**. Solo
-los lee el responsable de Tube360 Ultra. La consola muestra un código `T360-…`
-para pegarlo en un issue.
+**Progreso y ranking:** con el Progreso activo, la consola envía tu **nombre
+visible** (el de tu cuenta de YouTube o el que elegiste), que es **público** en los
+tops y en tu perfil; un ID de jugador aleatorio y una clave secreta (el servidor
+solo guarda su hash); EXP, nivel, racha, liga, marco, título, cuántos videos y
+minutos (nunca cuáles), logros, días activos de la última semana, corazones,
+código de invitación y, si vinculas otra Xbox, el progreso completo. No caduca
+solo; para borrarlo, abre un issue con tu nombre del ranking.
+
+**Amigos y duelos (8.0.0):** solicitudes, amistades, bloqueos (al bloqueado no se
+le avisa), la opción "Recibir solicitudes de amistad" y los duelos (jugadores,
+tipo, fechas, marcador inicial y resultado; se borran **7 días** después de
+terminar). Los avisos de amigos se borran a los **14 días**. Tus amigos ven tu
+nombre, nivel, racha, marco, título, EXP de la semana y cuántos días llevas sin
+entrar.
+
+**Recomendaciones y reacciones (8.0.0):** solo cuando pulsas Recomendar en el
+reproductor y eliges un amigo, el servidor recibe el ID y el título de ese vídeo y
+para quién es. Solo ese amigo lo ve. Es el único caso en que el servidor sabe de un
+vídeo. Las reacciones guardan quién reaccionó, a quién y con qué icono. Todo se
+borra a los **14 días**.
+
+**Conteo anónimo de uso (8.0.0):** con **Configuración → Informes y conteo de uso**
+activado, una vez por arranque la app envía un número aleatorio de la instalación
+(`stats-id.txt`, sin relación con tu cuenta ni con el hardware), la versión y si el
+Progreso está activo (sí/no). No guarda tu IP; se borra tras **180 días** sin uso.
+Desactivado, no se envía nada.
+
+**Informes de errores:** desde la 7.1.7 vienen **activados**. Apágalos en la misma
+opción o crea un archivo vacío `no-error-reports.txt` junto a `default.xex`. Solo se
+envían después de un fallo, cuelgue, arranque con error o corte de luz, la siguiente
+vez que abres la app. Incluyen versión, modelo de consola, última pantalla, el
+error, una categoría, hasta ~300 líneas del registro y un ID aleatorio de la
+instalación. Antes de enviarlo, la app borra IPs, IDs de video y las líneas que
+mencionan cuenta, inicio de sesión, búsquedas, tokens, cookies, Cast/Nest, Wi-Fi o
+correo. Como máximo 5 al día, se borran a los **90 días** y solo los lee el
+responsable de Replay 360 Ultra. La consola muestra un código `T360-…` para
+pegarlo en un issue.

@@ -4029,7 +4029,7 @@ int run(int argc, char** argv) {
     if (!std::strcmp(s, "chips")) { zone = 1; }
     if (!std::strcmp(s, "settings")) { screen = SETTINGS; }
     if (!std::strcmp(s, "login")) { screen = SETTINGS; loginPanel = true; }  // painel de login (sem pedir código)
-    if (!std::strcmp(s, "progress")) { progressUI.show(); if (const char* tb = std::getenv("XT_PROG_TAB")) progressUI.setFlat(std::atoi(tb)); }  // XT_PROG_TAB: 0 Hoje, 1 Recompensas, 2 Perfil, 3 Liga, 4 Global, 5-10 categorias, 11 Conquistas, 12 Convidar
+    if (!std::strcmp(s, "progress")) { progressUI.show(); if (const char* tb = std::getenv("XT_PROG_TAB")) progressUI.setFlat(std::atoi(tb)); }  // XT_PROG_TAB: 0 Hoje, 1 Meu caminho, 2 Liga, 3 Global, 4 Top de amigos, 5-10 categorias, 11 Avatares, 12 Conquistas, 13 Meus amigos, 14 Convidar, 15 Outra Xbox
   }
   if (const char* text=std::getenv("XT_SEARCH_TEXT")) query=text;
   if (g.win) SDL_StartTextInput(g.win);
@@ -4500,6 +4500,10 @@ int run(int argc, char** argv) {
     if (const auto* slot = thumbs.get(thumbsWorker, account.avatar, frame))
       gfx::image(gg, slot->tex, cx - r, cy - r, 2 * r, 2 * r, r, {1, 1, 1, a}, (float)thumbs.height / thumbs.width);
   };
+  progressUI.drawThumb = [&](gfx::Gfx& gg, const std::string& id, float x, float y, float w, float h, float a) {
+    const auto* slot = thumbs.get(thumbsWorker, id, frame); if (!slot) return false;
+    gfx::image(gg, slot->tex, x, y, w, h, 10, {1, 1, 1, a}); return true;
+  };
   auto accountPhoto = [&]() {
     if (!account.signedIn() || account.avatar.empty() || !progressUI.hasPhoto()) return;
     const int lv = progress.active ? progress.level() : 1;
@@ -4720,6 +4724,24 @@ int run(int argc, char** argv) {
     {
       // Progreso: minutos de vídeo, guia, avisos de EXP, cor escolhida e envio ao ranking.
       const bool watching = (screen == PLAYER || pip.on || mmini.on) && pl.state == player::PLAYING && !pl.paused && !playing.id.empty();  // 5.7.7: la miniatura también suma
+      {  // 7.2.0: conteo anónimo de consolas, 20 s depois de abrir, se "Informes y conteo de uso" estiver ligado
+        static bool counted = false;
+        if (!counted && now - runStart > 20000) {
+          counted = true;
+          if (settings.errorReports && !std::getenv("XT_RANK_BOARD")) {
+            std::string inst;
+            if (FILE* f = std::fopen((assets + "stats-id.txt").c_str(), "r")) { char b[64] = {}; if (std::fgets(b, sizeof b, f)) inst = b; std::fclose(f); }
+            while (!inst.empty() && (inst.back() == '\n' || inst.back() == '\r')) inst.pop_back();
+            bool ok = inst.size() == 32; for (char c : inst) ok = ok && ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
+            if (!ok) {  // número ao acaso desta instalação, sem ligação com a conta
+              prog::Rng r(uint64_t(SDL_GetPerformanceCounter()) ^ (uint64_t(std::time(nullptr)) * 0x9e3779b97f4a7c15ull) ^ uint64_t(uintptr_t(&inst)));
+              inst = r.hex(32);
+              if (FILE* f = std::fopen((assets + "stats-id.txt").c_str(), "w")) { std::fprintf(f, "%s\n", inst.c_str()); std::fclose(f); }
+            }
+            rankNet.ping(inst, updates::appVersion, progress.active);
+          }
+        }
+      }
       if (watching && watchTick) progress.watch(int(now - watchTick), playing.id);
       if (watching && watchTick && !progress.active && !account.signedIn()) progressUI.guestGain(guest.watch(int(now - watchTick), playing.id));
       watchTick = watching ? now : 0;
@@ -4737,6 +4759,10 @@ int run(int argc, char** argv) {
       if (progress.active && progress.accent == prog::ACCENT_RAINBOW && !ui::fxOff()) { const float h = float(std::fmod(now / 1000.0 * 0.04, 1.0)); ui::A1 = hsv(h, .85f, 1); ui::A2 = hsv(h + .12f, .7f, 1); }
       barSkin = progress.active ? progress.bar : 0;
       if (progressUI.loginRequested) { progressUI.loginRequested = false; progressUI.open = false; screen = SETTINGS; beginLogin(); }
+      if (!progressUI.playVideo.empty()) {  // vídeo recomendado por um amigo
+        Video v; v.id = progressUI.playVideo; v.title = progressUI.playTitle; progressUI.playVideo.clear(); progressUI.open = false;
+        LOG("recomendado: abrindo %s", v.id.c_str()); requestVideo(v);
+      }
       progressUI.pump(screen != PLAYER && introMode != 1 && !usbNotice.open && !thanksUI.open && !progressUI.welcomeOpen && !progressUI.chestOpen, progressUI.chipVisible());
       progressUI.sync();
       progress.tick(now);
@@ -5261,6 +5287,9 @@ int run(int argc, char** argv) {
     prefetch.hold = screen==PLAYER && (pl.state==player::PLAYING || pl.state==player::BUFFERING || pl.state==player::CONNECTING) && !pl.paused;
     playerUI.downloadSlot = screen==PLAYER && !pl.live && !playing.id.empty() && !pl.audioOnly;
     if (!playerUI.downloadSlot) playerUI.download = false;
+    playerUI.share = screen==PLAYER && progress.active && playing.id.size()==11 && !pl.audioOnly;  // "Recomendar a um amigo"
+    if (playerUI.hidden(playerUI.selected)) playerUI.selected = PlayerUI::CHANNEL;
+    if (screen != PLAYER) progressUI.shareOpen = false;
     downloads.hold = screen==PLAYER && (pl.state==player::PLAYING || pl.state==player::BUFFERING || pl.state==player::CONNECTING) && !pl.paused;
     { static uint64_t downloadsAt=0; static bool holdSeen=false;
       if((downloads.revision!=downloadsSeen || downloads.hold!=holdSeen) && now>=downloadsAt){
@@ -5430,6 +5459,7 @@ int run(int argc, char** argv) {
     } else if (progressUI.chestInput(in)) {
     } else if (cacheNotice.input(in)) {
     } else if (thanksUI.input(in)) {
+    } else if (progressUI.shareInput(in)) { playerUI.touch(now);
     } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !accountsPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel && !accountsPanel)) {
     } else if (sleepWarning) {
       if (in.hit(Input::A) && !sleepPending) { requestSleep("/api/sleep/add?min=15"); sleepApplied = sleepChoice = 1; uiSound.play(uisound::ON); }
@@ -5891,7 +5921,7 @@ int run(int argc, char** argv) {
         else beginLogin();
       }
       if (settingsRow == 33 && in.hit(Input::A)) {  // Vincular otra Xbox: abre Progreso > Amigos > Otra Xbox
-        if (progress.active) { goHome(); progressUI.show(); progressUI.setView(3, 1, false); }
+        if (progress.active) { goHome(); progressUI.show(); progressUI.setView(3, 2, false); }
         else beginLogin();
       }
       if (settingsRow == 13 && in.hit(Input::A)) speakerPicker.begin(pl.directSpeaker.finder());
@@ -6513,6 +6543,8 @@ int run(int argc, char** argv) {
         } else if (playerUI.selected == PlayerUI::LOOP) {
           if (!pl.live) { pl.loop=!pl.loop; LOG("repetição: %d",pl.loop); }
           else { toast=tr(K::SpeedLive); toastUntil=now+3000; }
+        } else if (playerUI.selected == PlayerUI::SHARE) {
+          progressUI.openShare(playing.id, playing.title.empty() ? pl.title : playing.title); uiSound.play(uisound::SELECT);
         } else if (playerUI.selected == PlayerUI::EDGE) {
           LOG("live: retorno manual à borda"); resumeLive();
         } else openPlayerChannel(captions.channelId, playing.id);
@@ -8177,7 +8209,8 @@ int run(int argc, char** argv) {
       progui::particles(g, fx, fest ? rgb(si.c1) : ui::A1, fest ? rgb(si.c2) : ui::A2, t, 0.55f, ui::reduced() ? 10 : 22, ui::RAIL, 0, ui::W - ui::RAIL, ui::H);
     }
     if (screen == HOME) progressUI.draw(g, settings.lang, t);
-    if (screen == HOME || screen == SEARCH || screen == SETTINGS || screen == NAV || (screen == PLAYER && nav.musicNow && !kara.open)) {
+    const bool profileFull = screen == HOME && progressUI.open && progressUI.profOpen;  // o perfil de um jogador ocupa a tela toda
+    if (!profileFull && (screen == HOME || screen == SEARCH || screen == SETTINGS || screen == NAV || (screen == PLAYER && nav.musicNow && !kara.open))) {
       // barra lateral: ícones; com foco, abre com os nomes
       float railExtra=ui::large ? 270 : 200;
       float rw = ui::RAIL + railExtra * railOpen;
@@ -8380,7 +8413,7 @@ int run(int argc, char** argv) {
       g.scaleX=g.scale=1; g.insetX=g.insetY=0;
       gfx::videoQuad(g,0,0,g.extent.width,g.extent.height,1,settings.videoFill);
       g.scale=scale; g.scaleX=scaleX; g.insetX=insetX; g.insetY=insetY;
-      bool panelOpen = ratePanel || sleepPanel || playerUI.panel != PlayerUI::NONE || sleepWarning || shutdownAt || nextAt;
+      bool panelOpen = ratePanel || sleepPanel || progressUI.shareOpen || playerUI.panel != PlayerUI::NONE || sleepWarning || shutdownAt || nextAt;
       pl.uiBusy = panelOpen;  // trabalhador do H.264 sai do HW 0 enquanto um painel está aberto (só no console)
       bool show = playerUI.visible(now) || panelOpen;
       if (show) {
@@ -8511,7 +8544,7 @@ int run(int argc, char** argv) {
           float playTarget = options && sel == 0 ? 28.f : 18.f;
           std::string pillLabel; float pillLabelW = 0;
           if (options && sel > 0) {
-            const K names[] = {K::Pause, K::Captions, K::PlayerQuality, K::Sound, K::AudioTrack, K::SleepTimer, K::Like, K::Dislike, K::Comments, K::PlaybackSpeed, K::RepeatVideo, K::Channel, K::ChannelLive};
+            const K names[] = {K::Pause, K::Captions, K::PlayerQuality, K::Sound, K::AudioTrack, K::SleepTimer, K::Like, K::Dislike, K::Comments, K::PlaybackSpeed, K::RepeatVideo, K::ShareDo, K::Channel, K::ChannelLive};
             pillLabel = tr(names[sel]);
             if (sel == PlayerUI::AUDIO) pillLabel += std::string(" · ") + (pl.nest ? nestName.c_str() : tr(K::TV));
             else if (sel == PlayerUI::SPEED && !live) pillLabel += std::string(" · ") + audio::speedLabels[audio::speedIndex(pl.speed)];
@@ -8521,7 +8554,7 @@ int run(int argc, char** argv) {
             pillLabelW = gfx::textWidth(g, ui::F_CARD, pillLabel);
           }
           int slotOf[16] = {}, slots = 0, order[16]; int count = 0;
-          for (int i = PlayerUI::CC; i < optionCount && i < 16; i++) { if (i == PlayerUI::TRACK && !playerUI.tracks) continue; slotOf[i] = slots++; order[count++] = i; }
+          for (int i = PlayerUI::CC; i < optionCount && i < 16; i++) { if (playerUI.hidden(i)) continue; slotOf[i] = slots++; order[count++] = i; }
           for (aSpringAcc += ui::dt60; aSpringAcc >= 1; aSpringAcc -= 1) {
             aPlayRv = (aPlayRv + (playTarget - aPlayR) * .2f) * .62f; aPlayR += aPlayRv;
             for (int n = 0; n < count; ++n) {
@@ -8667,7 +8700,7 @@ int run(int argc, char** argv) {
           float islandX = ui::W - 32 - islandW + shake;
           if (ab) { gfx::shadow(g, islandX, 640 + 8, islandW, 52, 26, 24, .45f); gfx::rect(g, islandX, 640, islandW, 52, pal.island, 26); }
           else barIsland(g, bs, islandX, 640, islandW, 52, true);
-          const int iconIndex[] = {-1, 0, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 2};  // opção → ícone da maqueta
+          const int iconIndex[] = {-1, 0, 1, 2, 2, 3, 4, 5, 6, 7, 8, 10, 9, 2};  // opção → ícone da maqueta
           float x = islandX + 6;
           for (int n = 0; n < count; ++n) {
             int i = order[n]; auto& m = aItem[i];
@@ -8685,7 +8718,7 @@ int run(int argc, char** argv) {
             Color ink = ui::mix(skin.iconBase, skin.iconInk, m.hot);
             bool filled = (i == PlayerUI::RATE && likeState == "LIKE") || (i == PlayerUI::DISLIKE && likeState == "DISLIKE") || (i == PlayerUI::AUDIO && pl.nest);
             float spin = i == PlayerUI::LOOP && aRepeatAt ? (now - aRepeatAt) / 600.f : -1;
-            int icon = iconIndex[std::clamp(i, 0, 12)];
+            int icon = iconIndex[std::clamp(i, 0, int(sizeof iconIndex / sizeof *iconIndex) - 1)];
             if (icon >= 0) androidIcon(g, icon, cxIcon, 666, 24 * lens, ink, focused, t, filled, spin);
             if (i == PlayerUI::VIDEO) {  // "1080" no canto do engrenagem
               int height = playback::labelHeight(videoTex.w, pl.actualHeight.load());
@@ -8748,7 +8781,7 @@ int run(int argc, char** argv) {
         }
         if (options) {
           const K labels[] = {pl.paused ? K::Resume : K::Pause, K::Captions, K::PlayerQuality, K::Sound,
-                              K::AudioTrack, K::SleepTimer, K::Like, K::Dislike, K::Comments, K::PlaybackSpeed, K::RepeatVideo, K::Channel, K::ChannelLive};
+                              K::AudioTrack, K::SleepTimer, K::Like, K::Dislike, K::Comments, K::PlaybackSpeed, K::RepeatVideo, K::ShareDo, K::Channel, K::ChannelLive};
           const char* value = "";
           std::string timerValue;
           switch (playerUI.selected) {
@@ -8789,6 +8822,7 @@ int run(int argc, char** argv) {
             case PlayerUI::COMMENTS: break;
             case PlayerUI::SPEED: value=tr(K::SpeedLive); if (!live) value=audio::speedLabels[audio::speedIndex(pl.speed)]; break;
             case PlayerUI::LOOP: value=tr(live ? K::SpeedLive : pl.loop ? K::RepeatOn : K::RepeatOff); break;
+            case PlayerUI::SHARE: value = tr(K::ShareHelp); break;
             case PlayerUI::CHANNEL: value = channel.c_str(); break;
             case PlayerUI::EDGE: value = tr(K::GoLive); break;
           }
@@ -9614,6 +9648,7 @@ int run(int argc, char** argv) {
       progressUI.drawToast(g, settings.lang, t);
     }
     usbNotice.draw(g,settings.lang); cacheNotice.draw(g,settings.lang);
+    progressUI.drawShare(g, settings.lang, t);
     progressUI.drawWelcome(g, settings.lang, t);
     progressUI.drawGuestToast(g, settings.lang, t);
     progressUI.drawChest(g, settings.lang, t);

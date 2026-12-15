@@ -23,7 +23,7 @@
   "alternateName": ["Tube360", "YouTube for Xbox 360"],
   "applicationCategory": "MultimediaApplication",
   "operatingSystem": "Xbox 360 (RGH/JTAG)",
-  "softwareVersion": "7.1.9",
+  "softwareVersion": "8.0.0",
   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
   "description": "Free YouTube app for modded Xbox 360 consoles with an animated interface, YouTube Music, phone remote, levels, surround sound, downloads and over-the-air updates. Community fork of Tube360.",
   "url": "https://samueljoseramosgomez.github.io/tube360-ultra/",
@@ -255,6 +255,16 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
   .reveal{opacity:1;transform:none}
   .emojis{display:none}
 }
+.manual{background:linear-gradient(90deg,#3a2a00,#2a1206);border-bottom:2px solid var(--gold)}
+.manual .wrap{display:flex;gap:18px;align-items:center;padding-top:16px;padding-bottom:16px}
+.manual .ico{font-size:34px;flex:none}
+.manual b.h{display:block;font-size:20px;color:var(--gold)}
+.manual p{margin:4px 0 0;font-size:15.5px;color:#f3e6d0}
+.manual code,.manualbox code{background:#0006;border-radius:6px;padding:1px 6px;overflow-wrap:anywhere}
+.manual .btn{margin-left:auto;flex:none}
+.manualbox{margin-top:22px;background:#2a1e05;border:2px solid var(--gold);border-radius:16px;padding:18px 22px}
+.manualbox ol{margin:8px 0 0;padding-left:22px}
+@media(max-width:760px){.manual .wrap{flex-wrap:wrap}.manual .ico{display:none}.manual .btn{margin-left:0}}
 </style>
 </head>
 <body>
@@ -267,6 +277,14 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
     <a class="btn main small" href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">⬇ Download</a>
   </div>
 </nav>
+<aside class="manual" aria-label="Important notice">
+  <div class="wrap">
+    <span class="ico" aria-hidden="true">📢</span>
+    <div><b class="h">Version 8.0 must be downloaded by hand</b>
+    <p>The app now lives in a fixed folder: <code>\Apps\Replay360</code>. Updating from the console does not install this version. <a href="#manual">How to do it</a> · <a href="#manual-es">🇪🇸 En español</a></p></div>
+    <a class="btn main small" href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">⬇️ Download 8.0</a>
+  </div>
+</aside>
 
 <header class="hero" id="top">
   <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -274,22 +292,22 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
   <div class="emojis" aria-hidden="true"></div>
   <div class="wrap hero-grid">
     <div>
-      <span class="pill"><span class="dot"></span> Version <b>7.1.9</b> · Replay 360 Ultra ✨</span>
+      <span class="pill"><span class="dot"></span> Version <b>8.0.0</b> · Replay 360 Ultra ✨</span>
       <h1><span class="grad">YouTube on your 360,</span><br>animated. 🎮</h1>
       <p class="herocredit">🙏 Based on <a href="https://github.com/revive360/tube360">Tube360</a> by <b>Pedro Henrique Quadro</b> — an unofficial community version</p>
       <div class="rotator" aria-live="polite">Now <span class="typed"></span><span class="caret"></span></div>
       <div class="cta">
-        <a class="btn main" href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">⬇️ Download Replay360-Ultra-Ver-7.1.9.zip</a>
+        <a class="btn main" href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">⬇️ Download Replay360-Ultra-Ver-8.0.0.zip</a>
         <a class="btn alt" href="https://github.com/samueljoseramosgomez/tube360-ultra">⭐ Star on GitHub</a>
       </div>
-      <div class="ver">Version 7.1.9 · Free and open source (MIT) · For RGH/JTAG consoles · <a href="#es">Español</a></div>
+      <div class="ver">Version 8.0.0 · Free and open source (MIT) · For RGH/JTAG consoles · <a href="#es">Español</a></div>
       <div class="live">
         <a href="https://github.com/samueljoseramosgomez/tube360-ultra/stargazers">⭐ <b id="g-stars">–</b> stars</a>
         <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases" title="GitHub downloads of the zip and in-app updates">⬇️ <b id="g-dl">–</b> downloads &amp; updates</a>
-        <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">🚀 <b id="g-ver">v7.1.9</b> <span id="g-date" style="color:var(--mu)"></span></a>
+        <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">🚀 <b id="g-ver">v8.0.0</b> <span id="g-date" style="color:var(--mu)"></span></a>
       </div>
       <div class="stats">
-        <div class="stat"><b data-count="56">0</b><span>🚀 updates</span></div>
+        <div class="stat"><b data-count="57">0</b><span>🚀 updates</span></div>
         <div class="stat"><b data-count="63">0</b><span>🎨 items to unlock</span></div>
         <div class="stat"><b data-count="4">0</b><span>🌍 languages</span></div>
         <div class="stat"><b>0</b><span>💻 PCs needed</span></div>
@@ -440,12 +458,11 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
       <h2>Up and running in <span class="red">3 steps.</span></h2>
     </div>
     <div class="steps reveal" id="steps">
-      <div class="step"><span class="n">1</span><div class="big">📥</div><b>Download</b><p style="color:var(--mu)">Download <strong>Replay360-Ultra-Ver-7.1.9.zip</strong> from the <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">latest release</a> and extract it.</p></div>
-      <div class="step"><span class="n">2</span><div class="big">💾</div><b>Copy</b><p style="color:var(--mu)">Copy the <code>Replay 360 Ultra</code> folder to your console (USB drive or FTP).</p></div>
-      <div class="step"><span class="n">3</span><div class="big">🎮</div><b>Play</b><p style="color:var(--mu)">Launch <code>default.xex</code> from Aurora, FSD or XeXMenu.</p></div>
+      <div class="step"><span class="n">1</span><div class="big">📥</div><b>Download</b><p style="color:var(--mu)">Download <strong>Replay360-Ultra-Ver-8.0.0.zip</strong> from the <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">latest release</a> and extract it.</p></div>
+      <div class="step"><span class="n">2</span><div class="big">💾</div><b>Copy</b><p style="color:var(--mu)">Copy the <code>Replay360</code> folder to <code>\Apps\</code> on the console's hard drive (USB drive or FTP).</p></div>
+      <div class="step"><span class="n">3</span><div class="big">🎮</div><b>Play</b><p style="color:var(--mu)">Launch <code>\Apps\Replay360\default.xex</code> from Aurora, FSD or XeXMenu.</p></div>
     </div>
-    <div class="tip reveal">🔄 Already have version 4.4 or later? Open <strong>Settings → App updates</strong> and the console updates itself.</div>
-    <p class="note reveal" style="border-left-color:var(--green)">🔁 Already have Tube360 Ultra? Update from the console (<strong>Settings → App updates</strong>), or copy the new files <em>into your existing folder</em> — your account, settings and progress stay.</p>
+    <div class="manualbox reveal" id="manual"><strong>📢 Already have the app? Version 8.0 is a manual download, just this once.</strong><ol><li>Close the app and rename your folder to <code>Replay360</code>, inside <code>\Apps\</code> on the hard drive. Your account, settings and progress are in it.</li><li>Copy the <code>Replay360</code> folder from the 8.0 zip over yours, replacing the files.</li><li>Open <code>\Apps\Replay360\default.xex</code>. Do not rename the folder or <code>default.xex</code> again.</li></ol></div>
     <p class="note reveal" style="border-left-color:var(--green)">🔒 Error reports: if the app crashes, a cleaned-up report (no account, IPs, names or tokens) is sent to Replay 360 Ultra the next time it opens. Turn it off in <strong>Settings → Error reports</strong>.</p>
     <p class="note reveal">⚠️ Requires a modified Xbox 360 (RGH/JTAG). Provided "as is", without warranty; use it at your own risk. See the <a href="https://github.com/samueljoseramosgomez/tube360-ultra/blob/main/DISCLAIMER.md">disclaimer</a>. Replay 360 Ultra is not affiliated with YouTube, Google or Microsoft.</p>
   </div>
@@ -458,7 +475,8 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
       <h2>Always <span class="red">moving forward.</span></h2>
     </div>
     <div class="timeline">
-      <div class="rel new reveal"><div class="v">7.1.9<small>Latest</small></div><div>🎬 Cleaner startup intros: just the new logo.</div></div>
+      <div class="rel new reveal"><div class="v">8.0.0<small>Latest</small></div><div>👥 Friends and duels, new Progress screens, full-screen player profiles and a fixed folder, <code>\Apps\Replay360</code>. <b>Manual download.</b></div></div>
+      <div class="rel reveal"><div class="v">7.1.9</div><div>🎬 Cleaner startup intros: just the new logo.</div></div>
       <div class="rel reveal"><div class="v">7.1.8</div><div>✨ New name: Replay 360 Ultra (formerly Tube360 Ultra), with visible credit to Tube360 by Pedro Henrique Quadro in the app and the Aurora cover.</div></div>
       <div class="rel reveal"><div class="v">7.1.7</div><div>🛟 Error reports you can turn on and off: if the app crashes, a cleaned-up report reaches us with a code you can share.</div></div>
       <div class="rel reveal"><div class="v">7.1.6</div><div>📱 Phone animations: a green Phone icon while connected, an animated search hint and a <b>Phone connected</b> banner.</div></div>
@@ -502,18 +520,18 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
     </ul>
     <h3 class="reveal">💾 Cómo instalar</h3>
     <ol class="reveal">
-      <li>Descarga <strong>Replay360-Ultra-Ver-7.1.9.zip</strong> de la <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">última versión</a> y descomprímelo.</li>
-      <li>Copia la carpeta <code>Replay 360 Ultra</code> a tu consola (USB o FTP).</li>
-      <li>Abre <code>default.xex</code> desde Aurora, FSD o XeXMenu.</li>
+      <li>Descarga <strong>Replay360-Ultra-Ver-8.0.0.zip</strong> de la <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">última versión</a> y descomprímelo.</li>
+      <li>Copia la carpeta <code>Replay360</code> a <code>\Apps\</code> en el disco duro de la consola (USB o FTP).</li>
+      <li>Abre <code>\Apps\Replay360\default.xex</code> desde Aurora, FSD o XeXMenu.</li>
     </ol>
-    <div class="tip reveal">🔄 ¿Ya tienes la 4.4 o posterior? Entra en <strong>Configuración → Actualizaciones de la app</strong> y la consola se actualiza sola.</div>
+    <div class="manualbox reveal" id="manual-es"><strong>📢 ¿Ya tienes la app? La versión 8.0 se descarga a mano, solo esta vez.</strong><ol><li>Cierra la app y cambia el nombre de tu carpeta a <code>Replay360</code>, dentro de <code>\Apps\</code> en el disco duro. Ahí están tu cuenta, ajustes y progreso.</li><li>Copia encima la carpeta <code>Replay360</code> del zip 8.0 y reemplaza los archivos.</li><li>Abre <code>\Apps\Replay360\default.xex</code>. No vuelvas a cambiar el nombre de la carpeta ni de <code>default.xex</code>.</li></ol></div>
     <details class="reveal"><summary>📜 Versiones anteriores</summary><p><b>Novedades de la 6.3:</b> iconos del menú animados en cuatro estilos (Configuración → Apariencia → Iconos del menú). La 6.2: Música se mueve como el Inicio: anillo RGB que corre, filas suaves y categorías y pestañas animadas. La 6.1: elige cómo se ordenan los botones de la canción y qué animaciones del visualizador quieres (Configuración → YT Music). La 6.0: Música: visualizador, karaoke con letra sincronizada (Y), modo fiesta para pedir canciones desde el móvil (X), reto musical del día, 10 logros de música y una pestaña YT Music en Configuración. La 5.7.6: «Tu año en Tube360», un resumen animado de lo que viste (Configuración → Almacenamiento). La 5.7.5: capítulos. capítulos: LB/RB saltan entre capítulos y ↑ abre la lista. La 5.7.4: vistas previas animadas de las opciones nuevas del reproductor en Configuración. La 5.7.3 trajo pistas del mando animadas en el reproductor y la miniatura también en los saltos rápidos. La 5.7.2 trajo miniatura al adelantar y una curva de "lo más visto" en la barra (L3 salta al pico). La 5.7.1 trajo 45 logros, cada uno con su dibujo, y +10 EXP por usar Configuración. La 5.7 trajo la foto de perfil animada: Foto de perfil animada: cada 5 niveles se desbloquea un marco animado nuevo para tu foto de YouTube, hasta Ultra Máximo en el nivel 99. La 5.6 trajo Juega en otra Xbox con el mismo progreso: muestra un código en una consola y escríbelo en la otra; las dos tienen el mismo nivel, racha, objetos y logros. La 5.5.1 trajo Perfiles de jugadores en la liga y corazones: cada 10 dan +100 EXP, y una cuenta atrás hasta el próximo guardado del progreso. La 5.5 trajo EXP antes de iniciar sesión y regalo de bienvenida de +300 EXP con protector de racha. La 5.4.2 trajo Fila «Para ti hoy» en el Inicio (cofre, meta o misión, liga), vídeo del día con EXP extra y etiquetas de EXP en las miniaturas. La 5.4.1 trajo Progreso reorganizado en 4 pestañas (Hoy, Competir, Colección y Amigos) y contadores rojos en Suscripciones y el trofeo. La 5.4 añadió cofre diario que abres a golpes con A, protectores de racha, pase del mes con un marco para cada mes, ligas semanales (de Bronce a Ultra) y rarezas en los objetos. La 5.3.6 añadió un salvapantallas con 8 estilos que desbloqueas al subir de nivel (el último, Cosmos Ultra, es interactivo) y reloj de 12 o 24 horas. La 5.3.5 hizo que la app ponga sola su carátula y su fondo en Aurora. La 5.3.3 añadió icono y nombre propios en Aurora y FSD, y una carátula para Aurora en el zip. La 5.3.2 añadió una miniatura: R3 deja el vídeo en una ventana pequeña mientras navegas. La 5.3.1 añadió cada versión nueva da +100 EXP al actualizar, con un aviso de actualización más llamativo. La 5.3 añadió logros y misiones semanales en Progreso, y un teclado más fácil para el código de invitación. La 5.2 añadió invitar amigos con tu código (+150 EXP para ti, +100 EXP para ellos). La 5.1 añadió tu nivel, rango y EXP en la cabecera del inicio con contador animado y efecto al subir de nivel; el progreso va con tu cuenta y el ranking muestra el nombre de tu cuenta; y 63 objetos: colores, efectos, marcos, títulos y estilos de la barra del vídeo. La 5.0 añadió una pantalla de Progreso: gana EXP mirando vídeos, mantén tu racha diaria, sube por 9 rangos, desbloquea colores y efectos y compite en un ranking semanal y uno global; temas de temporada para Halloween, Navidad, San Valentín y más; y una guía de bienvenida para los nuevos. La 4.5.9 añadió un aviso animado cuando Tube360 se abre desde un USB, que te pide copiarlo al disco duro, y un aviso para vaciar la caché cuando está casi llena. La 4.5.8 añadió: inicia sesión con un QR a google.com/device; el menú de actualización muestra Verificar y Guardar paso a paso y termina con Cerrar Tube360 (vuelve a abrirlo para instalar); en la Xbox los fotogramas por segundo ofrecen 30, 45 y 60. La 4.5.7 arregló la ventana «¡Gracias por actualizar!» y la 4.5.6 trajo un YouTube Music nuevo con pestañas Inicio, Explorar, Biblioteca y Buscar y una pantalla Reproduciendo ahora con cola, letra, canciones relacionadas, repetir, aleatorio y reproducción automática; reproductor vertical de Shorts; un estante en el reproductor con lo siguiente, el canal y relacionados; chip En directo en Inicio; y canales con insignia de verificado y orden. La 4.5.5 añadió los vídeos para miembros y el mando del móvil con volumen.</p></details>
     <p class="note reveal">⚠️ Necesita una Xbox 360 modificada (RGH/JTAG). Se ofrece "tal cual", sin garantía; úsalo bajo tu propio riesgo. Replay 360 Ultra no está afiliado a YouTube, Google ni Microsoft.</p>
   </div>
 </section>
 </main>
 
-<div class="dock" id="dock"><div class="t">🎮 Replay 360 Ultra <span>· free · v7.1.9</span></div><a class="btn main small dl" href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">⬇️ Download</a></div>
+<div class="dock" id="dock"><div class="t">🎮 Replay 360 Ultra <span>· free · v8.0.0</span></div><a class="btn main small dl" href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">⬇️ Download</a></div>
 
 <footer>
   <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases">All releases</a> ·

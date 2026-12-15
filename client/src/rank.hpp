@@ -6,6 +6,7 @@
 // Onde fica o servidor: rank-url.txt ao lado do app (testes) ou updates/rank-url.txt no GitHub do Tube360 Ultra,
 // para trocar de servidor sem lançar outra versão. Sem endereço, o ranking mostra "aún no está disponible".
 #include <SDL3/SDL.h>
+#include <cctype>
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -19,7 +20,7 @@
 namespace rank {
 using std::string;
 enum State { IDLE, LOADING, READY, OFFLINE, NO_SERVER };
-enum BoardId { WEEK, GLOBAL, LEAGUE, BOARD_COUNT };  // LEAGUE: meu grupo da liga (servidor 5.4)
+enum BoardId { WEEK, GLOBAL, LEAGUE, FRIENDS, BOARD_COUNT };  // FRIENDS: eu e meus amigos pela EXP da semana (7.2.0)  // LEAGUE: meu grupo da liga (servidor 5.4)
 struct Row { int rank = 0; string name; int level = 0, score = 0, streak = 0; bool me = false; int frame = 0, title = 0;
              int id = 0, hearts = 0, videos = 0, minutes = 0, best = 0, act = 0; uint64_t ach = 0; };  // perfil (servidor 5.5.1; id 0 = sem perfil)
 struct Board { State state = IDLE; std::vector<Row> rows; int players = 0, myRank = 0, myScore = 0; uint64_t at = 0;
@@ -28,6 +29,7 @@ struct Snapshot { string uid, key, name; int xp = 0, level = 1, streak = 0, week
                   int videos = 0, minutes = 0, best = 0, act = 0; uint64_t ach = 0;
                   bool linked = false; int pver = 0; string prog; };  // Xbox vinculadas (5.6): versão que tem e progresso se mudou
 struct Joined { string uid, key, name, prog; int ver = 0; };   // resposta de /v1/join
+
 
 inline string urlEncode(const string& s) {
     static const char* hex = "0123456789ABCDEF";
@@ -73,7 +75,50 @@ inline bool parseBoard(const string& body, Board& b) {
     }
     return header;
 }
-
+// Amigos e duelos (servidor 7.2.0). away = dias sem se conectar; duelo: kind 0 EXP ganha, 1 sequência.
+struct Friend { int id = 0; string name; int level = 1, streak = 0, frame = 0, title = 0, away = 0, wxp = 0; };  // wxp: EXP desta semana
+struct FriendReq { int id = 0; string name; int level = 1; };
+struct Duel { int id = 0, friendId = 0, kind = 0, secs = 0, mine = 0, theirs = 0, result = 0; bool done = false; };
+// Aviso: 1 pediram amizade, 2 aceitaram, 3 me desafiaram (val = tipo), 4 duelo acabou (val = tipo * 10 + resultado + 1).
+// 5 recomendou um vídeo, 6 reagiu (val = 0 fogo, 1 coração, 2 estrela, 3 GG).
+struct FriendEvent { int64_t t = 0; int kind = 0, id = 0, val = 0; string name; };
+// Vídeo recomendado por um amigo (últimos 14 dias).
+struct FriendShare { int64_t t = 0; int from = 0; string name, video, title; };
+struct Friends { State state = IDLE; std::vector<Friend> list; std::vector<FriendReq> reqs; std::vector<int> pending; std::vector<Duel> duels; std::vector<int> blocked; std::vector<FriendEvent> events;
+                 std::vector<FriendShare> shares; bool noReq = false; int wins = 0, myWxp = 0; uint64_t at = 0; };
+inline bool parseFriends(const string& body, Friends& fr) {
+    fr.list.clear(); fr.reqs.clear(); fr.pending.clear(); fr.duels.clear(); fr.blocked.clear(); fr.events.clear(); fr.shares.clear(); fr.noReq = false; fr.wins = 0; fr.myWxp = 0;
+    bool header = false;
+    for (const string& raw : split(body, '\n')) {
+        string line = raw; if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        auto f = split(line, '\t');
+        auto n = [&](size_t i) { return i < f.size() ? std::atoi(f[i].c_str()) : 0; };
+        if (f[0] == "#") { header = true; fr.noReq = n(3) == 1; fr.wins = std::max(0, n(4)); fr.myWxp = std::max(0, n(5)); }
+        else if (f[0] == "S" && f.size() >= 6 && fr.shares.size() < 20) {
+            FriendShare s; s.t = std::strtoll(f[1].c_str(), nullptr, 10); s.from = n(2); s.name = f[3].substr(0, 40); s.video = f[4]; s.title = f[5].substr(0, 100);
+            bool okId = s.video.size() == 11; for (char c : s.video) okId = okId && (std::isalnum((unsigned char)c) || c == '-' || c == '_');
+            if (okId && s.t > 0) fr.shares.push_back(s);
+        }
+        else if (f[0] == "B" && f.size() >= 2 && fr.blocked.size() < 200) { if (n(1) > 0) fr.blocked.push_back(n(1)); }
+        else if (f[0] == "E" && f.size() >= 6 && fr.events.size() < 20) {
+            FriendEvent e; e.t = std::strtoll(f[1].c_str(), nullptr, 10); e.kind = n(2); e.id = n(3); e.name = f[4].substr(0, 40); e.val = n(5);
+            if (e.t > 0 && e.kind >= 1 && e.kind <= 6) fr.events.push_back(e);
+        }
+        else if (f[0] == "F" && f.size() >= 8 && fr.list.size() < 60) {
+            Friend x; x.id = n(1); x.name = f[2].substr(0, 40); x.level = std::max(1, n(3)); x.streak = std::max(0, n(4));
+            x.frame = n(5); x.title = n(6); x.away = std::max(0, n(7)); x.wxp = std::max(0, n(8)); if (x.id > 0) fr.list.push_back(x);
+        } else if (f[0] == "R" && f.size() >= 4 && fr.reqs.size() < 20) {
+            FriendReq r; r.id = n(1); r.name = f[2].substr(0, 40); r.level = std::max(1, n(3)); if (r.id > 0) fr.reqs.push_back(r);
+        } else if (f[0] == "P" && f.size() >= 2 && fr.pending.size() < 60) { if (n(1) > 0) fr.pending.push_back(n(1)); }
+        else if (f[0] == "D" && f.size() >= 9 && fr.duels.size() < 60) {
+            Duel d; d.id = n(1); d.friendId = n(2); d.kind = std::clamp(n(3), 0, 1); d.secs = std::max(0, n(4));
+            d.mine = std::max(0, n(5)); d.theirs = std::max(0, n(6)); d.done = n(7) == 1; d.result = std::clamp(n(8), -1, 1);
+            fr.duels.push_back(d);
+        }
+    }
+    return header;
+}
 struct Client {
     string dir, uid;
     std::atomic_bool stop{false};
@@ -100,6 +145,10 @@ struct Client {
     bool gotSync = false; int gotSyncVer = 0; string gotSyncBlob, gotSyncSent;
     bool wantLink = false; string linkUid, linkKey, linkProg; State linkState = IDLE; string linkCode, linkError, linkSent; int linkVer = 0, linkSecs = 0;
     bool wantJoin = false; string joinCode, joinUid, joinKey; State joinState = IDLE; string joinError; Joined joined;
+    // Amigos: lista (com solicitações e duelos) e uma ação por vez (op = req|accept|decline|remove|xp|streak).
+    bool wantFriends = false; string frUid, frKey; Friends fr; int64_t frSince = 0;
+    bool wantPing = false; string pingBody;
+    bool wantAct = false; string actOp, actExtra; int actTo = 0; State actState = IDLE; string actResult, actError; int actFor = 0; string actDid;
 
     void start(const string& directory, const string& id) {
         dir = directory; uid = id;
@@ -165,11 +214,33 @@ struct Client {
         lock(); joinCode = code; joinUid = id; joinKey = k; wantJoin = true; joinState = LOADING; joinError.clear(); unlock();
     }
     State joinStatus(Joined& j, string& err) { lock(); State st = joinState; j = joined; err = joinError; unlock(); return st; }
+    void requestFriends(const string& id, const string& k, bool force = false, int64_t since = -1) {
+        lock();
+        frUid = id; frKey = k; if (since >= 0) frSince = since;
+        if (force || fr.state == IDLE || fr.state == OFFLINE || fr.state == NO_SERVER || SDL_GetTicks() - fr.at > 60000) {
+            wantFriends = true; if (fr.state != READY) fr.state = LOADING;
+        }
+        unlock();
+    }
+    Friends friendsData() { lock(); Friends c = fr; unlock(); return c; }
+    // op: "req", "accept", "decline", "remove" (amizade) ou "xp", "streak" (desafiar para um duelo)
+    // "share" (extra: &v=&title=) e "react" (extra: &r=0..3) vão para /v1/share e /v1/react.
+    void friendAct(const string& id, const string& k, const string& op, int to, const string& extra = "") {
+        lock(); frUid = id; frKey = k; actOp = op; actExtra = extra; actTo = to; wantAct = true; actState = LOADING; actError.clear(); actResult.clear(); actFor = to; actDid = op; unlock();
+    }
+    State actStatus(string& op, int& forId, string& result, string& err) {
+        lock(); State st = actState; op = actDid; forId = actFor; result = actResult; err = actError; unlock(); return st;
+    }
+    // Conteo anônimo: uma vez por abertura (só se o usuário não desligou).
+    void ping(const string& inst, const string& version, bool signedIn) {
+        lock(); pingBody = "inst=" + urlEncode(inst) + "&v=" + urlEncode(version) + "&s=" + (signedIn ? "1" : "0"); wantPing = true; unlock();
+    }
+    void actSeen() { lock(); if (actState != LOADING) actState = IDLE; unlock(); }
     void heartSeen() { lock(); if (heartState != LOADING) heartState = IDLE; unlock(); }
     // Outra conta: outro jogador. Esquece as tabelas (o "você" mudou) e o envio pendente.
     void setUid(const string& id) {
         lock();
-        if (uid != id) { uid = id; wantSubmit = false; wantRefer = false; wantHeart = false; wantLink = wantJoin = false; gotSync = false; sentXp = -1; gotBonus = -1; gotHearts = -1; referState = heartState = linkState = joinState = IDLE; for (auto& bd : boards) bd = Board{}; }
+        if (uid != id) { uid = id; wantSubmit = false; wantRefer = false; wantHeart = false; wantLink = wantJoin = false; wantFriends = wantAct = false; fr = Friends{}; actState = IDLE; gotSync = false; sentXp = -1; gotBonus = -1; gotHearts = -1; referState = heartState = linkState = joinState = IDLE; for (auto& bd : boards) bd = Board{}; }
         unlock();
     }
     Board board(BoardId b) { lock(); Board copy = boards[b]; unlock(); return copy; }
@@ -194,11 +265,16 @@ struct Client {
             char line[256] = {}; if (std::fgets(line, sizeof(line), f)) found = trim(line); std::fclose(f);
         }
         if (found.empty() && !std::getenv("XT_RANK_OFFLINE")) {
-            yt::Request r; r.url = "https://raw.githubusercontent.com/samueljoseramosgomez/tube360-ultra/main/updates/rank-url.txt";
-            r.publicCa = true; r.maxBytes = 1024; r.timeoutMs = 15000; r.connectTimeoutMs = 8000;
-            auto res = net.send(r);
-            if (res.status == 200) found = trim(res.body);
-            LOG("ranking: endereco %s (http %ld)", found.empty() ? "nenhum" : "encontrado", res.status);
+            // 7.2.0: o segundo é o nome futuro do repositório (se for renomeado).
+            long status = 0;
+            for (const char* repo : {"tube360-ultra", "replay360-ultra"}) {
+                yt::Request r; r.url = string("https://raw.githubusercontent.com/samueljoseramosgomez/") + repo + "/main/updates/rank-url.txt";
+                r.publicCa = true; r.maxBytes = 1024; r.timeoutMs = 15000; r.connectTimeoutMs = 8000;
+                auto res = net.send(r); status = res.status;
+                if (res.status == 200) found = trim(res.body);
+                if (!found.empty() || stop) break;
+            }
+            LOG("ranking: endereco %s (http %ld)", found.empty() ? "nenhum" : "encontrado", status);
         }
         lock(); base = found; resolved = true; resolvedAt = SDL_GetTicks(); unlock();
         return found;
@@ -213,10 +289,13 @@ struct Client {
             bool doHeart = wantHeart; string hUid = heartUid, hKey = heartKey; int hTo = heartTo; wantHeart = false;
             bool doLink = wantLink; string lUid = linkUid, lKey = linkKey, lProg = linkProg; wantLink = false;
             bool doJoin = wantJoin; string jCode = joinCode, jUid = joinUid, jKey = joinKey; wantJoin = false;
-            int which = want[WEEK] ? WEEK : want[GLOBAL] ? GLOBAL : want[LEAGUE] ? LEAGUE : -1;
+            bool doAct = wantAct; string aOp = actOp, aExtra = actExtra; int aTo = actTo; wantAct = false;
+            bool doFriends = wantFriends || doAct; string fUid = frUid, fKey = frKey; const int64_t fSince = frSince; wantFriends = false;
+            bool doPing = wantPing; string pBody = pingBody; wantPing = false;
+            int which = want[WEEK] ? WEEK : want[GLOBAL] ? GLOBAL : want[LEAGUE] ? LEAGUE : want[FRIENDS] ? FRIENDS : -1;
             if (which >= 0) want[which] = false;
             unlock();
-            if (!doSubmit && !doRefer && !doHeart && !doLink && !doJoin && which < 0) continue;
+            if (!doSubmit && !doRefer && !doHeart && !doLink && !doJoin && !doFriends && !doPing && which < 0) continue;
             string b = resolve(*net);
 #ifndef __XSDK__
             // Testes no PC: tabela lida de um arquivo; respostas de envio e de convite pelo ambiente.
@@ -229,6 +308,8 @@ struct Client {
                 if (doHeart) { heartState = NO_SERVER; heartError = "offline"; }
                 if (doLink) { linkState = NO_SERVER; linkError = "offline"; }
                 if (doJoin) { joinState = NO_SERVER; joinError = "offline"; }
+                if (doAct) { actState = NO_SERVER; actError = "offline"; }
+                if (doFriends && fr.state == LOADING) { fr.state = NO_SERVER; fr.at = SDL_GetTicks(); }
                 unlock();
                 continue;
             }
@@ -346,15 +427,65 @@ struct Client {
                 unlock();
                 LOG("ranking: coracao http %ld %s", res.status, body.substr(0, 20).c_str());
             }
+            if (doAct) {
+                const bool isDuel = aOp == "xp" || aOp == "streak", direct = aOp == "share" || aOp == "react";
+                yt::Request r; r.url = b + (isDuel ? "v1/duel" : direct ? "v1/" + aOp : "v1/friend"); r.form = true; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 1024;
+                r.body = "uid=" + urlEncode(fUid) + "&key=" + urlEncode(fKey) + "&to=" + std::to_string(aTo) + (direct ? aExtra : (isDuel ? "&kind=" : "&op=") + urlEncode(aOp));
+#ifndef __XSDK__
+                decltype(net->send(r)) res;
+                if (fakeBoard) { if (const char* fa = std::getenv("XT_RANK_FRIEND")) { res.status = 200; res.body = fa; for (char& c : res.body) if (c == '|') c = '\t'; } }
+                else res = net->send(r);
+#else
+                auto res = net->send(r);
+#endif
+                string body = res.body; while (!body.empty() && (body.back() == '\n' || body.back() == '\r')) body.pop_back();
+                auto f = split(body, '\t');
+                lock();
+                if (fUid != uid) {}
+                else if (res.status == 200 && f.size() >= 2 && f[0] == "ok") { actState = READY; actResult = f[1]; }
+                else { actState = OFFLINE; actError = f.size() >= 2 && f[0] == "err" ? f[1] : string("offline"); }
+                unlock();
+                LOG("ranking: amigos %s http %ld %s", aOp.c_str(), res.status, body.substr(0, 20).c_str());
+            }
+            if (doFriends && !fUid.empty()) {
+                yt::Request r; r.url = b + "v1/friends"; r.form = true; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 32768;
+                r.body = "uid=" + urlEncode(fUid) + "&key=" + urlEncode(fKey) + "&since=" + std::to_string(fSince);
+#ifndef __XSDK__
+                decltype(net->send(r)) res;
+                if (fakeBoard) {
+                    if (const char* ff = std::getenv("XT_RANK_FRIENDS")) if (FILE* fl = std::fopen(ff, "rb")) { char buf[4096]; size_t n; while ((n = std::fread(buf, 1, sizeof buf, fl)) > 0) res.body.append(buf, n); std::fclose(fl); res.status = 200; }
+                } else res = net->send(r);
+#else
+                auto res = net->send(r);
+#endif
+                Friends got; const bool ok = res.status == 200 && parseFriends(res.body, got);
+                lock();
+                if (fUid != uid) {}
+                else if (ok) { got.state = READY; got.at = SDL_GetTicks(); fr = got; }
+                else { fr.state = fr.list.empty() && fr.reqs.empty() ? OFFLINE : READY; fr.at = SDL_GetTicks(); }
+                unlock();
+                LOG("ranking: amigos http %ld %zu amigos %zu pedidos %zu duelos", res.status, got.list.size(), got.reqs.size(), got.duels.size());
+            }
+            if (doPing) {
+#ifndef __XSDK__
+                if (!fakeBoard)
+#endif
+                {
+                    yt::Request r; r.url = b + "v1/ping"; r.form = true; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 256; r.body = pBody;
+                    auto res = net->send(r);
+                    LOG("ranking: conteo http %ld", res.status);
+                }
+            }
             if (which >= 0) {
                 yt::Request r; r.publicCa = true; r.timeoutMs = 15000; r.connectTimeoutMs = 8000; r.maxBytes = 16384;
                 lock(); const string me = uid; unlock();
-                r.url = b + "v1/top?b=" + (which == WEEK ? "week" : which == GLOBAL ? "all" : "league") + "&uid=" + urlEncode(me) + (which == LEAGUE ? "&n=20" : "&n=10");
+                r.url = b + "v1/top?b=" + (which == WEEK ? "week" : which == GLOBAL ? "all" : which == FRIENDS ? "friends" : "league") + "&uid=" + urlEncode(me) + (which == LEAGUE ? "&n=20" : "&n=10");
 #ifndef __XSDK__
                 decltype(net->send(r)) res;
                 if (fakeBoard) {
                     const char* fakeLeague = std::getenv("XT_RANK_LEAGUE");
-                    if (FILE* f = std::fopen(which == LEAGUE && fakeLeague ? fakeLeague : fakeBoard, "rb")) { char buf[4096]; size_t n; while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) res.body.append(buf, n); std::fclose(f); res.status = 200; }
+                    const char* fakeFriends = std::getenv("XT_RANK_FBOARD");
+                    if (FILE* f = std::fopen(which == LEAGUE && fakeLeague ? fakeLeague : which == FRIENDS && fakeFriends ? fakeFriends : fakeBoard, "rb")) { char buf[4096]; size_t n; while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) res.body.append(buf, n); std::fclose(f); res.status = 200; }
                 } else res = net->send(r);
 #else
                 auto res = net->send(r);
@@ -365,7 +496,7 @@ struct Client {
                 if (ok) { got.state = READY; got.at = SDL_GetTicks(); boards[which] = got; }
                 else { boards[which].state = boards[which].rows.empty() ? OFFLINE : READY; boards[which].at = SDL_GetTicks(); }
                 unlock();
-                LOG("ranking: tabela %s http %ld linhas %zu", which == WEEK ? "semana" : which == GLOBAL ? "global" : "liga", res.status, got.rows.size());
+                LOG("ranking: tabela %s http %ld linhas %zu", which == WEEK ? "semana" : which == GLOBAL ? "global" : which == FRIENDS ? "amigos" : "liga", res.status, got.rows.size());
             }
         }
     }

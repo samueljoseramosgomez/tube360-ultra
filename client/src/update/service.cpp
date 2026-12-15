@@ -20,7 +20,9 @@ static std::unique_ptr<yt::Transport> transport(const std::atomic_bool* cancel) 
 Service::Service(string directory):dir(std::move(directory)) {
     bases={"https://raw.githubusercontent.com/revive360/tube360/rules/",
            "https://raw.githubusercontent.com/PedroHenrique0713/tube360/rules/"};
-    appBases={"https://raw.githubusercontent.com/samueljoseramosgomez/tube360-ultra/main/updates/"};
+    // 7.2.0: o segundo é o nome futuro do repositório; se ele for renomeado, as consolas seguem achando as atualizações.
+    appBases={"https://raw.githubusercontent.com/samueljoseramosgomez/tube360-ultra/main/updates/",
+              "https://raw.githubusercontent.com/samueljoseramosgomez/replay360-ultra/main/updates/"};
 #ifdef TUBE360_UPDATE_TEST_CONFIG
     bases={TUBE360_UPDATE_TEST_BASE};appBases=bases;
     event("TUBE360-DISPOSABLE-UPDATE-TEST");

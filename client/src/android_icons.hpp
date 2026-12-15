@@ -51,6 +51,9 @@ inline constexpr float user_0[] = {21.000f, 12.000f, 20.774f, 14.003f, 20.109f, 
 inline constexpr float user_1[] = {15.000f, 10.000f, 14.925f, 10.668f, 14.703f, 11.302f, 14.345f, 11.870f, 13.870f, 12.345f, 13.302f, 12.703f, 12.668f, 12.925f, 12.000f, 13.000f, 11.332f, 12.925f, 10.698f, 12.703f, 10.130f, 12.345f, 9.655f, 11.870f, 9.297f, 11.302f, 9.075f, 10.668f, 9.000f, 10.000f, 9.075f, 9.332f, 9.297f, 8.698f, 9.655f, 8.130f, 10.130f, 7.655f, 10.698f, 7.297f, 11.332f, 7.075f, 12.000f, 7.000f, 12.668f, 7.075f, 13.302f, 7.297f, 13.870f, 7.655f, 14.345f, 8.130f, 14.703f, 8.698f, 14.925f, 9.332f};
 inline constexpr float user_2[] = {6.500f, 18.000f, 7.063f, 16.988f, 7.810f, 16.103f, 8.713f, 15.379f, 9.738f, 14.841f, 10.848f, 14.510f, 12.000f, 14.398f, 13.152f, 14.510f, 14.262f, 14.841f, 15.287f, 15.379f, 16.190f, 16.103f, 16.937f, 16.988f, 17.500f, 18.000f};
 inline constexpr Stroke user_strokes[] = {{14, true, false, 28, user_0}, {0, true, false, 28, user_1}, {0, false, false, 13, user_2}};
-// Orden: cc, gear, sound, moon, like, dislike, chat, gauge, repeat, user
-inline constexpr Icon icons[] = {{cc_strokes, 3, nullptr, 0}, {gear_strokes, 9, nullptr, 0}, {sound_strokes, 3, nullptr, 0}, {moon_strokes, 7, nullptr, 0}, {like_strokes, 2, nullptr, 0}, {dislike_strokes, 2, nullptr, 0}, {chat_strokes, 1, chat_dots, 3}, {gauge_strokes, 2, nullptr, 0}, {repeat_strokes, 2, nullptr, 0}, {user_strokes, 3, nullptr, 0}};
+inline constexpr float send_0[] = {21.000f, 3.000f, 14.200f, 21.000f, 10.400f, 13.600f, 3.000f, 9.800f};
+inline constexpr float send_1[] = {21.000f, 3.000f, 10.400f, 13.600f};
+inline constexpr Stroke send_strokes[] = {{0, true, false, 4, send_0}, {0, false, false, 2, send_1}};
+// Orden: cc, gear, sound, moon, like, dislike, chat, gauge, repeat, user, send (a mano: avion de papel)
+inline constexpr Icon icons[] = {{cc_strokes, 3, nullptr, 0}, {gear_strokes, 9, nullptr, 0}, {sound_strokes, 3, nullptr, 0}, {moon_strokes, 7, nullptr, 0}, {like_strokes, 2, nullptr, 0}, {dislike_strokes, 2, nullptr, 0}, {chat_strokes, 1, chat_dots, 3}, {gauge_strokes, 2, nullptr, 0}, {repeat_strokes, 2, nullptr, 0}, {user_strokes, 3, nullptr, 0}, {send_strokes, 2, nullptr, 0}};
 }

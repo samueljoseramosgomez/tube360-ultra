@@ -22,7 +22,7 @@ int main() {
   int old = ui.selected;
   assert(ui.direction(7200, 1, 0) == 0 && ui.selected != old);
   for (int count : {PlayerUI::EDGE, PlayerUI::COUNT}) {
-    ui.tracks = true;
+    ui.tracks = ui.share = true;
     ui.selected = PlayerUI::TRANSPORT;
     for (int i = 1; i < count; ++i) {
       assert(ui.direction(7300, 1, 0, count) == 0);
@@ -69,6 +69,9 @@ int main() {
   assert(ui.selected==PlayerUI::TIMER);
   ui.tracks=true; ui.selected=PlayerUI::AUDIO; ui.direction(80001,1,0);
   assert(ui.selected==PlayerUI::TRACK);
+  ui.share=false; ui.selected=PlayerUI::LOOP; ui.direction(80002,1,0); assert(ui.selected==PlayerUI::CHANNEL);
+  ui.direction(80003,-1,0); assert(ui.selected==PlayerUI::LOOP);
+  ui.share=true; ui.direction(80004,1,0); assert(ui.selected==PlayerUI::SHARE);
   std::filesystem::remove_all(root);
   std::cout << "settings: CC language, on/off and shared sleep target persisted OK\n";
 }

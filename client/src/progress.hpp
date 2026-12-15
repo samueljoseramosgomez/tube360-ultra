@@ -385,11 +385,12 @@ struct Mission { int kind = 0, target = 0, xp = 0; };
 // Uma vez só cada; o tipo diz o que conta e o alvo, quanto.
 enum AchKind { A_VIDEOS, A_MINUTES, A_STREAK, A_LEVEL, A_GOALS, A_FRIENDS, A_WEEKS, A_MISSIONS, A_EQUIP, A_GIFT, A_REFERRED, A_COLLECT,  // A_COLLECT: target = categoria
                A_HEARTS, A_COLLECT_ALL, A_CHEST, A_PASS, A_LINKED, A_UPDATED,  // 5.7.1
-               A_SONGS, A_MUSIC_MIN, A_ARTISTS, A_KARAOKE, A_PARTY, A_MUSIC_CHAL };  // 5.7.7: música
+               A_SONGS, A_MUSIC_MIN, A_ARTISTS, A_KARAOKE, A_PARTY, A_MUSIC_CHAL,  // 5.7.7: música
+               A_DUELS };  // 7.2.0: duelos ganados contra amigos
 // tier: degrau na série do mesmo tipo (0 bronze, 1 prata, 2 ouro, 3 diamante, 4 ultra; -1 = sozinha). A cor segue o degrau.
 struct AchInfo { int kind, target, xp; uint32_t color; Name name; int tier = -1; };
 // As 27 primeiras são as de antes da 5.7.1 (campo "ach"); as novas vão em "ach2" (bit = índice - ACH_OLD).
-inline constexpr int ACH_COUNT = 55, ACH_OLD = 27;
+inline constexpr int ACH_COUNT = 58, ACH_OLD = 27;
 inline constexpr uint64_t ACH_LOW = (uint64_t(1) << ACH_OLD) - 1;
 inline constexpr uint32_t ACH_T0 = 0xcd7f32, ACH_T1 = 0xcbd5e1, ACH_T2 = 0xffd23f, ACH_T3 = 0x67e8f9, ACH_T4 = 0xff1744;
 inline const AchInfo& achInfo(int i) {
@@ -451,15 +452,20 @@ inline const AchInfo& achInfo(int i) {
         {A_KARAOKE, 10, 75, 0xec4899, {{"Karaoke star", "Estrela do karaokê", "Estrella del karaoke", "نجم الكاريوكي"}}},
         {A_PARTY, 10, 100, 0xffd23f, {{"Life of the party", "Alma da festa", "Alma de la fiesta", "روح الحفلة"}}},
         {A_MUSIC_CHAL, 7, 100, 0xa855f7, {{"Daily rhythm", "Ritmo diário", "Ritmo diario", "إيقاع يومي"}}},
+        // 7.2.0: duelos (uma vez cada; ganhar mais duelos não dá EXP)
+        {A_DUELS, 1, 25, ACH_T0, {{"Duelist", "Duelista", "Duelista", "مبارز"}}, 0},
+        {A_DUELS, 5, 50, ACH_T1, {{"Rival to beat", "Rival a vencer", "Rival a vencer", "منافس صعب"}}, 1},
+        {A_DUELS, 10, 100, ACH_T2, {{"Duel champion", "Campeão de duelos", "Campeón de duelos", "بطل المبارزات"}}, 2},
     };
     return table[std::clamp(i, 0, ACH_COUNT - 1)];
 }
 // Ordem na tela: por grupo (vídeos, tempo, racha, nível, metas e missões, amigos, coleção, especiais).
 inline constexpr int ACH_GROUPS = 9;
 inline const int ACH_ORDER[ACH_COUNT] = {0, 1, 2, 3, 27,  4, 5, 6, 28,  7, 8, 9, 29,  10, 11, 12, 30, 31,  13, 32, 33, 18, 34, 17, 35, 36,
-                                         14, 15, 37, 16, 38, 39,  19, 20, 21, 22, 23, 24, 25, 26, 40,  41, 42, 43, 44,
+                                         14, 15, 37, 16, 38, 39, 55, 56, 57,  19, 20, 21, 22, 23, 24, 25, 26, 40,  41, 42, 43, 44,
                                          45, 46, 47, 48, 49, 50, 51, 52, 53, 54};
-inline int achGroupOf(int pos) { const int end[ACH_GROUPS] = {5, 9, 13, 18, 26, 32, 41, 45, 55}; int gi = 0; while (gi < ACH_GROUPS - 1 && pos >= end[gi]) ++gi; return gi; }
+static_assert(ACH_COUNT == 58, "ACH_ORDER");
+inline int achGroupOf(int pos) { const int end[ACH_GROUPS] = {5, 9, 13, 18, 26, 35, 44, 48, 58}; int gi = 0; while (gi < ACH_GROUPS - 1 && pos >= end[gi]) ++gi; return gi; }
 inline const Name& achGroupName(int gi) {
     static const Name n[ACH_GROUPS] = {
         {{"Videos", "Vídeos", "Vídeos", "الفيديوهات"}}, {{"Watch time", "Tempo assistindo", "Tiempo viendo", "وقت المشاهدة"}},
@@ -568,6 +574,9 @@ struct Progress {
     bool useNick = false;    // no ranking: apelido em vez do nome da conta
     int bonusGot = 0;        // EXP de convites já somada (o servidor manda o total)
     int heartsGot = 0, heartXpGot = 0;  // corações recebidos e EXP de corações já somada (o servidor manda os totais)
+    int duelWins = 0;                    // duelos ganhos contra amigos (o servidor manda o total)
+    int64_t friendSeen = 0;              // momento do último aviso de amigos já mostrado
+    int frAheadWeek = 0; string frAhead;  // amigos que já estavam na minha frente nesta semana (ids com vírgula): "te superou" só uma vez
     int heartDay = 0; string heartGiven;  // a quem já dei coração hoje (ids separados por vírgula)
     int invited = 0;         // amigos que usaram o meu código
     bool referred = false; string referrer;  // já usei o código de alguém (e de quem)
@@ -749,6 +758,7 @@ struct Progress {
         case A_KARAOKE: return mKar;
         case A_PARTY: return mParty;
         case A_MUSIC_CHAL: return mChal;
+        case A_DUELS: return duelWins;
         default: return referred ? 1 : 0;
         }
     }
@@ -1003,6 +1013,7 @@ struct Progress {
             else if (k == "referrer") referrer = v.substr(0, 40);
             else if (k == "day_video") dayVideo = v.substr(0, 20);
             else if (k == "heart_given") heartGiven = v.substr(0, 200);
+            else if (k == "fr_ahead") { const size_t c = v.find(':'); if (c != string::npos) { frAheadWeek = std::atoi(v.substr(0, c).c_str()); frAhead = v.substr(c + 1, 600); } }
             else if (k.compare(0, 5, "gift_") == 0) {
                 for (int i = 1; i < S_COUNT; ++i) if (k.substr(5) == seasonInfo(i).key) gift[i] = std::atoi(v.c_str());
             } else {
@@ -1078,6 +1089,8 @@ struct Progress {
                 else if (k == "day_video_done") dayVideoDone = i != 0;
                 else if (k == "hearts") heartsGot = std::max(0, i);
                 else if (k == "heart_xp") heartXpGot = std::max(0, i);
+                else if (k == "duel_wins") duelWins = std::max(0, i);
+                else if (k == "friend_seen") friendSeen = std::max<int64_t>(0, std::strtoll(v.c_str(), nullptr, 10));
                 else if (k == "heart_day") heartDay = std::max(0, i);
                 else if (k == "seen_items") seenItems = std::max(-1, i);
                 else if (k == "linked") linked = i != 0;
@@ -1113,6 +1126,8 @@ struct Progress {
                               lgWeek, lgRank, lgSeen, seenAch, seenItems, linked ? 1 : 0, syncVer);
         appendf(s, "day_video=%s\nday_video_day=%d\nday_video_done=%d\n", dayVideo.c_str(), dayVideoDay, dayVideoDone ? 1 : 0);
         appendf(s, "hearts=%d\nheart_xp=%d\nheart_day=%d\nheart_given=%s\n", heartsGot, heartXpGot, heartDay, heartGiven.c_str());
+        appendf(s, "duel_wins=%d\nfriend_seen=%lld\n", duelWins, (long long)friendSeen);
+        if (frAheadWeek) appendf(s, "fr_ahead=%d:%s\n", frAheadWeek, frAhead.c_str());
         appendf(s, "m_min=%d\nm_songs=%d\nm_art=%d\nm_kar=%d\nm_party=%d\nm_chal=%d\n", mMin, mSongs, mArt, mKar, mParty, mChal);
         appendf(s, "m_day=%d\nm_day_min=%d\nm_day_songs=%d\nm_day_art=%d\nm_day_done=%d\n", mDay, mDayMin, mDaySongs, mDayArt, mDayDone ? 1 : 0);
         for (int c = 0; c < CAT_COUNT; ++c) if (owned[c]) appendf(s, "own_%d=%u\n", c, unsigned(owned[c]));

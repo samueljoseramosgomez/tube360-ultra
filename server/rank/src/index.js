@@ -16,6 +16,12 @@
 //   POST /v1/join    (formulario) code, uid, key (los de la Xbox nueva)  ->  "ok\t<uid>\t<clave>\t<versión>\t<nombre>\n<progreso>"
 //        o "err\tnot_found" (código malo o caducado), "err\tfull" (ya entraron JOIN_MAX Xbox en 30 días), "err\tbusy" (demasiados intentos)
 //
+//   POST /v1/friend  (7.2.0) uid, key, op=req|accept|decline|remove, to=<id>  ->  "ok\t<friends|pending|none>"
+//   POST /v1/friends (7.2.0) uid, key  ->  amigos, solicitudes y duelos (ver friends())
+//   POST /v1/ping    (7.2.0) inst=<32 hex anónimo>, v, s=<sesión 0/1>  ->  "ok"   (conteo de consolas)
+//   GET  /v1/top?b=friends&uid=  (7.2.0) yo y mis amigos por EXP de la semana
+//   POST /v1/duel    (7.2.0) uid, key, to=<id>, kind=xp|streak  ->  "ok\t<duelo>\t<segundos>"
+//
 //   POST /v1/report  (7.2, JSON del lanzador) version, build, hardware, screen, error, log, category, installation_id
 //        ->  {"code":"T360-XXXXXXXX"}  o  {"error":"<motivo>"}. Solo el dueño los lee (wrangler d1 execute).
 //
@@ -193,6 +199,24 @@ async function joinWeek(env, row, serverWeek) {
 // Perfil al final de cada fila (5.5.1); las consolas viejas leen solo los 8 primeros campos.
 const prof = (r) => `\t${r.id ?? 0}\t${r.hearts ?? 0}\t${r.videos ?? 0}\t${r.minutes ?? 0}\t${r.best ?? 0}\t${r.ach ?? 0}\t${r.act ?? 0}\t${r.ach2 ?? 0}`;
 
+// Top de amigos (7.2.0): yo y mis amigos por EXP de esta semana, con el mismo formato que /v1/top.
+async function friendsBoard(uid, env, now) {
+  if (!/^[0-9a-f]{16}$/.test(uid)) return text('#\t0\t0\t0\n');
+  const wk = weekOf(Math.floor(now / 86_400_000));
+  const cols = 'p.uid, p.name, p.week, p.wxp, p.level, p.streak, p.frame, p.title, p.rowid AS id, p.hearts, p.videos, p.minutes, p.best, p.ach, p.act, p.ach2';
+  const rs = await env.DB.prepare(
+    `SELECT ${cols} FROM players p WHERE p.uid = ?1
+     UNION ALL SELECT ${cols} FROM friends f JOIN players p ON p.uid = f.b WHERE f.a = ?1 AND f.state = 1`).bind(uid).all();
+  const rows = rs.results.map((r) => ({ ...r, score: r.week === wk ? r.wxp : 0 }))
+    .sort((x, y) => y.score - x.score || (x.uid === uid ? -1 : y.uid === uid ? 1 : 0));
+  const mine = rows.findIndex((r) => r.uid === uid);
+  if (mine < 0) return text('#\t0\t0\t0\n');
+  const clean = (v) => String(v).replace(/[\t\r\n]/g, ' ');
+  const lines = [`#\t${rows.length}\t${mine + 1}\t${rows[mine].score}`];
+  rows.slice(0, 51).forEach((r, i) => lines.push(`${i + 1}\t${clean(r.name)}\t${r.level}\t${r.score}\t${r.streak}\t${r.uid === uid ? 1 : 0}\t${r.frame ?? 0}\t${r.title ?? 0}${prof(r)}`));
+  return text(lines.join('\n') + '\n');
+}
+
 // Mi grupo de la liga: como mucho ~20 filas, sin tabla en memoria.
 async function leagueBoard(uid, env, now) {
   const wk = weekOf(Math.floor(now / 86_400_000));
@@ -270,6 +294,7 @@ function above(scores, v) {
 
 export async function top(url, env, now = Date.now()) {
   if (url.searchParams.get('b') === 'league') return leagueBoard(String(url.searchParams.get('uid') || ''), env, now);
+  if (url.searchParams.get('b') === 'friends') return friendsBoard(String(url.searchParams.get('uid') || ''), env, now);
   const weekly = url.searchParams.get('b') === 'week';
   const n = int(url.searchParams.get('n') || 10, 1, TOP_MAX);
   const uid = String(url.searchParams.get('uid') || '');
@@ -408,6 +433,241 @@ export async function report(req, env, now = Date.now()) {
   return json({ code });
 }
 
+// ----- Amigos y duelos (7.2.0) -----
+// Solicitud desde el perfil de un jugador del top (su id = rowid). Al aceptarla son amigos y pueden retarse a un duelo
+// de 7 días: "xp" (quién gana más EXP desde que empieza) o "streak" (quién tiene la racha más larga al terminar).
+// La racha de quien lleva más de 2 días sin enviar cuenta como 0 (su consola no la ha podido actualizar).
+const FRIENDS_MAX = 50, REQS_PER_DAY = 20, DUEL_DAYS = 7, DUELS_MAX = 6, DUEL_KEEP_DAYS = 7;
+const KIND = { xp: 0, streak: 1 };
+// Avisos (tabla events): 1 me pidieron amistad, 2 aceptaron mi solicitud, 3 me retaron (val = tipo),
+// 4 terminó un duelo (val = tipo * 10 + resultado + 1: 0 perdí, 1 empate, 2 gané). Se borran a los 14 días.
+// 5 me recomendaron un vídeo (txt = id del vídeo + espacio + título), 6 reaccionaron a un duelo (val = 0 fuego, 1 corazón, 2 estrella, 3 GG).
+const EV_REQ = 1, EV_ACCEPTED = 2, EV_DUEL = 3, EV_DUEL_END = 4, EV_SHARE = 5, EV_REACT = 6, EV_KEEP_DAYS = 14;
+const SHARES_PER_DAY = 20, REACT_GAP_MS = 10 * 60_000;
+const event = (env, uid, kind, other, val, now, txt = '') =>
+  env.DB.prepare('INSERT INTO events (uid, t, kind, other, val, txt) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(uid, now, kind, other, val, txt).run();
+async function me(f, env) {
+  const uid = String(f.get('uid') || ''), key = String(f.get('key') || '');
+  if (!/^[0-9a-f]{16}$/.test(uid) || !/^[0-9a-f]{32}$/.test(key)) return { err: text('err\tbad_id', 400) };
+  const row = await env.DB.prepare('SELECT rowid AS id, uid, keyhash, noreq, dwins FROM players WHERE uid = ?').bind(uid).first();
+  if (!row) return { err: text('err\tnot_ready') };
+  if (row.keyhash !== await sha256(key)) return { err: text('err\tbad_key', 403) };
+  return { row };
+}
+const liveStreak = (p, now) => (now - p.updated > 2 * 86_400_000 ? 0 : p.streak);
+const duelValue = (d, p, isA, now) => (d.kind === KIND.xp ? Math.max(0, p.xp - (isA ? d.a0 : d.b0)) : liveStreak(p, now));
+
+export async function friend(req, env, now = Date.now()) {
+  const f = await req.formData();
+  const { row, err } = await me(f, env); if (err) return err;
+  const op = String(f.get('op') || ''), to = int(f.get('to'), 0, 2_147_483_647);
+  if (op === 'noreq' || op === 'allowreq') {  // recibir solicitudes o no
+    await env.DB.prepare('UPDATE players SET noreq = ? WHERE uid = ?').bind(op === 'noreq' ? 1 : 0, row.uid).run();
+    return text(`ok\t${op}`);
+  }
+  if (to <= 0) return text('err\tnot_found');
+  if (to === row.id) return text('err\tself');
+  const them = await env.DB.prepare('SELECT uid, noreq FROM players WHERE rowid = ?').bind(to).first();
+  if (!them) return text('err\tnot_found');
+  const a = row.uid, b = them.uid;
+  const edge = (x, y) => env.DB.prepare('SELECT state FROM friends WHERE a = ?1 AND b = ?2').bind(x, y).first();
+  const mine = await edge(a, b), theirs = await edge(b, a);
+  const makeFriends = async () => {
+    await env.DB.prepare('INSERT INTO friends (a, b, state, t) VALUES (?1, ?2, 1, ?3) ON CONFLICT(a, b) DO UPDATE SET state = 1, t = ?3').bind(a, b, now).run();
+    await env.DB.prepare('INSERT INTO friends (a, b, state, t) VALUES (?1, ?2, 1, ?3) ON CONFLICT(a, b) DO UPDATE SET state = 1, t = ?3').bind(b, a, now).run();
+    await event(env, b, EV_ACCEPTED, row.id, 0, now);
+    return text('ok\tfriends');
+  };
+  const unlink = async () => {
+    await env.DB.prepare('DELETE FROM friends WHERE (a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1)').bind(a, b).run();
+    await env.DB.prepare('DELETE FROM duels WHERE done = 0 AND ((a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1))').bind(a, b).run();
+  };
+  if (op === 'block') {  // corta la amistad, los duelos y sus solicitudes; él no se entera
+    await unlink();
+    await env.DB.prepare('INSERT INTO friends (a, b, state, t) VALUES (?1, ?2, 2, ?3)').bind(a, b, now).run();
+    return text('ok\tblocked');
+  }
+  if (op === 'unblock') {
+    await env.DB.prepare('DELETE FROM friends WHERE a = ?1 AND b = ?2 AND state = 2').bind(a, b).run();
+    return text('ok\tnone');
+  }
+  if (mine && mine.state === 2) return text('err\tblocked');
+  if (op === 'req') {
+    if (mine && mine.state === 1) return text('ok\tfriends');
+    if (theirs && theirs.state === 2) return text('ok\tpending');  // me bloqueó: no se lo digo
+    if (theirs && theirs.state === 0) return makeFriends();  // ya me la había pedido: aceptar
+    if (mine) return text('ok\tpending');
+    if (them.noreq) return text('err\tclosed');
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ? AND state < 2').bind(a).first();
+    if (n && n.n >= FRIENDS_MAX) return text('err\tlimit');
+    const today = await env.DB.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ?1 AND state = 0 AND t > ?2').bind(a, now - 86_400_000).first();
+    if (today && today.n >= REQS_PER_DAY) return text('err\tbusy');
+    await env.DB.prepare('INSERT INTO friends (a, b, state, t) VALUES (?1, ?2, 0, ?3)').bind(a, b, now).run();
+    await event(env, b, EV_REQ, row.id, 0, now);
+    return text('ok\tpending');
+  }
+  if (op === 'accept') {
+    if (mine && mine.state === 1) return text('ok\tfriends');
+    if (!theirs || theirs.state !== 0) return text('err\tnot_found');
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ? AND state = 1').bind(a).first();
+    if (n && n.n >= FRIENDS_MAX) return text('err\tlimit');
+    return makeFriends();
+  }
+  if (op === 'decline' || op === 'remove') {
+    await unlink();
+    return text('ok\tnone');
+  }
+  return text('err\tbad_op', 400);
+}
+
+// Lista: "#\t<amigos>\t<solicitudes>\t<no recibo 0/1>\t<duelos ganados>" y luego líneas
+//   F\t<id>\t<nombre>\t<nivel>\t<racha>\t<marco>\t<título>\t<días sin conectarse>
+//   R\t<id>\t<nombre>\t<nivel>            (me la pidieron)       P\t<id>  (la pedí yo)
+//   B\t<id>  (bloqueado por mí)
+//   E\t<momento>\t<tipo>\t<id>\t<nombre>\t<valor>   avisos más nuevos que since= (ver EV_*)
+//   D\t<duelo>\t<id del amigo>\t<0 xp|1 racha>\t<segundos que faltan>\t<mi valor>\t<su valor>\t<terminado 0/1>\t<1 gané, 0 empate, -1 perdí>
+export async function friends(req, env, now = Date.now()) {
+  const f = await req.formData();
+  const { row, err } = await me(f, env); if (err) return err;
+  const uid = row.uid, out = [];
+  const fr = await env.DB.prepare(
+    `SELECT p.rowid AS id, p.uid, p.name, p.level, p.streak, p.frame, p.title, p.updated, p.week, p.wxp, f.state
+     FROM friends f JOIN players p ON p.uid = f.b WHERE f.a = ?1 ORDER BY p.xp DESC`).bind(uid).all();
+  const reqs = await env.DB.prepare(
+    `SELECT p.rowid AS id, p.name, p.level FROM friends f JOIN players p ON p.uid = f.a
+     WHERE f.b = ?1 AND f.state = 0 ORDER BY f.t DESC LIMIT 20`).bind(uid).all();
+  const list = fr.results.filter((r) => r.state === 1);
+  const clean = (s) => String(s).replace(/[\t\r\n]/g, ' ');
+  const head = out.length;
+  out.push('');
+  const wk = weekOf(Math.floor(now / 86_400_000));
+  for (const r of list) out.push(`F\t${r.id}\t${clean(r.name)}\t${r.level}\t${liveStreak(r, now)}\t${r.frame}\t${r.title}\t${Math.max(0, Math.floor((now - r.updated) / 86_400_000))}\t${r.week === wk ? r.wxp : 0}`);
+  for (const r of reqs.results) out.push(`R\t${r.id}\t${clean(r.name)}\t${r.level}`);
+  for (const r of fr.results) if (r.state === 0) out.push(`P\t${r.id}`);
+  for (const r of fr.results) if (r.state === 2) out.push(`B\t${r.id}`);
+  // Duelos: cierra los que terminaron y borra los viejos.
+  await env.DB.prepare('DELETE FROM duels WHERE done = 1 AND ends < ?').bind(now - DUEL_KEEP_DAYS * 86_400_000).run();
+  const ds = await env.DB.prepare('SELECT rowid AS id, * FROM duels WHERE a = ?1 OR b = ?1 ORDER BY ends').bind(uid).all();
+  for (const d of ds.results) {
+    const isA = d.a === uid, other = isA ? d.b : d.a;
+    const ps = await env.DB.prepare('SELECT rowid AS id, uid, xp, streak, updated FROM players WHERE uid IN (?1, ?2)').bind(uid, other).all();
+    const mineP = ps.results.find((p) => p.uid === uid), theirP = ps.results.find((p) => p.uid === other);
+    if (!mineP || !theirP) continue;
+    let mv, tv, done = d.done;
+    if (done) { mv = isA ? d.av : d.bv; tv = isA ? d.bv : d.av; }
+    else {
+      mv = duelValue(d, mineP, isA, now); tv = duelValue(d, theirP, !isA, now);
+      if (now >= d.ends) {
+        const av = isA ? mv : tv, bv = isA ? tv : mv;
+        const r = await env.DB.prepare('UPDATE duels SET done = 1, av = ?2, bv = ?3 WHERE rowid = ?1 AND done = 0').bind(d.id, av, bv).run();
+        done = 1;
+        if (r.meta && r.meta.changes === 1) {  // solo quien lo cierra cuenta la victoria y avisa
+          if (av !== bv) await env.DB.prepare('UPDATE players SET dwins = dwins + 1 WHERE uid = ?').bind(av > bv ? d.a : d.b).run();
+          const aId = isA ? mineP.id : theirP.id, bId = isA ? theirP.id : mineP.id;
+          await event(env, d.a, EV_DUEL_END, bId, d.kind * 10 + (av > bv ? 2 : av === bv ? 1 : 0), now);
+          await event(env, d.b, EV_DUEL_END, aId, d.kind * 10 + (bv > av ? 2 : av === bv ? 1 : 0), now);
+        }
+      }
+    }
+    out.push(`D\t${d.id}\t${theirP.id}\t${d.kind}\t${Math.max(0, Math.ceil((d.ends - now) / 1000))}\t${mv}\t${tv}\t${done}\t${mv > tv ? 1 : mv < tv ? -1 : 0}`);
+  }
+  // Avisos nuevos (la consola manda el momento del último que vio).
+  const since = int(f.get('since'), 0, Number.MAX_SAFE_INTEGER);
+  await env.DB.prepare('DELETE FROM events WHERE t < ?').bind(now - EV_KEEP_DAYS * 86_400_000).run();
+  const ev = await env.DB.prepare(
+    `SELECT e.t, e.kind, e.other, e.val, p.name FROM events e LEFT JOIN players p ON p.rowid = e.other
+     WHERE e.uid = ?1 AND e.t > ?2 ORDER BY e.t DESC LIMIT 20`).bind(uid, since).all();
+  for (const e of ev.results) out.push(`E\t${e.t}\t${e.kind}\t${e.other}\t${clean(e.name ?? '')}\t${e.val}`);
+  // Vídeos recomendados por amigos (los de los últimos 14 días, aunque ya se hayan avisado).
+  const sh = await env.DB.prepare(
+    `SELECT e.t, e.other, e.txt, p.name FROM events e LEFT JOIN players p ON p.rowid = e.other
+     WHERE e.uid = ?1 AND e.kind = ?2 ORDER BY e.t DESC LIMIT 20`).bind(uid, EV_SHARE).all();
+  for (const e of sh.results) {
+    const sp = String(e.txt || '').indexOf(' ');
+    if (sp === 11) out.push(`S\t${e.t}\t${e.other}\t${clean(e.name ?? '')}\t${e.txt.slice(0, 11)}\t${clean(e.txt.slice(12))}`);
+  }
+  const mine = await env.DB.prepare('SELECT dwins, week, wxp FROM players WHERE uid = ?').bind(uid).first();
+  out[head] = `#\t${list.length}\t${reqs.results.length}\t${row.noreq ? 1 : 0}\t${mine ? mine.dwins : 0}\t${mine && mine.week === wk ? mine.wxp : 0}`;
+  return text(out.join('\n') + '\n');
+}
+
+// Amigo aceptado (los dos lados), o null.
+async function friendOf(env, row, to) {
+  const them = await env.DB.prepare('SELECT uid FROM players WHERE rowid = ?').bind(to).first();
+  if (!them || to === row.id) return null;
+  const fr = await env.DB.prepare('SELECT state FROM friends WHERE a = ?1 AND b = ?2').bind(row.uid, them.uid).first();
+  return fr && fr.state === 1 ? them : null;
+}
+
+// Recomendar un vídeo a un amigo: POST uid, key, to=<id>, v=<id del vídeo>, title=<título>  ->  "ok\tshared"
+export async function share(req, env, now = Date.now()) {
+  const f = await req.formData();
+  const { row, err } = await me(f, env); if (err) return err;
+  const to = int(f.get('to'), 0, 2_147_483_647), v = String(f.get('v') || '');
+  const title = String(f.get('title') || '').replace(/[\t\r\n]/g, ' ').trim().slice(0, 100);
+  if (!/^[A-Za-z0-9_-]{11}$/.test(v)) return text('err\tbad_video', 400);
+  const them = await friendOf(env, row, to);
+  if (!them) return text('err\tnot_friends');
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM events WHERE other = ?1 AND kind = ?2 AND t > ?3').bind(row.id, EV_SHARE, now - 86_400_000).first();
+  if (n && n.n >= SHARES_PER_DAY) return text('err\tbusy');
+  const dup = await env.DB.prepare('SELECT 1 FROM events WHERE uid = ?1 AND other = ?2 AND kind = ?3 AND txt LIKE ?4').bind(them.uid, row.id, EV_SHARE, v + ' %').first();
+  if (dup) return text('ok\tshared');  // ya se lo había recomendado
+  await event(env, them.uid, EV_SHARE, row.id, 0, now, v + ' ' + title);
+  return text('ok\tshared');
+}
+
+// Reaccionar a un amigo (desde sus duelos): POST uid, key, to=<id>, r=0..3  ->  "ok\treacted"; una cada 10 min por amigo.
+export async function react(req, env, now = Date.now()) {
+  const f = await req.formData();
+  const { row, err } = await me(f, env); if (err) return err;
+  const to = int(f.get('to'), 0, 2_147_483_647), r = Number(String(f.get('r') ?? ''));
+  if (!Number.isInteger(r) || r < 0 || r > 3) return text('err\tbad_reaction', 400);
+  const them = await friendOf(env, row, to);
+  if (!them) return text('err\tnot_friends');
+  const last = await env.DB.prepare('SELECT 1 FROM events WHERE uid = ?1 AND other = ?2 AND kind = ?3 AND t > ?4').bind(them.uid, row.id, EV_REACT, now - REACT_GAP_MS).first();
+  if (last) return text('err\tbusy');
+  await event(env, them.uid, EV_REACT, row.id, r, now);
+  return text('ok\treacted');
+}
+
+// Retar a un amigo: POST uid, key, to=<id>, kind=xp|streak  ->  "ok\t<duelo>\t<segundos>"
+export async function duel(req, env, now = Date.now()) {
+  const f = await req.formData();
+  const { row, err } = await me(f, env); if (err) return err;
+  const to = int(f.get('to'), 0, 2_147_483_647), kind = KIND[String(f.get('kind') || '')];
+  if (kind === undefined) return text('err\tbad_kind', 400);
+  const them = await env.DB.prepare('SELECT uid, xp FROM players WHERE rowid = ?').bind(to).first();
+  if (!them || to === row.id) return text('err\tnot_found');
+  const fr = await env.DB.prepare('SELECT state FROM friends WHERE a = ?1 AND b = ?2').bind(row.uid, them.uid).first();
+  if (!fr || fr.state !== 1) return text('err\tnot_friends');
+  const same = await env.DB.prepare('SELECT 1 FROM duels WHERE done = 0 AND kind = ?3 AND ((a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1))').bind(row.uid, them.uid, kind).first();
+  if (same) return text('err\talready');
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM duels WHERE done = 0 AND (a = ?1 OR b = ?1)').bind(row.uid).first();
+  if (n && n.n >= DUELS_MAX) return text('err\tlimit');
+  const mine = await env.DB.prepare('SELECT xp FROM players WHERE uid = ?').bind(row.uid).first();
+  const ends = now + DUEL_DAYS * 86_400_000;
+  const r = await env.DB.prepare('INSERT INTO duels (a, b, kind, start, ends, a0, b0) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+    .bind(row.uid, them.uid, kind, now, ends, mine.xp, them.xp).run();
+  const id = await env.DB.prepare('SELECT MAX(rowid) AS id FROM duels WHERE a = ?').bind(row.uid).first();
+  await event(env, them.uid, EV_DUEL, row.id, kind, now);
+  return text(`ok\t${id ? id.id : 0}\t${DUEL_DAYS * 86400}`);
+}
+
+// Conteo anónimo de consolas (7.2.0): una por instalación, sin cuenta ni nombre. La consola lo manda al abrir
+// (si el usuario no lo apagó en Configuración). Sirve para saber cuántas consolas usan la app por día.
+export async function ping(req, env, now = Date.now()) {
+  const f = await req.formData();
+  const inst = String(f.get('inst') || ''), ver = String(f.get('v') || '').slice(0, 16).replace(/[^0-9A-Za-z.\-]/g, '');
+  if (!/^[0-9a-f]{32}$/.test(inst)) return text('err\tbad_id', 400);
+  const signed = f.get('s') === '1' ? 1 : 0;
+  await env.DB.prepare(
+    `INSERT INTO installs (inst, first, last, ver, signed, days) VALUES (?1, ?2, ?2, ?3, ?4, 1)
+     ON CONFLICT(inst) DO UPDATE SET days = days + CASE WHEN CAST(?2 AS INTEGER) / 86400000 > CAST(last AS INTEGER) / 86400000 THEN 1 ELSE 0 END,
+       last = ?2, ver = ?3, signed = ?4`).bind(inst, now, ver, signed).run();
+  if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM installs WHERE last < ?').bind(now - 180 * 86_400_000).run();
+  return text('ok');
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -419,6 +679,12 @@ export default {
       if (req.method === 'POST' && url.pathname === '/v1/link') return await link(req, env);
       if (req.method === 'POST' && url.pathname === '/v1/join') return await join(req, env);
       if (req.method === 'POST' && url.pathname === '/v1/report') return await report(req, env);
+      if (req.method === 'POST' && url.pathname === '/v1/friend') return await friend(req, env);
+      if (req.method === 'POST' && url.pathname === '/v1/friends') return await friends(req, env);
+      if (req.method === 'POST' && url.pathname === '/v1/duel') return await duel(req, env);
+      if (req.method === 'POST' && url.pathname === '/v1/share') return await share(req, env);
+      if (req.method === 'POST' && url.pathname === '/v1/react') return await react(req, env);
+      if (req.method === 'POST' && url.pathname === '/v1/ping') return await ping(req, env);
       if (req.method === 'GET' && url.pathname === '/') return text('Tube360 Ultra rank: ok\n');
       return text('err\tnot_found', 404);
     } catch (e) {

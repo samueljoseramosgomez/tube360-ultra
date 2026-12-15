@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { submit, top, refer, heart, link, join, report } from './src/index.js';
+import { submit, top, refer, heart, link, join, report, friend, friends, duel, ping, share, react } from './src/index.js';
 
 const db = new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
@@ -270,4 +270,115 @@ console.log('PASS');
   now += 91 * DAY; await rep({ ...good, installation_id: 'd'.repeat(32) });
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 1);  // se borran a los 90 días
   console.log('informes: ok');
+}
+
+// ----- Amigos y duelos (7.2.0) -----
+{
+  now += DAY;
+  const wk = Math.floor((Math.floor(now / DAY) + 3) / 7);
+  const mk = (c, name, xp) => ({ uid: c.repeat(16), key: c.repeat(32), name, xp, level: 5, streak: 4, week: wk, wxp: 0 });
+  const p1 = mk('7', 'Uno Rojo 1', 1000), p2 = mk('8', 'Dos Azul 2', 2000), p3 = mk('9', 'Tres Verde 3', 500);
+  for (const x of [p1, p2, p3]) assert.match(await sendFull(x), /^ok/);
+  const idOf = (u) => db.prepare('SELECT rowid AS id FROM players WHERE uid = ?').get(u).id;
+  const fop = async (who, op, to) => (await friend(form({ uid: who.uid, key: who.key, op, to }), env, now)).text();
+  const flist = async (who) => (await friends(form({ uid: who.uid, key: who.key }), env, now)).text();
+  const dl = async (who, to, kind) => (await duel(form({ uid: who.uid, key: who.key, to, kind }), env, now)).text();
+  const i1 = idOf(p1.uid), i2 = idOf(p2.uid), i3 = idOf(p3.uid);
+  assert.equal(await fop(p1, 'req', i1), 'err\tself');
+  assert.equal(await fop(p1, 'req', 999999), 'err\tnot_found');
+  assert.match(await fop({ ...p1, key: 'f'.repeat(32) }, 'req', i2), /^err\tbad_key/);
+  assert.equal(await fop(p1, 'req', i2), 'ok\tpending');
+  assert.equal(await fop(p1, 'req', i2), 'ok\tpending');               // repetir no duplica
+  assert.match(await flist(p2), /^#\t0\t1\t0\t0\t\d+\nR\t\d+\tUno Rojo 1\t\d+\nE\t\d+\t1\t\d+\tUno Rojo 1\t0\n$/);   // a p2 le llega la solicitud y el aviso
+  assert.match(await flist(p1), /P\t\d+/);
+  assert.equal(await dl(p1, i2, 'xp'), 'err\tnot_friends');            // sin aceptar no hay duelo
+  assert.equal(await fop(p2, 'accept', i1), 'ok\tfriends');
+  assert.match(await flist(p1), /^#\t1\t0\t0\t0\t\d+\nF\t\d+\tDos Azul 2\t\d+\t4\t[^]*\nE\t\d+\t2\t\d+\tDos Azul 2\t0\n/);  // aviso: aceptó
+  // Solicitud cruzada: si el otro ya me la pidió, pedirla acepta
+  assert.equal(await fop(p3, 'req', i1), 'ok\tpending');
+  assert.equal(await fop(p1, 'req', i3), 'ok\tfriends');
+  // Duelos
+  assert.equal(await dl(p1, i2, 'nada'), 'err\tbad_kind');
+  assert.match(await dl(p1, i2, 'xp'), /^ok\t\d+\t604800$/);
+  assert.equal(await dl(p2, i1, 'xp'), 'err\talready');               // uno de cada tipo a la vez
+  assert.match(await dl(p2, i1, 'streak'), /^ok/);
+  now += HOUR; { const cur = db.prepare('SELECT xp FROM players WHERE uid = ?').get(p1.uid).xp; assert.match(await sendFull({ ...p1, xp: cur + 30, streak: 5 }), /^ok/); }  // p1 gana 30 EXP
+  let L = (await flist(p1)).split('\n').filter((l) => l.startsWith('D'));
+  const dxp = L.find((l) => l.split('\t')[3] === '0').split('\t'), dst = L.find((l) => l.split('\t')[3] === '1').split('\t');
+  assert.deepEqual([dxp[5], dxp[6], dxp[7], dxp[8]], ['30', '0', '0', '1']);   // voy ganando 30 a 0
+  assert.deepEqual([dst[5], dst[6], dst[8]], ['5', '4', '1']);
+  // A los 7 días termina y queda el resultado; la racha de quien no se conecta en 2 días cuenta 0
+  now += 6 * DAY; { const cur = db.prepare('SELECT xp FROM players WHERE uid = ?').get(p1.uid).xp; assert.match(await sendFull({ ...p1, xp: cur + 100, streak: 11 }), /^ok/); }
+  now += DAY;
+  L = (await flist(p2)).split('\n').filter((l) => l.startsWith('D'));
+  for (const l of L) { const c = l.split('\t'); assert.equal(c[7], '1'); assert.equal(c[8], '-1'); }
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM duels WHERE done = 1').get().n, 2);
+  assert.match(await dl(p1, i2, 'xp'), /^ok/);                         // terminado: se puede retar otra vez
+  // Quitar amigo borra la amistad y los duelos en curso
+  assert.equal(await fop(p2, 'remove', i1), 'ok\tnone');
+  assert.match(await flist(p1), /^#\t1\t0\t0\t2\t\d+\nF\t\d+\tTres Verde 3/);  // p1 ganó los 2 duelos
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM duels WHERE done = 0').get().n, 0);
+  // Rechazar una solicitud
+  assert.equal(await fop(p3, 'req', i2), 'ok\tpending');
+  assert.equal(await fop(p2, 'decline', i3), 'ok\tnone');
+  assert.match(await flist(p3), /^#\t1\t0\t0\t0\t\d+\n/);
+  // Avisos: solo los más nuevos que since; el duelo terminado avisa a los dos
+  const evs = async (who, since = 0) => (await (await friends(form({ uid: who.uid, key: who.key, since }), env, now)).text()).split('\n').filter((l) => l.startsWith('E'));
+  const e1 = await evs(p2);
+  assert.ok(e1.some((l) => l.split('\t')[2] === '4' && l.split('\t')[5] === '0'));    // p2 perdió el duelo de EXP (tipo 0, resultado 0)
+  assert.ok(e1.some((l) => l.split('\t')[2] === '3'));                                // p1 lo retó
+  assert.equal((await evs(p2, now)).length, 0);
+  // Top de amigos: yo y mis amigos por EXP de la semana
+  const fb = (await (await top(new URL(`https://x/v1/top?b=friends&uid=${p1.uid}`), env, now)).text()).trim().split('\n');
+  assert.match(fb[0], /^#\t2\t[12]\t\d+$/);
+  assert.equal(fb.length, 3); assert.ok(fb.some((l) => l.includes('Tres Verde 3'))); assert.ok(!fb.some((l) => l.includes('Dos Azul 2')));
+  // No recibir solicitudes
+  assert.equal(await fop(p2, 'noreq', 0), 'ok\tnoreq');
+  assert.equal(await fop(p1, 'req', i2), 'err\tclosed');
+  assert.match(await flist(p2), /^#\t\d+\t\d+\t1\t/);
+  assert.equal(await fop(p2, 'allowreq', 0), 'ok\tallowreq');
+  // Bloquear: corta la amistad; sus solicitudes ya no llegan (y no se entera); no puede retarme
+  assert.equal(await fop(p1, 'block', i3), 'ok\tblocked');
+  assert.match(await flist(p1), /^#\t0\t0\t0\t\d+\t\d+\n(?:[^\n]*\n)*B\t\d+\n/);
+  assert.equal(await fop(p3, 'req', i1), 'ok\tpending');
+  assert.match(await flist(p1), /^#\t0\t0\t/);
+  assert.equal(await dl(p3, i1, 'xp'), 'err\tnot_friends');
+  assert.equal(await fop(p1, 'req', i3), 'err\tblocked');
+  assert.equal(await fop(p1, 'unblock', i3), 'ok\tnone');
+  assert.equal(await fop(p1, 'req', i3), 'ok\tpending');   // la suya mientras estaba bloqueado no se guardó
+  // Recomendar vídeos y reaccionar (solo entre amigos)
+  assert.equal(await fop(p1, 'req', i2), 'ok\tpending'); assert.equal(await fop(p2, 'accept', i1), 'ok\tfriends');
+  const sh = async (who, to, v, title) => (await share(form({ uid: who.uid, key: who.key, to, v, title }), env, now)).text();
+  const re = async (who, to, r) => (await react(form({ uid: who.uid, key: who.key, to, r }), env, now)).text();
+  assert.equal(await sh(p1, i2, 'bad', 'x'), 'err\tbad_video');
+  assert.equal(await sh(p1, i3, 'dQw4w9WgXcQ', 'x'), 'err\tnot_friends');
+  now += 1000; assert.equal(await sh(p1, i2, 'dQw4w9WgXcQ', 'Un\tvídeo\nlargo'), 'ok\tshared');
+  now += 1000; assert.equal(await sh(p1, i2, 'dQw4w9WgXcQ', 'otra vez'), 'ok\tshared');   // repetido: no se duplica
+  let S = (await flist(p2)).split('\n').filter((l) => l.startsWith('S'));
+  assert.equal(S.length, 1); assert.deepEqual(S[0].split('\t').slice(2), [String(i1), 'Uno Rojo 1', 'dQw4w9WgXcQ', 'Un vídeo largo']);
+  assert.ok((await flist(p2)).split('\n').some((l) => l.startsWith('E') && l.split('\t')[2] === '5'));
+  assert.equal(await re(p2, i1, 9), 'err\tbad_reaction');
+  assert.equal(await re(p2, i1, 0), 'ok\treacted');
+  assert.equal(await re(p2, i1, 1), 'err\tbusy');                       // una cada 10 min
+  now += 11 * 60_000; assert.equal(await re(p2, i1, 3), 'ok\treacted');
+  assert.equal(await re(p2, i3, 0), 'err\tnot_friends');
+  const R = (await flist(p1)).split('\n').filter((l) => l.startsWith('E') && l.split('\t')[2] === '6');
+  assert.equal(R.length, 2);
+  // EXP de la semana en la lista: la mía en la cabecera y la de cada amigo al final de F
+  const FL = (await flist(p1)).split('\n');
+  assert.match(FL[0], /^#(\t\d+){5}$/); assert.match(FL.find((l) => l.startsWith('F')), /\t\d+$/);
+  console.log('amigos y duelos: ok');
+}
+
+// ----- Conteo anónimo (7.2.0) -----
+{
+  const pg = async (o) => (await ping(form(o), env, now)).text();
+  assert.equal(await pg({ inst: 'x' }), 'err\tbad_id');
+  assert.equal(await pg({ inst: 'a'.repeat(32), v: '7.2.0', s: '1' }), 'ok');
+  assert.equal(await pg({ inst: 'a'.repeat(32), v: '7.2.0', s: '1' }), 'ok');
+  now += DAY; assert.equal(await pg({ inst: 'a'.repeat(32), v: '7.2.1' }), 'ok');
+  assert.equal(await pg({ inst: 'b'.repeat(32), v: '<script>' }), 'ok');
+  const r = db.prepare('SELECT * FROM installs ORDER BY inst').all();
+  assert.equal(r.length, 2); assert.equal(r[0].days, 2); assert.equal(r[0].ver, '7.2.1'); assert.equal(r[0].signed, 0); assert.equal(r[1].ver, 'script');
+  console.log('conteo anonimo: ok');
 }

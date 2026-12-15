@@ -28,6 +28,7 @@ ICONS = [
   ("gauge", [("path", "static", "M4 17a8 8 0 1 1 16 0"), ("path", "needle", "M12 17V10")]),
   ("repeat", [("path", "rep", "M4 11V9a3 3 0 0 1 3-3h12l-3-3M20 13v2a3 3 0 0 1-3 3H5l3 3")]),
   ("user", [("circle", "ring", (12, 12, 9)), ("circle", "static", (12, 10, 3)), ("path", "static", "M6.5 18a6 6 0 0 1 11 0")]),
+  ("send", [("path", "static", "M21 3L14.2 21L10.4 13.6L3 9.8Z"), ("path", "static", "M21 3L10.4 13.6")]),
 ]
 
 def arc_points(x1, y1, rx, ry, phi, large, sweep, x2, y2):
@@ -117,7 +118,7 @@ for name, parts in ICONS:
     out.append(f"inline constexpr Stroke {name}_strokes[] = {{{', '.join(strokes)}}};")
     if dots: out.append(f"inline constexpr Dot {name}_dots[] = {{{', '.join('{%d, %.3ff, %.3ff, %.3ff}' % d for d in dots)}}};")
     icons.append(f"{{{name}_strokes, {len(strokes)}, {name + '_dots' if dots else 'nullptr'}, {len(dots)}}}")
-out.append("// Orden: cc, gear, sound, moon, like, dislike, chat, gauge, repeat, user")
+out.append("// Orden: cc, gear, sound, moon, like, dislike, chat, gauge, repeat, user, send")
 out.append(f"inline constexpr Icon icons[] = {{{', '.join(icons)}}};")
 out.append("}")
 dest = pathlib.Path(__file__).resolve().parents[1] / "client/src/android_icons.hpp"
