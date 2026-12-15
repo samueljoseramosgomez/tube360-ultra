@@ -1118,6 +1118,9 @@ inline const char* arabic(Key key) {
     case Key::ErrorReportsOnHint: return "إذا تعطل التطبيق يُرسل تقرير منظف، ويُحسب جهازك أيضًا بشكل مجهول (بدون حساب أو اسم)";
     case Key::ErrorReportsOffHint: return "التقارير والعد متوقفة: لا يُرسل شيء";
     case Key::ErrorReportsFork: return "تقارير الأخطاء متوقفة في هذه النسخة: لا يُرسل شيء";
+    case Key::SettingKeyboard: return "لوحة مفاتيح البحث";
+    case Key::SettingKeyboardHelp: return "ABC: الحروف بالترتيب الأبجدي. PC: مثل لوحة مفاتيح الكمبيوتر، الأرقام في الأعلى ومسطرة طويلة.";
+    case Key::KeyboardPc: return "PC";
     case Key::SettingProgress: return "نقاط الخبرة والسلاسل والترتيب";
     case Key::SettingProgressHelp: return "عند الإيقاف: لا نقاط خبرة ولا سلاسل ولا صندوق ولا تحديات ولا ترتيب ولا إشعاراتها، فقط الفيديو والموسيقى. يبقى تقدمك محفوظًا.";
     case Key::ProgressOnToast: return "عادت نقاط الخبرة والسلاسل";

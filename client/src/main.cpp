@@ -3773,7 +3773,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 8 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,49,50,51,52,53,30,18,3,13,4},{26,1,7,54,11},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,48,38,39,41}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8},{2,12,10,15,6,34,35,36},{24,49,50,51,52,53,30,18,3,13,4},{26,1,7,55,54,11},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,48,38,39,41}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) {
       if (i == 33 && !settings.progressOn) continue;  // vincular Xbox junta o progresso
@@ -5378,7 +5378,9 @@ int run(int argc, char** argv) {
     if (!accountBusy && now >= accountAt) requestAccount("/api/account");
     bool alternateKeyboard=settings.lang==i18n::Lang::AR && latinKeyboard;
     auto keyboardText=[&](K k) { return i18n::get(alternateKeyboard ? i18n::Lang::EN : settings.lang,k); };
-    const char* keys[] = {keyboardText(K::Keyboard1), keyboardText(K::Keyboard2), keyboardText(K::Keyboard3), keyboardText(K::Keyboard4)};
+    const char* abcKeys[] = {keyboardText(K::Keyboard1), keyboardText(K::Keyboard2), keyboardText(K::Keyboard3), keyboardText(K::Keyboard4)};
+    searchUI.setPc(settings.pcKeyboard);
+    const char* const* keys = settings.pcKeyboard ? SearchUI::pcRows(alternateKeyboard ? i18n::Lang::EN : settings.lang) : abcKeys;
     bool behindLive = screen == PLAYER && pl.live && (pl.paused || (pl.shownFrames &&
         (pl.liveDebt >= 1.0 || (pl.lastFrameMs && now > pl.lastFrameMs + 1000))));
     extras.poll();
@@ -5971,6 +5973,7 @@ int run(int argc, char** argv) {
         settings.musicFade = fades[(i + (direction < 0 ? 3 : 1)) % 4]; playerBarAt=now; saveSettings();
       }
       if (settingsRow==36 && (direction || in.hit(Input::A))) { settings.hintStyle=(settings.hintStyle+(direction<0 ? HINTS_STYLES-1 : 1))%HINTS_STYLES; saveSettings(); LOG("pistas do controle: %d", settings.hintStyle); }
+      if (settingsRow==55 && (direction || in.hit(Input::A))) { settings.pcKeyboard=!settings.pcKeyboard; playerBarAt=now; saveSettings(); LOG("teclado: %s", settings.pcKeyboard ? "pc" : "abc"); }
       if (settingsRow==54 && (direction || in.hit(Input::A))) {  // 8.0.1: EXP, rachas, cofre, ranking e avisos; o progresso fica guardado
         settings.progressOn=!settings.progressOn;
         const prog::Date today = prog::today(); const int day = today.valid ? today.day : 0;
@@ -6178,7 +6181,7 @@ int run(int argc, char** argv) {
     } else if (screen == SEARCH) {
       if (settings.lang==i18n::Lang::AR && in.hit(Input::RB)) latinKeyboard=!latinKeyboard;
       if (!searchMusic && in.hit(Input::LB)) searchUI.beginFilters(searchUI.filters);
-      if (!searchUI.listFocus && searchUI.keyCol==0 && in.fired[Input::LEFT]) { in.hit(Input::LEFT); railFocus=true; railSel=1; }
+      if (!searchUI.listFocus && searchUI.atLeft() && in.fired[Input::LEFT]) { in.hit(Input::LEFT); railFocus=true; railSel=1; }
       auto chosen=searchUI.keyboardInput(in,query,keys);
       if (!searchUI.erasedRecent.empty()) {  // X numa busca recente
         recent.erase(std::remove(recent.begin(),recent.end(),searchUI.erasedRecent),recent.end());
@@ -7296,7 +7299,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons,K::SettingMusicMini,K::SettingSurroundLevel,K::SettingSpeakerTest,K::SettingSpkCenter,K::SettingSpkRear,K::SettingSpkSub,K::SettingProgress};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons,K::SettingMusicMini,K::SettingSurroundLevel,K::SettingSpeakerTest,K::SettingSpkCenter,K::SettingSpkRear,K::SettingSpkSub,K::SettingProgress,K::SettingKeyboard};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage,K::GroupYtMusic};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b),rgb(0xff2d55)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -7327,6 +7330,7 @@ int run(int argc, char** argv) {
         if (i==32) return std::string(tr(settings.clock12 ? K::Clock12 : K::Clock24));
         if (i==33) return std::string(tr(!progress.active ? K::LinkXboxSignIn : progress.linked ? K::LinkXboxOn : K::LinkXboxOff));
         if (i==34) return std::string(tr(settings.seekPreview ? K::SettingOn : K::SettingOff));
+        if (i==55) return settings.pcKeyboard ? std::string(tr(K::KeyboardPc)) : std::string("ABC");
         if (i==54) return std::string(tr(settings.progressOn ? K::SettingOn : K::SettingOff));
         if (i==35) return std::string(tr(settings.mostWatched ? K::SettingOn : K::SettingOff));
         if (i==37) return std::to_string(recapYear());
@@ -7603,7 +7607,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==54 ? K::SettingProgressHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==48 ? K::MusicMiniHelp : settingsRow==49 ? K::SurroundLevelHelp : settingsRow==50 ? K::SpeakerTestHelp : settingsRow>=51 && settingsRow<=53 ? K::SpkLevelHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==54 ? K::SettingProgressHelp : settingsRow==55 ? K::SettingKeyboardHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==48 ? K::MusicMiniHelp : settingsRow==49 ? K::SurroundLevelHelp : settingsRow==50 ? K::SpeakerTestHelp : settingsRow>=51 && settingsRow<=53 ? K::SpkLevelHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -7624,7 +7628,7 @@ int run(int argc, char** argv) {
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
       static const bool hasPreview[49] = {0,1,1,0,0,1,1,1,1,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
-      if (listActive && (settingsRow == 54 || (settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]))) {
+      if (listActive && (settingsRow == 54 || settingsRow == 55 || (settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]))) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -7654,6 +7658,20 @@ int run(int argc, char** argv) {
           }
           gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 28, ui::alpha(ui::MUTED, e));
           gfx::text(g, ui::F_SMALL, valueOf(28), PX + PW - 16, py + ph - 28, ui::alpha(ui::TEXT, e), 2);
+        } else if (settingsRow == 55) {  // miniatura do teclado escolhido, com as teclas no lugar de verdade
+          const float mw = PW - 48, u = mw / 652, mx = PX + 24, my = py + 24, v = std::min(u, (ph - 80) / 302);
+          const bool pcOn = settings.pcKeyboard;
+          auto key = [&](int rr, int c, const std::string& label, Color face) {
+            float r[4]; SearchUI::keyBox(pcOn, rr, c, r);
+            const float a = e * since(playerBarAt, rr * 40.f + c * 8.f, 240);
+            gfx::rect(g, mx + r[0] * u, my + r[1] * v + (1 - a) * 8, r[2] * u, r[3] * v, ui::alpha(face, a), 5);
+            if (!label.empty()) gfx::text(g, ui::F_TINY, label, mx + (r[0] + r[2] / 2) * u, my + (r[1] + r[3] / 2) * v - g.fonts[ui::F_TINY].lineH / 2 + (1 - a) * 8, ui::alpha(ui::TEXT, a), 1);
+          };
+          for (int rr = 0; rr < 4; ++rr) { const char* row = keys[rr]; size_t i = 0; int c = 0; while (row[i]) { size_t s0 = i; gfx::utf8(row, i); key(rr, c++, std::string(row + s0, i - s0), rgb(0x2a2a31)); } }
+          if (pcOn) { key(0, 10, "", rgb(0x3f3f46)); key(1, 10, "", ui::A1); key(4, 0, "", rgb(0x2a2a31)); }
+          else for (int c = 0; c < 3; ++c) key(4, c, "", c == 2 ? ui::A1 : rgb(0x2a2a31));
+          gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
+          gfx::text(g, ui::F_SMALL, valueOf(55), PX + PW - 16, py + ph - 32, ui::alpha(ui::TEXT, e), 2);
         } else if (settingsRow == 54) {  // 8.0.1: EXP, racha e cofre vivos; desligado, cinzas e quietos, só fica o vídeo
           static float lit = 1; lit += ((settings.progressOn ? 1.f : 0.f) - lit) * ui::ease(.14f);
           const float cw = (PW - 60 - 24) / 3, ch = ph - 76, cy = py + 26, live = ui::reduced() ? 0.f : lit, tt = float(t);
