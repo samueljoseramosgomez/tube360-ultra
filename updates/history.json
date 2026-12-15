@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 62003,
+   "version": "8.0.3",
+   "notes": {
+    "en": "Send a report from Settings > Account & app and get a T360 code. Reports include screen and console data. Optional: send more specific data (off by default).",
+    "pt": "Envie um relatório em Configurações > Conta e app e receba um código T360. Os relatórios trazem dados da tela e do console. Opcional: dados mais específicos (desligado de fábrica).",
+    "es": "Envía un informe desde Configuración > Cuenta y app y recibe un código T360. Los informes traen datos de la pantalla y la consola. Opcional: datos más específicos (apagado de fábrica)."
+   }
+  },
+  {
    "build": 62002,
    "version": "8.0.2",
    "notes": {
