@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 62004,
+   "version": "8.0.4",
+   "notes": {
+    "en": "Mini performance monitor: a thin strip at the top (Settings > Display), with an animated preview. Capital letters on the search keyboard: LT or the arrow key.",
+    "pt": "Monitor de desempenho mini: uma faixa fina no topo (Configurações > Tela), com prévia animada. Maiúsculas no teclado da busca: LT ou a tecla da seta.",
+    "es": "Monitor de rendimiento mini: una tira fina arriba (Configuración > Pantalla), con vista previa animada. Mayúsculas en el teclado de búsqueda: LT o la tecla de la flecha."
+   }
+  },
+  {
    "build": 62003,
    "version": "8.0.3",
    "notes": {

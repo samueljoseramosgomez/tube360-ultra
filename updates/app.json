@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 62003,
-  "version": "8.0.3",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.0.3/tube360.xex",
-  "size": 16834560,
-  "sha256": "d3533b76494a6ce217ce0381fe243effe418a8abd8e0b033ac0fcaa8fc5e1994",
+  "build": 62004,
+  "version": "8.0.4",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.0.4/tube360.xex",
+  "size": 16855040,
+  "sha256": "b5d284137677fea2b7f3e97eada7808cb6246b3cfc03f9cbd8e38eadf7d21453",
   "notes": {
-    "en": "New: send a report from Settings > Account & app and get a T360 code. Reports include screen and console data. Coming from 7.x you also get friends and duels, new Progress screens and the PC-style search keyboard.",
-    "pt": "Novo: envie um relatório em Configurações > Conta e app e receba um código T360. Os relatórios trazem dados da tela e do console. Vindo da 7.x, chegam também amigos e duelos, novas telas de Progresso e o teclado de PC.",
-    "es": "Nuevo: envía un informe desde Configuración > Cuenta y app y recibe un código T360. Los informes traen datos de la pantalla y la consola. Si vienes de la 7.x, llegan también amigos y duelos, pantallas nuevas de Progreso y el teclado de PC."
+    "en": "New: mini performance monitor (a thin strip at the top) and capital letters on the search keyboard (LT). Coming from 7.x you also get friends and duels, new Progress screens and the PC-style search keyboard.",
+    "pt": "Novo: monitor de desempenho mini (uma faixa fina no topo) e maiúsculas no teclado da busca (LT). Vindo da 7.x, chegam também amigos e duelos, novas telas de Progresso e o teclado de PC.",
+    "es": "Nuevo: monitor de rendimiento mini (una tira fina arriba) y mayúsculas en el teclado de búsqueda (LT). Si vienes de la 7.x, llegan también amigos y duelos, pantallas nuevas de Progreso y el teclado de PC."
   }
 }
