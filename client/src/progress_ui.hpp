@@ -15,6 +15,7 @@
 #include "progress.hpp"
 #include "rank.hpp"
 #include "qr.hpp"
+#include "haptics.hpp"
 
 namespace progui {
 using std::string;
@@ -1048,6 +1049,8 @@ struct ProgressUI {
         if (!showing && canShow && !queue.empty()) {
             cur = queue.front(); queue.erase(queue.begin()); cur.at = now; showing = true;
             if (cur.season || cur.level > cur.oldLevel) play(uisound::UPD_READY); else play(uisound::ON, 1.2f);
+            if (cur.level > cur.oldLevel) haptics::play(haptics::LEVEL_UP);
+            else if (cur.why == prog::R_MISSION || cur.why == prog::R_ACHIEVE) haptics::play(haptics::MISSION);
         }
         if (!canShow && showing && now - cur.at > 600) showing = false;  // abriu um vídeo: o resto espera
     }
@@ -1211,7 +1214,7 @@ struct ProgressUI {
         if (flyAt && now >= chipTweenAt && now - chipTweenAt < 40) play(uisound::ON, 1.35f);
         const float k = ui::fxOff() || !chipTweenAt ? 1.f : now < chipTweenAt ? 0.f : easeOut(float(now - chipTweenAt) / 700.f);
         chipXp = k >= 1 ? float(chipTarget) : chipFrom + (float(chipTarget) - chipFrom) * k;
-        if (lvPending && k >= 1) { lvPending = false; lvAt = now; play(uisound::UPD_READY); }
+        if (lvPending && k >= 1) { lvPending = false; lvAt = now; play(uisound::UPD_READY); haptics::play(haptics::LEVEL_UP); }
         const int shown = int(chipXp + 0.5f), L = prog::levelOf(shown);
         const int a0 = prog::xpAt(L), a1 = prog::xpAt(L + 1);
         const float frac = L >= prog::MAX_LEVEL ? 1.f : clamp01(float(shown - a0) / float(std::max(1, a1 - a0)));
@@ -1532,7 +1535,7 @@ struct ProgressUI {
     void breakChest() {
         chestRes = p ? p->openChest() : prog::ChestResult{};
         if (!chestRes.ok) { chestOpen = false; play(uisound::BUMP); return; }
-        chestPhase = 1; chestAt = SDL_GetTicks(); play(uisound::SELECT, 1.5f);
+        chestPhase = 1; chestAt = SDL_GetTicks(); play(uisound::SELECT, 1.5f); haptics::play(haptics::CHEST);
         if (chestRes.cat == prog::CAT_FRAME || chestRes.cat == prog::CAT_TITLE) syncSoon();
     }
     bool chestInput(Input& in) {
@@ -1542,7 +1545,7 @@ struct ProgressUI {
             if (in.hit(Input::A)) {
                 // Cada golpe sacode o baú e soa mais agudo; no terceiro ele abre (sem animações, abre no primeiro).
                 ++chestHits; chestHitAt = now;
-                if (chestHits < CHEST_HITS && !ui::fxOff()) play(uisound::UPD_TICK, 0.9f + 0.25f * chestHits);
+                if (chestHits < CHEST_HITS && !ui::fxOff()) { play(uisound::UPD_TICK, 0.9f + 0.25f * chestHits); haptics::play(haptics::HIT, 0.5f + 0.25f * chestHits); }
                 else breakChest();
             } else if (in.hit(Input::B)) { chestOpen = false; play(uisound::BACK); if (p && p->chestReady()) noteUI(N_CHEST); }
         } else if (chestPhase == 2 && now - chestAt > 500 && (in.hit(Input::A) || in.hit(Input::B))) {
@@ -2414,7 +2417,7 @@ struct ProgressUI {
             if (!p->chestAvailable()) { say(tr(K::ProgChestTomorrow)); return false; }
             if (now - tdHitAt > 5000) tdHits = 0;
             ++tdHits; tdHitAt = now;
-            if (tdHits < CHEST_HITS && !ui::fxOff()) play(uisound::UPD_TICK, 0.9f + 0.25f * tdHits);
+            if (tdHits < CHEST_HITS && !ui::fxOff()) { play(uisound::UPD_TICK, 0.9f + 0.25f * tdHits); haptics::play(haptics::HIT, 0.5f + 0.25f * tdHits); }
             else { tdHits = 0; chestOpen = chestAsked = true; breakChest(); }  // o terceiro golpe abre: a janela mostra o prêmio
         } else if (tdRow == 1) {
             if (tdMis == 3) say(tr(K::ProgMissionBonus), false);

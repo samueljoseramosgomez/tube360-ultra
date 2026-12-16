@@ -9,6 +9,7 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cstdio>
@@ -36,6 +37,9 @@ struct PhoneSearch {
     std::deque<PartyAsk> party;
     std::string partyState = "{}";  // botões do mini controle: up, down, left, right, ok, back
     int port = 0;
+    // Celular com a página do QR aberta: ela dá sinal a cada 5 s; 20 s sem sinal = desconectado.
+    static constexpr uint64_t linkMs = 20000, byeMs = 6000;  // byeMs: recarregar ou ir do controle à festa não conta como sair
+    std::string linkName; uint64_t linkUntil = 0;
     uint64_t revision = 0;  // muda quando a URL muda (IP ou porta)
 
     void start() {
@@ -59,6 +63,23 @@ struct PhoneSearch {
         if (rev) *rev = revision;
         SDL_UnlockMutex(mu);
         return u;
+    }
+    // Nome do celular conectado pelo QR ("iPhone", "Android"...); vazio se não há.
+    std::string linked() {
+        SDL_LockMutex(mu);
+        std::string who = SDL_GetTicks() < linkUntil ? linkName : std::string{};
+        SDL_UnlockMutex(mu);
+        return who;
+    }
+    void alive(const std::string& req) {
+        const uint64_t t = SDL_GetTicks();
+        SDL_LockMutex(mu);
+        if (t >= linkUntil) {  // com dois celulares fica o nome do primeiro
+            auto has = [&](const char* s) { return req.find(s) != std::string::npos; };
+            linkName = has("iPhone") ? "iPhone" : has("iPad") ? "iPad" : has("Android") ? "Android" : "QR";
+        }
+        linkUntil = t + linkMs;
+        SDL_UnlockMutex(mu);
     }
     // Um botão por quadro, na ordem em que o celular mandou.
     bool takeKey(std::string& out) {
@@ -193,6 +214,9 @@ document.querySelectorAll('[data-k]').forEach(function(b){var wait,rep;
   if(b.dataset.r)wait=setTimeout(function(){rep=setInterval(function(){key(b.dataset.k);},130);},420);});
  ['pointerup','pointerleave','pointercancel'].forEach(function(ev){b.addEventListener(ev,stop);});
  b.addEventListener('contextmenu',function(e){e.preventDefault();});});
+(function(){function hi(){if(!document.hidden)fetch('/hb?k='+encodeURIComponent(tok),{method:'POST'}).catch(function(){});}
+ hi();setInterval(hi,5000);document.addEventListener('visibilitychange',hi);window.addEventListener('pageshow',hi);
+ window.addEventListener('pagehide',function(){if(navigator.sendBeacon)navigator.sendBeacon('/bye?k='+encodeURIComponent(tok));});})();
 )JS";
         out += "</script></body></html>";
         return out;
@@ -251,6 +275,9 @@ function poll(){fetch('/ps?k='+encodeURIComponent(tok)).then(function(r){return 
  var ol=document.getElementById('next');ol.innerHTML='';(d.next||[]).forEach(function(x){var li=document.createElement('li');li.innerHTML=esc(x.t)+(x.by?' <span class="by">\u00b7 '+esc(x.by)+'</span>':'');ol.appendChild(li);});
 }).catch(function(){});}
 poll();setInterval(poll,3000);
+(function(){function hi(){if(!document.hidden)fetch('/hb?k='+encodeURIComponent(tok),{method:'POST'}).catch(function(){});}
+ hi();setInterval(hi,5000);document.addEventListener('visibilitychange',hi);window.addEventListener('pageshow',hi);
+ window.addEventListener('pagehide',function(){if(navigator.sendBeacon)navigator.sendBeacon('/bye?k='+encodeURIComponent(tok));});})();
 )JS";
         out += "</script></body></html>";
         return out;
@@ -304,6 +331,12 @@ poll();setInterval(poll,3000);
         std::string key = keyAt == std::string::npos ? std::string{} : target.substr(keyAt + 2, 6);
         if (method == "GET" && path == "/") { reply(fd, 200, "OK", "text/html; charset=utf-8", page()); return; }
         if (method == "GET" && path == "/p") { reply(fd, 200, "OK", "text/html; charset=utf-8", partyPage()); return; }
+        if (method == "POST" && (path == "/hb" || path == "/bye")) {
+            if (key != token) { reply(fd, 403, "Forbidden", "text/plain", "expired"); return; }
+            if (path == "/hb") alive(req.substr(0, headerEnd));
+            else { SDL_LockMutex(mu); linkUntil = std::min<uint64_t>(linkUntil, SDL_GetTicks() + byeMs); SDL_UnlockMutex(mu); }
+            reply(fd, 200, "OK", "text/plain", "ok"); return;
+        }
         if (method == "GET" && path == "/ps") {
             if (key != token) { reply(fd, 403, "Forbidden", "text/plain", "expired"); return; }
             SDL_LockMutex(mu); std::string state = partyState; SDL_UnlockMutex(mu);

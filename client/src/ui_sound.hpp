@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "haptics.hpp"
 
 namespace uisound {
 enum Kind { MOVE, BUMP, WRAP, SELECT, BACK, ON, OFF, KEY, SPACE, ERASE, SUBMIT,
@@ -254,7 +255,25 @@ struct Player {
         SDL_PutAudioStreamData(stream, buf.data(), int(buf.size() * sizeof(float)));
     }
     // pitch > 1 sobe o tom (p. ej. segundo a posição no menu); SDL reamostra o búfer pronto.
+    // Todo som da interface tem seu toque no controle, também com os sons desligados.
+    static haptics::Kind touch(Kind k) {
+        switch (k) {
+            case MOVE: return haptics::MOVE;
+            case KEY: return haptics::TICK;
+            case SPACE: return haptics::SPACE;
+            case ERASE: return haptics::ERASE;
+            case SUBMIT: return haptics::SEND;
+            case BUMP: return haptics::WALL;
+            case BACK: case OFF: case UPD_CANCEL: return haptics::BACK;
+            case WRAP: return haptics::JUMP;
+            case UPD_READY: case UPD_FOUND: return haptics::GOOD;
+            case UPD_ERROR: return haptics::WALL;
+            case UPD_TICK: return haptics::TICK;
+            default: return haptics::CLICK;
+        }
+    }
     void play(Kind kind, float pitch = 1) {
+        haptics::ui(touch(kind));
         if (theme == THEME_OFF || !stream) return;
         const auto& buf = out[size_t(theme)][size_t(kind)];
         // Bolhas nunca soam idênticas: ±6 % de tom em cada movimento.

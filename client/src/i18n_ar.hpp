@@ -1119,6 +1119,18 @@ inline const char* arabic(Key key) {
     case Key::ErrorReportsOnHint: return "إذا تعطل التطبيق يُرسل تقرير منظف، ويُحسب جهازك أيضًا بشكل مجهول (بدون حساب أو اسم)";
     case Key::ErrorReportsOffHint: return "التقارير والعد متوقفة: لا يُرسل شيء";
     case Key::ErrorReportsFork: return "تقارير الأخطاء متوقفة في هذه النسخة: لا يُرسل شيء";
+    case Key::SettingVibration: return "اهتزاز يد التحكم";
+    case Key::SettingVibrationHelp: return "قوة اهتزاز يد التحكم. إيقافه يوفر البطارية.";
+    case Key::SettingVibrationScope: return "الاهتزاز مع";
+    case Key::SettingVibrationScopeHelp: return "اللحظات المميزة: الصندوق والمستوى والتحديات والهاتف. الصور المصغرة تضيف التنقل بين الفيديوهات. القوائم والفيديو يضيف كل زر. الإيقاع يضيف نبض الموسيقى في YT Music.";
+    case Key::VibrateSpecial: return "اللحظات المميزة";
+    case Key::VibrateThumbs: return "الصور المصغرة";
+    case Key::VibrateMenus: return "القوائم والفيديو";
+    case Key::VibrateMusic: return "القوائم + الإيقاع";
+    case Key::VibrationSoft: return "خفيف";
+    case Key::VibrationMedium: return "متوسط";
+    case Key::VibrationStrong: return "قوي";
+    case Key::VibrationUltra: return "فائق";
     case Key::SettingReport: return "إرسال تقرير";
     case Key::SettingReportHelp: return "هناك مشكلة ولم يُغلق التطبيق؟ أرسل بيانات الجهاز والشاشة واحصل على رمز T360 لمشاركته.";
     case Key::SettingDetailed: return "إرسال بيانات أكثر تفصيلاً";

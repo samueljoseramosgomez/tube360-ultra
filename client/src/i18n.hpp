@@ -600,6 +600,18 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SettingProgressHelp, "Off: no XP, streaks, chest, challenges, ranking or their notices, just videos and music. Your progress stays saved.", "Desligado: sem EXP, sequências, baú, desafios, ranking nem avisos, só vídeos e música. Seu progresso fica guardado.", "Desactivado: sin EXP, rachas, cofre, retos, ranking ni avisos, solo videos y música. Tu progreso queda guardado.") \
   X(ProgressOnToast, "XP and streaks are back", "EXP e sequências de volta", "EXP y rachas de vuelta") \
   X(ProgressOffToast, "XP and streaks paused. Progress saved", "EXP e sequências em pausa. Progresso guardado", "EXP y rachas en pausa. Progreso guardado") \
+  X(SettingVibration, "Controller vibration", "Vibração do controle", "Vibración del mando") \
+  X(SettingVibrationHelp, "How strong the controller vibrates. Turning it off saves battery.", "A força da vibração do controle. Desligada, poupa bateria.", "Con qué fuerza vibra el mando. Desactivada ahorra batería.") \
+  X(SettingVibrationScope, "Vibrate with", "Vibrar com", "Vibrar con") \
+  X(SettingVibrationScopeHelp, "Special moments: chest, new level, challenges, phone. Thumbnails adds moving between videos; Menus and video, every button; Beat, the rhythm in YT Music.", "Momentos especiais: baú, novo nível, desafios, celular. Miniaturas soma passar entre vídeos; Menus e vídeo, cada botão; Ritmo, a batida no YT Music.", "Momentos especiales: cofre, nivel, retos, teléfono. Miniaturas suma pasar entre videos; Menús y video, cada botón; Ritmo, el compás en YT Music.") \
+  X(VibrateSpecial, "Special moments", "Momentos especiais", "Momentos especiales") \
+  X(VibrateThumbs, "Thumbnails", "Miniaturas", "Miniaturas") \
+  X(VibrateMenus, "Menus and video", "Menus e vídeo", "Menús y video") \
+  X(VibrateMusic, "Menus + music beat", "Menus + ritmo", "Menús + ritmo") \
+  X(VibrationSoft, "Soft", "Suave", "Suave") \
+  X(VibrationMedium, "Medium", "Média", "Medio") \
+  X(VibrationStrong, "Strong", "Intensa", "Intenso") \
+  X(VibrationUltra, "Ultra", "Ultra", "Ultra") \
   X(SettingReport, "Send a report", "Enviar relatório", "Enviar informe") \
   X(SettingReportHelp, "Something is wrong but the app did not close? Send us the console and screen data and get a T360 code to share.", "Algo está errado, mas o app não fechou? Envie os dados do console e da tela e receba um código T360 para compartilhar.", "¿Algo falla, pero la app no se cerró? Envía los datos de la consola y de la pantalla y recibe un código T360 para compartir.") \
   X(SettingDetailed, "Send more specific data", "Enviar dados mais específicos", "Enviar datos más específicos") \

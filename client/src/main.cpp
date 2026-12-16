@@ -59,6 +59,7 @@
 #include "cast/receiver.hpp"
 #include "ui_sound.hpp"
 #include "phone_search.hpp"
+#include "haptics.hpp"
 #include "qr.hpp"
 #include "android_icons.hpp"
 #ifdef TUBE360_F33_BENCH
@@ -1701,7 +1702,7 @@ static void drawSleep(gfx::Gfx& g, SleepView& v, bool panel, bool warning, uint6
     float a = v.warn, w = ui::large ? 600.f : 520.f, h = ui::large ? 380.f : 340.f;
     float x = (ui::W - w) / 2, y = (ui::H - h) / 2 + 30 * (1 - a);
     int second = (int)std::ceil(std::max(0.0, warnLeft));
-    if (second != v.lastWarnSecond) { v.lastWarnSecond = second; v.warnBeatAt = now; }
+    if (second != v.lastWarnSecond) { if (second > v.lastWarnSecond || (second > 0 && second <= 5)) haptics::play(haptics::SLEEP); v.lastWarnSecond = second; v.warnBeatAt = now; }
     panelBackdrop(g, .6f * a, x, y, w, h, 26, 0, 14, 40, .65f * a, ui::alpha(rgb(0x1a1216), a));
     gfx::vgrad(g, x, y, w, h * .5f, ui::alpha(rgb(0xff5a52), .10f * a), ui::alpha(rgb(0xff5a52), 0), 26);
     std::string title = tr(K::SleepWarning); while (!title.empty() && title.back() == ' ') title.pop_back();
@@ -3357,6 +3358,92 @@ static int auroraArtMain(void* data) {
 #include "report_ui.hpp"
 
 // Prévia de "Informes de errores": a consola manda um informe limpo para o Tube360 Ultra, que devolve o código T360.
+// Prévia de "Vibrar com": cada opção conta o seu momento em cima e o controle responde embaixo, no mesmo instante.
+// at = quando a opção foi escolhida (a cena recomeça); strength 0..1 = nível de vibração.
+static void vibrationScene(gfx::Gfx& g, int scope, float strength, Color tint, float px, float py, float pw, float ph, uint64_t now, uint64_t at, float appear) {
+  const bool still = ui::reduced();
+  const float since = now > at ? (now - at) / 1000.f : 0.f, in = still ? 1.f : std::min(1.f, since / .3f), a = appear * in;
+  const float loops[] = {3.6f, 3.2f, 4.f, 4.f}, rest[] = {1.9f, .1f, 1.9f, .1f};
+  const float q = still ? rest[scope] : std::fmod(since, loops[scope]);
+  const float area = ph - 36, sceneH = area * .5f, cx = px + pw / 2, cy = py + 10 + sceneH / 2 + (1 - in) * 10;
+  float kick = 0;
+  auto pulse = [&](float from, float length, float force) { if (q >= from && q < from + length) kick = std::max(kick, force); };
+  auto smooth = [](float v) { v = std::clamp(v, 0.f, 1.f); return v * v * (3 - 2 * v); };
+  if (scope == haptics::SPECIAL) {  // dois golpes no cofre, ele abre e as estrelas saltam
+    pulse(.4f, .12f, .6f); pulse(.9f, .12f, .8f); pulse(1.4f, .5f, 1);
+    const float open = smooth((q - 1.4f) / .25f) * (1 - smooth((q - 3.2f) / .25f)), s = sceneH * .42f;
+    const float jolt = std::sin(q * 95) * 4 * (q < 1.4f ? kick : 0);
+    if (open > 0) for (int r = 3; r >= 1; --r) gfx::rect(g, cx - s * (.35f + r * .16f), cy - s * (.35f + r * .16f), s * (.7f + r * .32f), s * (.7f + r * .32f), ui::alpha(rgb(0xfbbf24), .07f * open * a), s * (.35f + r * .16f));
+    progui::chestIcon(g, cx + jolt, cy + s * .22f, s, rgb(0xb45309), rgb(0xfbbf24), open, a);
+    if (q > 1.4f) for (int i = 0; i < 12; ++i) {
+      const float life = (q - 1.4f - (i % 3) * .07f) / 1.3f; if (life <= 0 || life >= 1) continue;
+      const float ang = -3.05f + i * .265f, far = (1 - (1 - life) * (1 - life)) * pw * .3f, d = 4 + i % 3 * 2;
+      const Color c = i % 3 == 0 ? rgb(0xfde68a) : i % 3 == 1 ? tint : rgb(0x60a5fa);
+      gfx::rect(g, cx + std::cos(ang) * far - d / 2, cy + std::sin(ang) * far * .42f + life * life * 16 - d / 2, d, d, ui::alpha(c, (1 - life) * a), d / 2);
+    }
+  } else if (scope == haptics::THUMBS) {  // o seletor passa de um vídeo a outro; cada passo, um toque
+    const float gap = 12, w = std::min((pw - 56 - 2 * gap) / 3, (sceneH - 24) * 1.55f), h = w * 9 / 16, x0 = cx - (w * 3 + gap * 2) / 2, y0 = cy - h / 2 - 6;
+    const int path[] = {0, 1, 2, 1}; const int step = std::min(3, int(q / .8f)), prev = path[(step + 3) % 4], cur = path[step];
+    const float f = smooth((q - step * .8f) / .16f), pos = prev + (cur - prev) * (since < .8f ? 1.f : f);
+    if (since >= .8f) pulse(step * .8f, .14f, 1);
+    const Color c0[] = {rgb(0x2563eb), rgb(0xdb2777), rgb(0xd97706)}, c1[] = {rgb(0x1e1b4b), rgb(0x4c0519), rgb(0x451a03)};
+    for (int i = 0; i < 3; ++i) {
+      const float hot = std::max(0.f, 1 - std::fabs(pos - i)), z = hot * 4, x = x0 + i * (w + gap) - z, y = y0 - z * .6f;
+      gfx::vgrad(g, x, y, w + 2 * z, h + 1.2f * z, ui::alpha(c0[i], (.45f + .55f * hot) * a), ui::alpha(c1[i], (.45f + .55f * hot) * a), 8);
+      const float s = h * .16f, tx = x + w / 2 + z, ty = y + h / 2 + z * .6f;
+      gfx::triangle(g, tx - s * .7f, ty - s, tx - s * .7f, ty + s, tx + s, ty, ui::alpha(rgb(0xffffff), (.5f + .5f * hot) * a));
+      gfx::rect(g, x0 + i * (w + gap), y0 + h + 10, w * .8f, 5, ui::alpha(ui::mix(rgb(0x3f3f46), ui::TEXT, hot), a), 2.5f);
+    }
+    const float rx = x0 + pos * (w + gap) - 8, ry = y0 - 6.5f;
+    const Color ring = ui::alpha(tint, a);
+    gfx::rectHollow(g, rx, ry, w + 16, h + 13, ring, 12, 1, rx + 3, ry + 3, rx + w + 13, ry + h + 10);
+  } else if (scope == haptics::MENUS) {  // desce pela lista, aperta, e o vídeo pausa, segue e salta
+    const float lw = pw * .36f, vw = std::min(pw * .4f, (sceneH - 8) * 1.6f), vh = vw * .58f, gap = 18, x0 = cx - (lw + gap + vw) / 2;
+    const float rh = std::min(22.f, (sceneH - 12) / 4), y0 = cy - (rh * 3 + 12) / 2;
+    pulse(.5f, .1f, .5f); pulse(1.f, .1f, .5f); pulse(1.6f, .13f, .9f); pulse(2.4f, .13f, .9f); pulse(3.1f, .08f, .8f); pulse(3.24f, .1f, .9f);
+    const float row = q >= 3.8f ? 2 * (1 - smooth((q - 3.8f) / .2f)) : smooth((q - .5f) / .14f) + smooth((q - 1.f) / .14f), press = q >= 1.6f ? std::max(0.f, 1 - (q - 1.6f) / .3f) : 0.f;
+    for (int i = 0; i < 3; ++i) {
+      const float hot = std::max(0.f, 1 - std::fabs(row - i)), y = y0 + i * (rh + 6);
+      gfx::rect(g, x0, y, lw, rh, ui::alpha(ui::mix(rgb(0x27272a), tint, hot * (.5f + .5f * press)), a), 7);
+      gfx::rect(g, x0 + 9, y + rh / 2 - 2.5f, lw * (.5f - i * .07f), 5, ui::alpha(ui::mix(rgb(0x71717a), rgb(0xffffff), hot), a), 2.5f);
+    }
+    const float vx = x0 + lw + gap, vy = cy - vh / 2; const bool paused = q >= 1.6f && q < 2.4f;
+    gfx::vgrad(g, vx, vy, vw, vh, ui::alpha(rgb(0x1d4ed8), a), ui::alpha(rgb(0x172554), a), 10);
+    const float s = vh * .15f, mx = vx + vw / 2, my = vy + vh * .42f;
+    gfx::rect(g, mx - s * 2, my - s * 2, s * 4, s * 4, ui::alpha(rgb(0x000000), .4f * a), s * 2);
+    if (paused) { gfx::rect(g, mx - s * .85f, my - s, s * .6f, s * 2, ui::alpha(rgb(0xffffff), a), 1.5f); gfx::rect(g, mx + s * .25f, my - s, s * .6f, s * 2, ui::alpha(rgb(0xffffff), a), 1.5f); }
+    else gfx::triangle(g, mx - s * .7f, my - s, mx - s * .7f, my + s, mx + s, my, ui::alpha(rgb(0xffffff), a));
+    const float run = std::min(q, 1.6f) * .09f + std::max(0.f, q - 2.4f) * .09f + smooth((q - 3.1f) / .2f) * .35f, bw = vw - 20;
+    gfx::rect(g, vx + 10, vy + vh - 13, bw, 4, ui::alpha(rgb(0xffffff), .28f * a), 2);
+    gfx::rect(g, vx + 10, vy + vh - 13, std::max(4.f, bw * (.1f + run)), 4, ui::alpha(rgb(0xff3b4e), a), 2);
+  } else {  // ritmo: disco, barras e notas no compasso de 120 por minuto
+    const float beat = std::fmod(q, .5f), hit = still ? .6f : std::exp(-beat * 7);
+    if (!still && beat < .11f) kick = int(q / .5f) % 4 == 0 ? 1.f : .7f;
+    const float r = sceneH * .34f * (1 + .07f * hit);
+    if (!still) { const float w = beat / .5f, rr = r + w * sceneH * .22f; gfx::arc(g, cx, cy, rr, 2.5f, 1, ui::alpha(tint, .6f * (1 - w) * a), ui::alpha(tint, .6f * (1 - w) * a)); }
+    for (int side = -1; side <= 1; side += 2) for (int i = 0; i < 6; ++i) {
+      const float v = .22f + .5f * std::fabs(std::sin(q * (3.1f + i * .7f) + i * 1.7f + (side > 0 ? .6f : 0.f))) * (.45f + .55f * hit) + .25f * hit * (1 - i / 6.f);
+      const float bh = sceneH * .82f * std::min(1.f, v), bx = cx + side * (sceneH * .6f + i * 13) - 3.5f;
+      gfx::vgrad(g, bx, cy - bh / 2, 7, bh, ui::alpha(tint, a), ui::alpha(ui::mix(tint, rgb(0x8b5cf6), .75f), a), 3.5f);
+    }
+    gfx::rect(g, cx - r, cy - r, r * 2, r * 2, ui::alpha(rgb(0x18181b), a), r);
+    for (int k = 1; k <= 2; ++k) { const float rr = r * (1 - k * .2f); gfx::arc(g, cx, cy, rr, 1.2f, 1, ui::alpha(rgb(0x52525b), a), ui::alpha(rgb(0x52525b), a)); }
+    const float lr = r * .38f; gfx::rect(g, cx - lr, cy - lr, lr * 2, lr * 2, ui::alpha(rgb(0xff2d55), a), lr);
+    const float turn = q * 3.14159f / 2; gfx::rect(g, cx + std::cos(turn) * lr * .62f - 2, cy + std::sin(turn) * lr * .62f - 2, 4, 4, ui::alpha(rgb(0xffffff), a), 2);
+    if (!still) for (int i = 0; i < 3; ++i) {  // notas que sobem
+      const float life = std::fmod(q / 2.f + i / 3.f, 1.f), nx = cx + (i - 1) * r * 1.05f + std::sin(life * 6 + i) * 5, ny = cy + r * .3f - life * sceneH * .62f, na = std::sin(life * 3.14159f) * .9f * a;
+      gfx::rect(g, nx - 4, ny, 8, 6, ui::alpha(rgb(0xffffff), na), 3); gfx::rect(g, nx + 2.5f, ny - 11, 2, 14, ui::alpha(rgb(0xffffff), na), 1); gfx::strokeSegment(g, nx + 3.5f, ny - 10, nx + 8, ny - 6, 2, ui::alpha(rgb(0xffffff), na));
+    }
+  }
+  const float k = still ? 0.f : std::max(haptics::amount, kick * (.35f + .65f * strength));
+  const float padH = area * .38f, padW = padH / (padHeight(100) / 100), padY = py + area - padH / 2 + 2;
+  for (int side = -1; side <= 1; side += 2) for (int r = 0; r < 3; ++r) {
+    const float h = 16 + r * 12, x = cx + side * (padW / 2 + 16 + r * 13);
+    gfx::rect(g, x - 2, padY - h / 2, 4, h, ui::alpha(ui::mix(rgb(0x3f3f46), tint, std::clamp(k * 1.6f - r * .25f, 0.f, 1.f)), appear), 2);
+  }
+  miniPad(g, cx - padW / 2 + std::sin(since * 92) * 4 * k, padY - padH / 2, padW, -1, ui::TEXT, appear, -1);
+}
+
 static void reportsPreview(gfx::Gfx& g, bool on, float px, float py, float pw, float appear, uint64_t now, const char* caption, const char* name) {
   const float k = previewFrame(g, px, py, pw, appear, caption, name), a = appear;
   auto X = [&](float v) { return px + v * k; };
@@ -3834,10 +3921,11 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 8 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8,57,56},{2,12,10,15,6,34,35,36},{24,49,50,51,52,53,30,18,3,13,4},{26,1,7,55,54,11},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,48,38,39,41}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8,57,56},{2,12,10,15,6,34,35,36},{24,49,50,51,52,53,30,18,3,13,4},{26,1,7,55,54,11,58,59},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,48,38,39,41}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) {
       if (i == 33 && !settings.progressOn) continue;  // vincular Xbox junta o progresso
+      if (i == 59 && !settings.vibration) continue;  // sem vibração não há o que escolher
       if (i == 27 && settings.playerBar != barstyle::ANDROID) continue;
       if (i == 49 && settings.surround != audio::SURROUND51 && settings.surround != audio::HEADPHONES) continue;  // 6.6: envolvente só no 5.1 e nos fones 3D
       if (i >= 50 && i <= 53 && settings.surround != audio::SURROUND51) continue;  // prueba e níveis: só com 6 alto-falantes
@@ -4663,8 +4751,8 @@ int run(int argc, char** argv) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
       if (e.type == SDL_EVENT_QUIT) quit = true;
-      if (e.type == SDL_EVENT_GAMEPAD_ADDED && !pad) { pad = SDL_OpenGamepad(e.gdevice.which); if (pad) LOG("controle: %s", SDL_GetGamepadName(pad)); }
-      if (e.type == SDL_EVENT_GAMEPAD_REMOVED && pad && e.gdevice.which == SDL_GetGamepadID(pad)) { SDL_CloseGamepad(pad); pad = nullptr; }
+      if (e.type == SDL_EVENT_GAMEPAD_ADDED && !pad) { pad = SDL_OpenGamepad(e.gdevice.which); if (pad) LOG("controle: %s", SDL_GetGamepadName(pad)); haptics::pad = pad; }
+      if (e.type == SDL_EVENT_GAMEPAD_REMOVED && pad && e.gdevice.which == SDL_GetGamepadID(pad)) { haptics::pad = nullptr; haptics::stop(); SDL_CloseGamepad(pad); pad = nullptr; }
 #ifndef __XSDK__
       if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) {
         bool d = e.type == SDL_EVENT_KEY_DOWN; SDL_Keycode k = e.key.key;
@@ -4678,6 +4766,7 @@ int run(int argc, char** argv) {
       if (e.type == SDL_EVENT_TEXT_INPUT && screen == SEARCH && !searchUI.filterOpen && query.size()+std::strlen(e.text.text)<=256) { query += e.text.text; searchUI.typed = e.text.text; }
 #endif
     }
+    haptics::level = settings.vibration; haptics::scope = settings.vibrationScope; haptics::pump(now);
     stickX = stickY = 0;
 #ifndef __XSDK__
     if (const bool* ks = SDL_GetKeyboardState(nullptr)) {
@@ -5198,6 +5287,7 @@ int run(int argc, char** argv) {
       if (showVis) {
         const uint64_t w = musicdsp::analyzer().written.load(), lag = uint64_t(std::max(0.0, pl.audioQueuedSec()) * 44100);
         musicVis.update(w > lag ? w - lag : 0, listening, now, ui::dt60);
+        if (musicVis.lastBeat == now) haptics::beat(.55f + musicVis.bass * .6f);
         nav.vis = settings.musicVisual ? &musicVis : nullptr; nav.visBars = settings.visBars; nav.visAura = settings.visAura; nav.visPulse = settings.visPulse; nav.visEq = settings.visEq; nav.requested = &party.by; nav.ctrlStyle = settings.musicButtons;
       } else nav.vis = nullptr;
       nav.clock = now / 1000.0;
@@ -5303,9 +5393,10 @@ int run(int argc, char** argv) {
     {
       phone.drain(cmds, phoneStatus);
       remoteOnline = remoteOnline || phoneStatus.online;
-      static std::string statusWho;  // aviso al desconectar (al conectar hay animación)
-      if (statusWho != phoneStatus.who) { if (phoneStatus.who.empty()) { toast = tr(K::PhoneDisconnected); toastUntil = now + 5000; } statusWho = phoneStatus.who; }
       castCode = phoneStatus.code; castWho = phoneStatus.who;
+      if (castWho.empty()) castWho = phoneSearch.linked();  // celular con la página del QR abierta
+      static std::string statusWho;  // aviso al desconectar (al conectar hay animación)
+      if (statusWho != castWho) { if (castWho.empty()) { toast = tr(K::PhoneDisconnected); toastUntil = now + 5000; LOG("telefono: desconectado"); } statusWho = castWho; }
       static const char* fakePhone = std::getenv("XT_PHONE_WHO");  // pruebas en PC: "nombre:ms" simula un teléfono que se conecta
       if (fakePhone) { const std::string fp = fakePhone; const auto c = fp.rfind(':'); if (c != std::string::npos && now - runStart >= (uint64_t)std::atoi(fp.c_str() + c + 1)) castWho = fp.substr(0, c); }
     }
@@ -5466,6 +5557,17 @@ int run(int argc, char** argv) {
       return h;
     };
     bool soundScreen = screen != PLAYER;
+    for (int b = 0; b < Input::N; ++b) if (in.fired[b]) haptics::touched(now);
+    auto cardFocus = [&]() -> int {  // miniatura com o foco (0 = o foco não está numa miniatura)
+      if (railFocus) return 0;
+      if (screen == HOME && zone == 0) return 1 + (inResults ? results : cats[(size_t)cat]).sel;
+      if (screen == NAV && !nav.menu && !nav.pages.empty() && nav.page().zone == 3) return 1 + nav.page().sel;
+      return 0;
+    };
+    const int cardBefore = cardFocus();
+    const bool tapPaused = pl.paused, tapSeek = seekHold.active; const uint64_t tapJump = jumpShowUntil;
+    const bool tapA = in.fired[Input::A] || in.fired[Input::X] || in.fired[Input::Y] || in.fired[Input::START] || in.fired[Input::BACK];
+    const bool tapMove = in.fired[Input::LB] || in.fired[Input::RB];
     bool soundDir = in.fired[Input::UP] || in.fired[Input::DOWN] || in.fired[Input::LEFT] || in.fired[Input::RIGHT];
     bool soundA = in.fired[Input::A], soundB = in.fired[Input::B];
     uint64_t soundBefore = soundScreen ? focusSignature() : 0;
@@ -5743,7 +5845,7 @@ int run(int argc, char** argv) {
         if (nf != nextView.focus) {
           nextView.focus = nf;
           if (!nextView.paused) { nextView.paused = true; nextView.pauseLeft = nextAt > now ? nextAt - now : 0; }
-          nextView.idleAt = now; uiSound.play(uisound::MOVE);
+          nextView.idleAt = now; haptics::ui(haptics::CARD); uiSound.play(uisound::MOVE);
         } else uiSound.play(uisound::BUMP);
       }
     } else if (mg.mode && screen == NAV) {  // 7.1: juegos y listas de la Música
@@ -6137,6 +6239,16 @@ int run(int argc, char** argv) {
       if (settingsRow==18 && (direction || in.hit(Input::A))) {
         // Desativado -> Clássico -> Bolha; o novo tema toca na hora como prévia.
         settings.uiSounds=(settings.uiSounds+(direction<0 ? 2 : 1))%3; uiSound.theme=settings.uiSounds; playerBarAt=now; saveSettings();
+      }
+      if (settingsRow==58 && (direction || in.hit(Input::A))) {  // ao trocar, o controle mostra como se sente
+        settings.vibration=(settings.vibration+(direction<0 ? haptics::LEVELS-1 : 1))%haptics::LEVELS; haptics::level=settings.vibration;
+        if (settings.vibration) haptics::play(haptics::CHEST); else haptics::stop();
+        playerBarAt=now; saveSettings(); LOG("vibracion: %s",haptics::levelName(settings.vibration));
+      }
+      if (settingsRow==59 && (direction || in.hit(Input::A))) {
+        settings.vibrationScope=(settings.vibrationScope+(direction<0 ? haptics::SCOPES-1 : 1))%haptics::SCOPES; haptics::scope=settings.vibrationScope;
+        { const haptics::Kind sample[]={haptics::CHEST,haptics::HIT,haptics::LINK,haptics::MISSION}; haptics::play(sample[settings.vibrationScope]); }
+        playerBarAt=now; saveSettings(); LOG("vibracion: %s",haptics::scopeName(settings.vibrationScope));
       }
       if (settingsRow==57 && (direction || in.hit(Input::A))) { settings.detailedReports=!settings.detailedReports; playerBarAt=now; saveSettings(); }
       if (direction && settingsRow > 0 && settingsRow < 13) {
@@ -6562,7 +6674,7 @@ int run(int argc, char** argv) {
         playerUI.shelfSel = std::clamp(playerUI.shelfSel + (r ? 1 : -1), 0, std::max(0, count - 1));
         if (playerUI.shelfSel == selBefore) uiSound.play(uisound::BUMP);
       }
-      if (playerUI.shelfTab != tabBefore || playerUI.shelfSel != selBefore) { uiSound.play(uisound::MOVE); playerUI.shelfAt = playerUI.shelfTab != tabBefore ? now : playerUI.shelfAt; }
+      if (playerUI.shelfTab != tabBefore || playerUI.shelfSel != selBefore) { haptics::ui(haptics::CARD); uiSound.play(uisound::MOVE); playerUI.shelfAt = playerUI.shelfTab != tabBefore ? now : playerUI.shelfAt; }
       if (in.hit(Input::UP) || in.hit(Input::B)) { playerUI.shelf = false; uiSound.play(uisound::BACK); }
       else if (in.hit(Input::A) && count) {
         Video v = shelfList(playerUI.shelfTab)[(size_t)std::clamp(playerUI.shelfSel, 0, count - 1)];
@@ -6865,6 +6977,7 @@ int run(int argc, char** argv) {
       searchUI.lastAction = SearchUI::NONE;
     } else if (soundScreen && (soundDir || soundA || soundB)) {
       bool moved = focusSignature() != soundBefore;
+      if (soundDir && cardFocus() && cardFocus() != cardBefore) haptics::ui(haptics::CARD);  // vale antes do toque de menu do som
       if (soundSponsorGrid && soundA && settings.sponsorCategories != soundCategories)
         uiSound.play((settings.sponsorCategories & ~soundCategories) ? uisound::ON : uisound::OFF);
       else if (soundA) uiSound.play(uisound::SELECT);
@@ -6873,6 +6986,17 @@ int run(int argc, char** argv) {
       else if (moved) uiSound.play(uisound::MOVE, railFocus ? 1 + railSel * 0.04f : 1);
       else { uiSound.play(uisound::BUMP); if (screen == HOME && !railFocus && soundDir) homeBumpAt = now; }
     }
+    if (!soundScreen) {  // o reprodutor quase não tem sons: o toque sai do que mudou neste quadro
+      if (jumpShowUntil != tapJump) haptics::ui(haptics::JUMP);
+      else if (seekHold.active != tapSeek || pl.paused != tapPaused || tapA) haptics::ui(haptics::CLICK);
+      else if (soundB) haptics::ui(haptics::BACK);
+      else if (soundDir || tapMove) haptics::ui(haptics::MOVE);
+    }
+    else if (tapMove) haptics::ui(haptics::MOVE);  // abas e categorias com LB/RB não têm som
+    else if (tapA) haptics::ui(haptics::CLICK);
+    { static bool failedBefore = false; const bool failed = screen == PLAYER && pl.state == player::FAILED;
+      if (failed && !failedBefore) haptics::play(haptics::FAIL);
+      failedBefore = failed; }
     in.clear();
     Shelf& cur = inResults ? results : cats[(size_t)cat];
     const Video* focusVid = nullptr;
@@ -7402,7 +7526,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons,K::SettingMusicMini,K::SettingSurroundLevel,K::SettingSpeakerTest,K::SettingSpkCenter,K::SettingSpkRear,K::SettingSpkSub,K::SettingProgress,K::SettingKeyboard,K::SettingReport,K::SettingDetailed};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons,K::SettingMusicMini,K::SettingSurroundLevel,K::SettingSpeakerTest,K::SettingSpkCenter,K::SettingSpkRear,K::SettingSpkSub,K::SettingProgress,K::SettingKeyboard,K::SettingReport,K::SettingDetailed,K::SettingVibration,K::SettingVibrationScope};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage,K::GroupYtMusic};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b),rgb(0xff2d55)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -7433,6 +7557,8 @@ int run(int argc, char** argv) {
         if (i==32) return std::string(tr(settings.clock12 ? K::Clock12 : K::Clock24));
         if (i==33) return std::string(tr(!progress.active ? K::LinkXboxSignIn : progress.linked ? K::LinkXboxOn : K::LinkXboxOff));
         if (i==34) return std::string(tr(settings.seekPreview ? K::SettingOn : K::SettingOff));
+        if (i==59) return std::string(tr(settings.vibrationScope==haptics::SPECIAL ? K::VibrateSpecial : settings.vibrationScope==haptics::THUMBS ? K::VibrateThumbs : settings.vibrationScope==haptics::MUSIC ? K::VibrateMusic : K::VibrateMenus));
+        if (i==58) { const K names[]={K::SettingOff,K::VibrationSoft,K::VibrationMedium,K::VibrationStrong,K::VibrationUltra}; return std::string(tr(names[std::clamp(settings.vibration,0,4)])); }
         if (i==57) return std::string(tr(settings.detailedReports ? K::SettingOn : K::SettingOff));
         if (i==56) return std::string(tr(K::Open));
         if (i==55) return settings.pcKeyboard ? std::string(tr(K::KeyboardPc)) : std::string("ABC");
@@ -7712,7 +7838,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==54 ? K::SettingProgressHelp : settingsRow==55 ? K::SettingKeyboardHelp : settingsRow==56 ? K::SettingReportHelp : settingsRow==57 ? K::SettingDetailedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==48 ? K::MusicMiniHelp : settingsRow==49 ? K::SurroundLevelHelp : settingsRow==50 ? K::SpeakerTestHelp : settingsRow>=51 && settingsRow<=53 ? K::SpkLevelHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==54 ? K::SettingProgressHelp : settingsRow==55 ? K::SettingKeyboardHelp : settingsRow==56 ? K::SettingReportHelp : settingsRow==59 ? K::SettingVibrationScopeHelp : settingsRow==58 ? K::SettingVibrationHelp : settingsRow==57 ? K::SettingDetailedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==48 ? K::MusicMiniHelp : settingsRow==49 ? K::SurroundLevelHelp : settingsRow==50 ? K::SpeakerTestHelp : settingsRow>=51 && settingsRow<=53 ? K::SpkLevelHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -7733,7 +7859,7 @@ int run(int argc, char** argv) {
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
       static const bool hasPreview[49] = {0,1,1,0,0,1,1,1,1,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
-      if (listActive && (settingsRow == 54 || settingsRow == 55 || settingsRow == 56 || settingsRow == 57 || (settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]))) {
+      if (listActive && (settingsRow == 54 || settingsRow == 55 || settingsRow == 56 || settingsRow == 57 || settingsRow == 58 || settingsRow == 59 || (settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]))) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -7810,6 +7936,26 @@ int run(int argc, char** argv) {
           }
           gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
           gfx::text(g, ui::F_SMALL, valueOf(23), PX + PW - 16, py + ph - 32, ui::alpha(ui::TEXT, e), 2);
+        } else if (settingsRow == 59) {  // cada opção tem a sua cena
+          static int shownScope = -1; static uint64_t sceneAt = 0, sceneSeen = 0;
+          const int wanted = std::clamp(settings.vibrationScope, 0, haptics::SCOPES - 1);
+          if (wanted != shownScope || now - sceneSeen > 250) { shownScope = wanted; sceneAt = now; }
+          sceneSeen = now;
+          vibrationScene(g, wanted, settings.vibration / float(haptics::ULTRA), gc, PX, py, PW, ph, now, sceneAt, e);
+          if (gfx::textWidth(g, ui::F_SMALL, tr(K::PreviewLabel)) + gfx::textWidth(g, ui::F_SMALL, valueOf(59)) + 48 < PW) gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
+          gfx::text(g, ui::F_SMALL, valueOf(59), PX + PW - 16, py + ph - 32, ui::alpha(ui::TEXT, e), 2);
+        } else if (settingsRow == 58) {  // o controle treme junto com o de verdade; parado, um toque de exemplo de vez em quando
+          const bool on = settings.vibration > 0; const float tt = float(t), beat = std::fmod(tt, 2.6f);
+          const float idle = beat < .12f || (beat > .24f && beat < .5f) ? std::min(1.f, .25f * settings.vibration) : 0.f;
+          const float k = on && !ui::reduced() ? std::max(haptics::amount, idle) : 0.f;
+          const float pw = std::min(PW * .46f, (ph - 92) * 1.45f), cx = PX + PW / 2 + std::sin(tt * 92) * 5 * k, cy = py + (ph - 32) / 2;
+          for (int side = -1; side <= 1; side += 2) for (int r = 0; r < 3; ++r) {
+            const float h2 = (26 + r * 18) * .9f, x2 = PX + PW / 2 + side * (pw / 2 + 20 + r * 16);
+            gfx::rect(g, x2 - 2.5f, cy - h2 / 2, 5, h2, ui::alpha(on ? ui::mix(rgb(0x3f3f46), gc, std::clamp(k * 1.6f - r * .25f, 0.f, 1.f)) : rgb(0x27272a), e), 2.5f);
+          }
+          miniPad(g, cx - pw / 2, cy - padHeight(pw) / 2, pw, -1, ui::TEXT, e * (on ? 1.f : .4f), -1);
+          gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
+          gfx::text(g, ui::F_SMALL, valueOf(58), PX + PW - 16, py + ph - 32, ui::alpha(ui::TEXT, e), 2);
         } else if (settingsRow == 55) {  // miniatura do teclado escolhido, com as teclas no lugar de verdade
           const float mw = PW - 48, u = mw / 652, mx = PX + 24, my = py + 24, v = std::min(u, (ph - 80) / 302);
           const bool pcOn = settings.pcKeyboard;
@@ -9811,7 +9957,7 @@ int run(int argc, char** argv) {
         gfx::image(g, st->tex, zx, zy, zw, zh, 12 * (1 - e), {1, 1, 1, a});
       }
     } else openZoomAt = 0;
-    if (castWho != phoneSeen) { if (!castWho.empty() && phoneSeen.empty()) { phoneLinkAt = now; uiSound.play(uisound::UPD_READY); LOG("telefono: conectado (animacion)"); } phoneSeen = castWho; }
+    if (castWho != phoneSeen) { if (!castWho.empty() && phoneSeen.empty()) { phoneLinkAt = now; uiSound.play(uisound::UPD_READY); haptics::play(haptics::LINK); LOG("telefono: conectado (animacion)"); } phoneSeen = castWho; }
     if (phoneLinkAt && now - phoneLinkAt < 3400 && !castWho.empty()) {  // 7.1.6: cartel "Teléfono conectado" con ondas verdes y check
       const float el = float(now - phoneLinkAt), kin = ui::fxOff() ? 1.f : musichub::backOut(std::min(1.f, el / 420.f)), kout = el > 2900 ? 1 - (el - 2900) / 500.f : 1.f;
       const float a = std::clamp(std::min(kin, 1.f) * kout, 0.f, 1.f);
@@ -10007,6 +10153,7 @@ int run(int argc, char** argv) {
 #endif
     if (frame % 600 == 0 && screen == PLAYER) LOG("player: %s pos %.1f quadros %lld perdidos %lld", playing.id.c_str(), pl.position(), (long long)pl.shownFrames, (long long)pl.droppedFrames);
   }
+  haptics::stop();  // antes de tudo: o controle não pode ficar vibrando com o app fechado
   recordHistory();
   if(localUI.submitted!=localUI.library.revision)localUI.writer.submit(localUI.library);
   phone.stop();

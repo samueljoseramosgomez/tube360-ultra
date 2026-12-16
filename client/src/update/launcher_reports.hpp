@@ -225,7 +225,7 @@ inline string compactFacts(const string& text) {
 // (nada de conta, idioma, histórico nem buscas).
 inline string technicalSettings(const string& dir,bool& detailed) {
     static constexpr const char* allowed[]={"output_height","quality","video_mode","fps","cols","text_size","video_fit","h264_loop_filter","sound","audio_channels",
-        "surround_level","intro","animations","screensaver","monitor","ui_sounds","player_bar","music_visual","music_mini","seek_preview","keyboard"};
+        "surround_level","intro","animations","screensaver","monitor","vibration","vibration_scope","ui_sounds","player_bar","music_visual","music_mini","seek_preview","keyboard"};
     detailed=false;string out;FILE* f=std::fopen((dir+"settings.txt").c_str(),"r");if(!f)return out;
     char line[512],key[128],value[128];
     while(std::fgets(line,sizeof(line),f))if(std::sscanf(line," %127[^= \t] = %127s",key,value)==2) {
