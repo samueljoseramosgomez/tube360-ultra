@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 62101,
+   "version": "8.1.1",
+   "notes": {
+    "en": "Countdowns: the daily chest, weekly missions and month pass show how long is left. Notification counts on the Progress tabs: chests, new items and friend requests.",
+    "pt": "Contagem regressiva: o baú diário, as missões da semana e o passe do mês mostram quanto falta. Número de avisos nas abas do Progresso: baús, itens novos e solicitações de amizade.",
+    "es": "Cuenta atrás: el cofre diario, las misiones de la semana y el pase del mes muestran cuánto falta. Número de avisos en las pestañas de Progreso: cofres, objetos nuevos y solicitudes de amistad."
+   }
+  },
+  {
    "build": 62100,
    "version": "8.1.0",
    "notes": {
@@ -567,15 +576,6 @@
     "en": "Settings grouped in 7 groups with three animated layouts: Tiles (default), Categories and Tabs (LB/RB). Choose it in Settings > Appearance > Settings layout.",
     "pt": "Configurações em 7 grupos com três layouts animados: Mosaico (padrão), Categorias e Abas (LB/RB). Escolha em Configurações > Aparência > Layout das configurações.",
     "es": "Configuración en 7 grupos con tres diseños animados: Mosaico (predeterminado), Categorías y Pestañas (LB/RB). Elígelo en Configuración > Apariencia > Diseño de Configuración."
-   }
-  },
-  {
-   "build": 50405,
-   "version": "4.4.1",
-   "notes": {
-    "en": "New defaults for fresh installs (Color sweep intro, Gold Ultra, Wide stereo, Full animations, red Android bar, Bubble sounds). Your current settings are kept.",
-    "pt": "Novos padrões para instalações novas (intro Varredura de cores, Ultra dourado, estéreo amplo, animações completas, barra Android vermelha, sons Bolha). Suas configurações atuais são mantidas.",
-    "es": "Nuevos predeterminados para instalaciones nuevas (intro Barrido de colores, Ultra dorado, estéreo amplio, animaciones completas, barra Android roja, sonidos Burbuja). Tus ajustes actuales se mantienen."
    }
   }
  ]

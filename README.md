@@ -6,7 +6,7 @@
 
 > [!NOTE]
 > ## 🔄 Already have the app? Update from the console
-> **Settings → App updates** installs 8.1.0. Your account, settings and progress stay.
+> **Settings → App updates** installs 8.1.1. Your account, settings and progress stay.
 > New install: copy the `Replay360` folder from the **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** to `\Apps\` and open **`\Apps\Replay360\default.xex`**. That path will not change, so dashboard shortcuts can point to it; if your folder has another name you can rename it to `Replay360` with the app closed.
 >
 > 🇪🇸 **¿Ya tienes la app? Actualízala desde la consola:** *Configuración → Actualizaciones de la app*. Conservas tu cuenta, ajustes y progreso. Si es la primera vez, copia la carpeta `Replay360` del **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** en `\Apps\`.
@@ -90,7 +90,8 @@ YouTube account on the TV · Home, search, subscriptions and library · YouTube 
 
 | Version | |
 |---|---|
-| **8.1.0** 🆕 | 🎮 Controller vibration with four levels, and you choose when: special moments, thumbnails, menus and video, or the beat of your music. 📱 The TV tells you when your phone connects by QR. Installs from Settings → App updates |
+| **8.1.1** 🆕 | ⏳ Countdowns for the daily chest, weekly missions and month pass. 🔴 Notification counts on the Progress tabs and the side menu. Installs from Settings → App updates |
+| **8.1.0** | 🎮 Controller vibration with four levels, and you choose when: special moments, thumbnails, menus and video, or the beat of your music. 📱 The TV tells you when your phone connects by QR. Installs from Settings → App updates |
 | **8.0.4** | 📊 Mini performance monitor: a thin strip at the top with FPS, CPU, GPU and RAM, with an animated preview in Settings → Display. 🔠 Capital letters on the search keyboard (LT). Installs from Settings → App updates |
 | **8.0.3** | 🛠️ Send a report from Settings → Account & app and get a T360 code to share. Reports include screen and console data; more specific data is optional and off by default. Installs from Settings → App updates |
 | **8.0.2** | ⌨️ PC-style search keyboard (QWERTY), next to the usual ABC one: Settings → Home → Search keyboard. Installs from Settings → App updates |

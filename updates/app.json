@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 62100,
-  "version": "8.1.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.1.0/tube360.xex",
-  "size": 16883712,
-  "sha256": "c4e9229e80811aff267f3bc549febd71a724bc4405295e90d1ad942d76e3ee08",
+  "build": 62101,
+  "version": "8.1.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.1.1/tube360.xex",
+  "size": 16891904,
+  "sha256": "1dd3e517edc2a4c9fb8d5b2ee029010256913ec1eaa2687fb37a03a52d90bdf4",
   "notes": {
-    "en": "New: controller vibration with four levels (Settings > Home) and a notice when your phone connects by QR. Coming from 7.x you also get friends and duels, new Progress screens and the PC-style search keyboard.",
-    "pt": "Novo: vibração do controle com quatro níveis (Configurações > Início) e aviso quando o telefone se conecta pelo QR. Vindo da 7.x, chegam também amigos e duelos, novas telas de Progresso e o teclado de PC.",
-    "es": "Nuevo: vibración del mando con cuatro niveles (Configuración > Inicio) y aviso cuando tu teléfono se conecta por QR. Si vienes de la 7.x, llegan también amigos y duelos, pantallas nuevas de Progreso y el teclado de PC."
+    "en": "New: countdowns for the daily chest, missions and pass, and notification counts in Progress. Coming from 8.0 or older you also get controller vibration.",
+    "pt": "Novo: contagem regressiva do baú diário, das missões e do passe, e número de avisos no Progresso. Vindo da 8.0 ou anterior, chega também a vibração do controle.",
+    "es": "Nuevo: cuenta atrás del cofre diario, las misiones y el pase, y número de avisos en Progreso. Si vienes de la 8.0 o anterior, llega también la vibración del mando."
   }
 }
