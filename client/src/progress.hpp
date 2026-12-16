@@ -67,6 +67,19 @@ inline Date today() {
     return r;
 }
 
+// Segundos que faltam para o dia virar no relógio do console (1 a 86400): contagens do baú, das missões e do passe.
+inline int secsToMidnight() {
+    const std::time_t t = std::time(nullptr); const std::tm* lt = std::localtime(&t);
+    return lt ? std::max(1, 86400 - (lt->tm_hour * 3600 + lt->tm_min * 60 + std::min(lt->tm_sec, 59))) : 86400;
+}
+// "5 d 3 h" ou, no último dia, "05:32:10".
+inline string countdown(int secs, bool arabic = false) {
+    secs = std::max(0, secs); char b[48];
+    if (secs >= 86400) std::snprintf(b, sizeof b, arabic ? "%d ي %d س" : "%d d %d h", secs / 86400, secs % 86400 / 3600);
+    else std::snprintf(b, sizeof b, "%02d:%02d:%02d", secs / 3600, secs % 3600 / 60, secs % 60);
+    return b;
+}
+
 // ---------- Efeitos de partículas (objetos e temporadas) ----------
 enum Fx { FX_NONE, FX_BUBBLES, FX_STARS, FX_FIREFLIES, FX_SNOW, FX_PETALS, FX_CONFETTI, FX_HEARTS, FX_AURORA, FX_BATS, FX_BALLOONS,
           FX_NOTES, FX_LEAVES, FX_RAIN, FX_PIXELS, FX_LIGHTNING, FX_FIREWORKS, FX_COUNT };
@@ -669,6 +682,8 @@ struct Progress {
         const int ny = date.m == 12 ? date.y + 1 : date.y, nm = date.m == 12 ? 1 : date.m + 1;
         return daysFromCivil(ny, nm, 1) - date.day;
     }
+    int weekSecsLeft() const { return date.valid ? (6 - weekdayMon0(date.day)) * 86400 + secsToMidnight() : 0; }       // missões: até segunda
+    int passSecsLeft() const { return date.valid ? std::max(0, passDaysLeft() - 1) * 86400 + secsToMidnight() : 0; }  // passe: até o mês acabar
     // ----- Cofre diário -----
     bool chestReady() const { return active && welcomed && date.valid && chestDay != date.day; }
     bool chestAvailable() const { return active && welcomed && (chestReady() || chestKeys > 0); }
@@ -1257,7 +1272,7 @@ struct Progress {
     // Grava no máximo a cada 20 s (o HD do Xbox agradece); force grava já (saída, troca de objeto).
     uint64_t rolledAt = 0;
     void tick(uint64_t now, bool force = false) {
-        if (now - rolledAt > 5000) { rolledAt = now; roll(); }  // a data só é lida a cada 5 s
+        if (now - rolledAt > 1000) { rolledAt = now; roll(); }  // a data é lida a cada segundo: o baú abre assim que a contagem chega a zero
         if (active && dirty && (force || now - savedAt > 20000)) { savedAt = now; save(); }
     }
 };

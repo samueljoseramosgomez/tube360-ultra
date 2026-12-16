@@ -424,6 +424,9 @@ inline const char* arabic(Key key) {
     case Key::ProgOnlyToday: return "اليوم فقط";
     case Key::ProgChestHome: return "صندوقك اليومي جاهز";
     case Key::ProgChestDone: return "تم فتح الصندوق";
+    case Key::ProgChestIn: return "يفتح خلال %s";
+    case Key::ProgMissionsIn: return "مهام جديدة خلال %s";
+    case Key::MusicChalIn: return "تحدٍّ جديد خلال %s";
     case Key::ProgChestBack: return "عد غدًا";
     case Key::ProgOpen: return "افتح";
     case Key::ProgInPromo: return "في منطقة الصعود";

@@ -600,7 +600,7 @@ struct ProgressUI {
         linkFocus = 0; linkLast = joinLast = rank::IDLE; linkCode.clear(); linkUntil = linkErrAt = joinOkAt = syncedAt = syncCheckAt = 0; syncClean = true;
         open = welcomeOpen = welcomePending = showing = lvPending = false; group = 0; for (int& v : gsub) v = 0; itemCat = 0;
         chestOpen = chestAsked = nearDone = leagueOn = false; chestPhase = 0;
-        queue.clear(); greetSeason = 0; lastStep = -1;
+        queue.clear(); greetSeason = 0; lastStep = -1; freshItems = 0; chestWas = -1;
         submitAt = submitSoonAt = 0; submitted = -1; chipXp = -1; chipTarget = -1; floatAmount = 0; lvAt = 0; weekAskAt = 0; weekPos = 0;
     }
     bool chipVisible() const { return SDL_GetTicks() - chipDrawnAt < 250; }
@@ -612,6 +612,8 @@ struct ProgressUI {
     // Coleção {6 categorias, Conquistas}, Amigos {Meus amigos, Convidar, Outra Xbox}.
     static constexpr int GROUPS = 4;
     int group = 0, gsub[GROUPS] = {}, itemCat = 0;
+    int freshItems = 0;  // objetos e conquistas novos desde a última visita: número na aba Coleção até entrar nela
+    int chestWas = -1;   // o baú já estava pronto? (-1: ainda não olhou) para avisar quando a contagem chega a zero
     static int subCount(int gr) { static const int n[GROUPS] = {2, 3, prog::CAT_COUNT + 2, 3}; return n[gr]; }
     static int viewOf(int gr, int s) {
         if (gr == 0) return s == 0 ? TAB_TODAY : 0;
@@ -630,7 +632,7 @@ struct ProgressUI {
         tab = v; tabAt = SDL_GetTicks(); tbRing[0] = -1; tbSayAt = 0; tdHits = 0; tdLane = wyLane = frLane = frShLane = -1;
         if (sound) play(uisound::MOVE);
         if (net) { if (tab == 1 || tab == TAB_TODAY) { net->request(rank::WEEK); net->request(rank::LEAGUE); } if (tab == 2) net->request(rank::GLOBAL); if (tab == TAB_FBOARD) net->request(rank::FRIENDS, true); }
-        if (gr == 2) coEnter(s);
+        if (gr == 2) { coEnter(s); freshItems = 0; }
         if (gr == 0 && s == 1) { wySel = wayNext(); wyItem = 0; wyAt = tabAt; }
         if (tab == TAB_INVITE || tab == TAB_LINK) { sync(true); codeLen = 0; codeErrAt = 0; linkFocus = 0; }
         if (tab == 1 || tab == 2 || tab == TAB_FBOARD) loadFriends();
@@ -651,7 +653,9 @@ struct ProgressUI {
         tdRow = 1; tdCol = tdMis = tdHits = 0; tdLane = -1; tbRing[0] = -1; tbSayAt = 0; coRow = 1; for (int i = 0; i < 3; ++i) tdOpen[i] = i == 0;
         if (net) net->request(rank::LEAGUE);
         loadFriends();
-        if (p) { p->step(prog::STEP_OPEN_PROGRESS); p->markSeen(); }
+        if (p) { p->step(prog::STEP_OPEN_PROGRESS);
+            if (p->active && p->welcomed) freshItems = (p->seenAch >= 0 ? std::max(0, p->achCount() - p->seenAch) : 0) + (p->seenItems >= 0 ? std::max(0, p->itemsUnlocked() - p->seenItems) : 0);
+            p->markSeen(); }
         if (p && p->active && p->welcomed) submitAt = 0;  // ao abrir, envia já
         sync(true);
         play(uisound::SELECT);
@@ -945,7 +949,7 @@ struct ProgressUI {
                     line = p->chestReady() ? fmtN(tr(K::ProgChestDay), p->chestNextRun()) : fmtN(tr(K::ProgChestExtra), p->chestKeys);
                     if (p->chestReady() && p->chestNextRun() == prog::CHEST_DAYS) lineC = gold;
                     rew = tr(K::ProgOpen); shortT = line;
-                } else { title = tr(K::ProgChestDone); line = tr(K::ProgChestBack); }
+                } else { title = tr(K::ProgChestDone); line = p->date.valid ? fmtS(tr(K::ProgChestIn), prog::countdown(prog::secsToMidnight())) : string(tr(K::ProgChestBack)); }
             } else if (i == 1) {  // Meta de hoje ou a missão mais perto
                 if (!p->goalDone) {
                     const float fr = clamp01(float(p->todayXp) / prog::DAILY_GOAL);
@@ -1034,6 +1038,11 @@ struct ProgressUI {
         p->events.clear();
         watchLeague();
         watchFriends();
+        if (p && p->active && p->welcomed && p->date.valid) {  // a contagem chegou a zero com o app aberto: avisa uma vez
+            const int ready = p->chestReady() ? 1 : 0;
+            if (ready && chestWas == 0 && chestAsked && !chestOpen && !(open && tab == TAB_TODAY)) noteUI(N_CHEST);
+            chestWas = ready;
+        }
         if (canShow && !nearDone && p->active && p->welcomed && !chestOpen) {  // uma vez por sessão: falta pouco para o próximo nível
             nearDone = true;
             const int L = p->level(), need = prog::xpAt(L + 1) - prog::xpAt(L), left = prog::xpAt(L + 1) - p->xp;
@@ -1833,13 +1842,22 @@ struct ProgressUI {
         for (int i = 0; i < GROUPS; ++i) gfx::rect(g, xs[i], ty, ws[i], th, ui::SURFACE, th / 2);
         gfx::hgrad(g, tabX, ty, tabW, th, ui::A1, ui::A2, th / 2);
         for (int i = 0; i < GROUPS; ++i) gfx::text(g, ui::F_SMALL, tr(gnames[i]), xs[i] + ws[i] / 2, ty + (th - g.fonts[ui::F_SMALL].lineH) / 2, i == group ? ui::TEXT : ui::MUTED, 1);
+        auto count = [&](int i, int n) {  // quantos avisos há nessa aba (mesmo globo do menu lateral)
+            const string s = n > 99 ? string("+99") : std::to_string(n); const float h = g.fonts[ui::F_BADGE].lineH + 5, w = std::max(h, gfx::textWidth(g, ui::F_BADGE, s) + 10), cx = xs[i] + ws[i] - 12, cy = ty + 4;
+            if (!ui::reduced()) { const float ph = float(std::fmod(t * 0.8, 1.0)); gfx::rect(g, cx - w / 2 - 7 * ph, cy - h / 2 - 7 * ph, w + 14 * ph, h + 14 * ph, ui::alpha(rgb(0xff0f3c), 0.35f * (1 - ph)), h / 2 + 7 * ph); }
+            gfx::rect(g, cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4, ui::BG, h / 2 + 2);
+            gfx::rect(g, cx - w / 2, cy - h / 2, w, h, rgb(0xff0f3c), h / 2);
+            gfx::text(g, ui::F_BADGE, s, cx, cy - g.fonts[ui::F_BADGE].lineH / 2, rgb(0xffffff), 1);
+        };
         auto dot = [&](int i) {
             const float pulse = ui::reduced() ? 0 : 0.5f + 0.5f * std::sin(float(t) * 4);
             circle(g, xs[i] + ws[i] - 10, ty + 8, 7 + 3 * pulse, ui::alpha(rgb(0xffd23f), 0.25f * pulse), 4);
             circle(g, xs[i] + ws[i] - 10, ty + 8, 5, rgb(0xffd23f));
         };
-        if ((group != 3 && !p->referred && p->invited == 0) || (tab != TAB_FRIENDS && !fr.reqs.empty())) dot(3);  // Amigos: sem convite ou com solicitação                                          // Amigos: ainda sem convite
-        if (tab != TAB_TODAY && p->chestAvailable()) dot(0);         // Hoje: baú esperando
+        if (tab != TAB_FRIENDS && !fr.reqs.empty()) count(3, (int)fr.reqs.size());  // Amigos: solicitações por responder
+        else if (group != 3 && !p->referred && p->invited == 0) dot(3);              // Amigos: ainda sem convite (dica, não é aviso)
+        if (tab != TAB_TODAY && p->chestAvailable()) count(0, (p->chestReady() ? 1 : 0) + p->chestKeys);  // Hoje: baús esperando
+        if (group != 2 && freshItems > 0) count(2, freshItems);                      // Coleção: novidades
         const float rbEnd = tx + 4 + buttonGlyph(g, tx + 4, ty + (th - 24) / 2, "RB", XG);
         // Vistas da aba, à direita (Y troca). Se não couberem, só a atual com pontinhos.
         const int n = subCount(group);
@@ -2414,7 +2432,7 @@ struct ProgressUI {
             else if (tdCol == 1) say(tr(K::ProgShieldHelp), false);
             else say(p->goalDone ? string(tr(K::TdGoalDone)) : fmtN(tr(K::ProgGoalLeft), std::max(0, prog::DAILY_GOAL - p->todayXp)), false);
         } else if (tdRow == 1 && tdCol == 0) {
-            if (!p->chestAvailable()) { say(tr(K::ProgChestTomorrow)); return false; }
+            if (!p->chestAvailable()) { say(p->date.valid ? fmtS(tr(K::ProgChestIn), prog::countdown(prog::secsToMidnight())).c_str() : tr(K::ProgChestTomorrow)); return false; }
             if (now - tdHitAt > 5000) tdHits = 0;
             ++tdHits; tdHitAt = now;
             if (tdHits < CHEST_HITS && !ui::fxOff()) { play(uisound::UPD_TICK, 0.9f + 0.25f * tdHits); haptics::play(haptics::HIT, 0.5f + 0.25f * tdHits); }
@@ -2542,10 +2560,21 @@ struct ProgressUI {
                 circle(g, cx + std::cos(an) * d, cy + std::sin(an) * d * 0.7f, 3.2f * (1 - he / 0.6f) + 0.5f, ui::alpha(i % 3 ? gold : white, (1 - he / 0.6f) * ca));
             }
             const string rt = !any ? string(tr(K::ProgChestBack)) : p->chestReady() ? fmtN(tr(K::ProgChestDay), p->chestNextRun()) : fmtN(tr(K::ProgChestExtra), p->chestKeys);
+            if (!any && p->date.valid) {  // contagem até o próximo baú: anel que se enche e hora que não treme
+                const int left = prog::secsToMidnight(); const string cd = prog::countdown(left), full = fmtS(tr(K::ProgChestIn), cd);
+                string wide = full, bare = cd; for (char& c : wide) if (c >= '0' && c <= '9') c = '0'; for (char& c : bare) if (c >= '0' && c <= '9') c = '0';
+                const float nameW = gfx::textWidth(g, ui::F_SMALL, tr(K::ProgChest)), room = lw - 36 - 24; const bool name = nameW + gfx::textWidth(g, ui::F_SMALL, bare) + 16 <= room, all = (name ? nameW + 16 : 0) + gfx::textWidth(g, ui::F_SMALL, wide) <= room;
+                const float w = gfx::textWidth(g, ui::F_SMALL, all ? wide : bare), tx = name ? chest.x + lw - 18 - w : cx - w / 2 + 12, ay = y + 12 + sH / 2; const Color cc = left <= 3600 ? gold : green;
+                if (name) gfx::text(g, ui::F_SMALL, tr(K::ProgChest), chest.x + 18, y + 12, ui::alpha(ui::TEXT, ca));
+                gfx::arc(g, tx - 16, ay, 8, 3.5f, 1, ui::alpha(white, 0.16f * ca), ui::alpha(white, 0.16f * ca));
+                gfx::arc(g, tx - 16, ay, 8, 3.5f, std::max(0.02f, 1 - float(left) / 86400.f), ui::alpha(cc, ca), ui::alpha(cc, ca));
+                gfx::text(g, ui::F_SMALL, all ? full : cd, tx, y + 12, ui::alpha(left <= 3600 ? gold : ui::TEXT, ca));
+            } else {
             const float rtW = gfx::textWidth(g, ui::F_TINY, rt); const bool both = gfx::textWidth(g, ui::F_TINY, tr(K::ProgChest)) + rtW + 46 <= lw;  // apertado: só o estado
             const float rw = std::min(rtW, lw - 36), lt = lw - 36 - rw - 10;
             if (both) fitText(g, ui::F_SMALL, ui::F_TINY, tr(K::ProgChest), chest.x + 18, y + 12, lt, ui::alpha(ui::TEXT, ca));
             gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, rt, rw + 1), both ? chest.x + lw - 18 : cx, y + 12 + (sH - tH) / 2, ui::alpha(any ? gold : ui::MUTED, ca), both ? 2 : 1);
+            }
             const int done = p->chestShownRun(), next = p->chestReady() ? p->chestNextRun() : 0; const float sp = (lw - 24) / prog::CHEST_DAYS, dy = y + midH - tH - 24;
             for (int d = 1; d <= prog::CHEST_DAYS; ++d) {
                 const float dx = chest.x + 12 + sp * (d - 0.5f), dr = d == prog::CHEST_DAYS ? 13.f : 10.f;
@@ -2556,14 +2585,16 @@ struct ProgressUI {
             }
         }
         // ----- missões da semana e o bônus -----
-        int dleft = 7; if (p->date.valid) dleft = 7 - prog::weekdayMon0(p->date.day);
+        const string misIn = p->date.valid ? fmtS(tr(K::ProgMissionsIn), prog::countdown(p->weekSecsLeft(), lang == i18n::Lang::AR)) : string(tr(K::ProgMissionsReset));
         for (int i = 0; i < 4; ++i) {
             const float e = enterK(2 + i), ma = a * e, o = tdMisK[i]; const Box& b = mis[i]; const float x = b.x + (1 - e) * 40, icy = b.y + b.h / 2, ir = std::min(19.f, b.h / 2 - 5) * (1 + 0.12f * o), tx = x + 58;
             if (i == 3) {
                 const bool got = p->wkDone & 8u; const string rw = "+" + std::to_string(prog::MISSION_BONUS); const float rwW = gfx::textWidth(g, ui::F_BODY, rw), pips = gfx::textWidth(g, ui::F_TINY, tr(K::ProgMissionBonus)) > b.w - 58 - rwW - 114 ? 0.f : 3 * 26.f;
                 gfx::rect(g, x, b.y, b.w, b.h, ui::alpha(ui::mix(ui::SURFACE, gold, got ? 0.26f : 0.12f), ma), 16);
                 giftBox(g, x + 30, icy + 3, ir * 0.56f, ui::alpha(ui::A1, ma), ui::alpha(gold, ma));
-                fitText(g, ui::F_SMALL, ui::F_TINY, tr(got ? K::TdMisDone : K::ProgMissionBonus), tx, icy - sH / 2, b.w - 58 - rwW - pips - 36, ui::alpha(ui::TEXT, ma));
+                const bool sub = b.h >= sH + tH + 10; const float bw = b.w - 58 - rwW - pips - 36, by = icy - (sub ? sH + tH + 1 : sH) / 2;  // embaixo, quanto falta para as novas
+                fitText(g, ui::F_SMALL, ui::F_TINY, tr(got ? K::TdMisDone : K::ProgMissionBonus), tx, by, bw, ui::alpha(ui::TEXT, ma));
+                if (sub) gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, misIn, bw), tx, by + sH + 1, ui::alpha(gold, 0.8f * ma));
                 if (pips > 0) for (int s = 0; s < 3; ++s) gfx::rect(g, x + b.w - 18 - rwW - 12 - pips + s * 26, icy - 5, 22, 10, ui::alpha(p->missionDone(s) ? gold : rgb(0x453b20), ma), 5);
                 if (got) { circle(g, x + b.w - 30, icy, 11, ui::alpha(green, ma)); check(g, x + b.w - 30, icy, 8, ui::alpha(ui::INK, ma)); }
                 else gfx::text(g, ui::F_BODY, rw, x + b.w - 18, icy - bH / 2, ui::alpha(gold, ma), 2);
@@ -2578,7 +2609,7 @@ struct ProgressUI {
             const float rwW = gfx::textWidth(g, ui::F_BODY, rw), qW = gfx::textWidth(g, ui::F_SMALL, q), tw = b.w - 58 - rwW - qW - 50;
             const bool two = b.h >= sH + tH + 12; const float oo = two ? clamp01(o * 2 - 1) : 0, ty = icy - sH / 2 - oo * (tH + 2) / 2;
             fitText(g, ui::F_SMALL, ui::F_TINY, missionText(m, lang), tx, ty, tw, ui::alpha(ui::TEXT, ma));
-            if (oo > 0.01f) gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, withRest(tr(K::ProgMissionsReset), std::to_string(dleft) + "d"), tw), tx, ty + sH + 2, ui::alpha(ui::MUTED, oo * ma));
+            if (oo > 0.01f) gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, misIn, tw), tx, ty + sH + 2, ui::alpha(ui::MUTED, oo * ma));
             gfx::text(g, ui::F_SMALL, q, x + b.w - 18 - rwW - 14, icy - sH / 2, ui::alpha(ui::MUTED, ma), 2);
             if (done) { circle(g, x + b.w - 30, icy, 11, ui::alpha(green, ma)); check(g, x + b.w - 30, icy, 8, ui::alpha(ui::INK, ma)); }
             else gfx::text(g, ui::F_BODY, rw, x + b.w - 18, icy - bH / 2, ui::alpha(gold, ma), 2);
@@ -2604,7 +2635,7 @@ struct ProgressUI {
             if (me > L + 18 && me < R - 18) walker(g, me, ly - 27, t, pa);
             const int rw = prog::passReward(at);
             const string prize = rw == prog::PR_FRAME ? string(prog::frameInfo(prog::monthFrame(p->date.m)).name.get(lang)) : rw == prog::PR_SHIELD ? string(tr(K::ProgShield)) : rw == prog::PR_CHEST ? string(tr(K::ProgWhyChest)) : "+" + std::to_string(prog::PASS_XP) + " " + tr(K::ProgXp);
-            const string right = tier >= prog::PASS_TIERS ? string(tr(K::ProgPassDone)) : at <= tier ? string(tr(K::TdGot)) : at == tier + 1 ? withRest(std::to_string(std::max(0, p->passXp - tier * prog::PASS_STEP)) + " / " + std::to_string(prog::PASS_STEP) + " " + tr(K::ProgXp), fmtN(tr(K::ProgPassDays), p->passDaysLeft())) : fmtN(tr(K::TdLack), at * prog::PASS_STEP - p->passXp);
+            const string right = tier >= prog::PASS_TIERS ? string(tr(K::ProgPassDone)) : at <= tier ? string(tr(K::TdGot)) : at == tier + 1 ? withRest(std::to_string(std::max(0, p->passXp - tier * prog::PASS_STEP)) + " / " + std::to_string(prog::PASS_STEP) + " " + tr(K::ProgXp), p->date.valid ? fmtS(tr(K::BdEnds), prog::countdown(p->passSecsLeft(), lang == i18n::Lang::AR)) : fmtN(tr(K::ProgPassDays), p->passDaysLeft())) : fmtN(tr(K::TdLack), at * prog::PASS_STEP - p->passXp);
             const float rwid = std::min(gfx::textWidth(g, ui::F_SMALL, right), cw * 0.46f);
             fitText(g, ui::F_SMALL, ui::F_TINY, right, x0 + cw - 20, y + 11, cw * 0.46f, ui::alpha(at <= tier ? green : rgb(0xb9aed4), pa), 2);
             const float lx = x0 + 20 + gfx::text(g, ui::F_SMALL, tr(K::ProgPass), x0 + 20, y + 11, ui::alpha(ui::TEXT, pa)), room = x0 + cw - 20 - rwid - 18 - lx;

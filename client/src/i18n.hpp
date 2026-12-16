@@ -1110,6 +1110,9 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ProgOnlyToday, "today only", "só hoje", "solo hoy") \
   X(ProgChestHome, "Your daily chest is ready", "Seu baú diário está pronto", "Tu cofre diario está listo") \
   X(ProgChestDone, "Chest opened", "Baú aberto", "Cofre abierto") \
+  X(ProgChestIn, "Opens in %s", "Abre em %s", "Se abre en %s") \
+  X(ProgMissionsIn, "New missions in %s", "Novas missões em %s", "Nuevas misiones en %s") \
+  X(MusicChalIn, "New challenge in %s", "Novo desafio em %s", "Nuevo reto en %s") \
   X(ProgChestBack, "Come back tomorrow", "Volte amanhã", "Vuelve mañana") \
   X(ProgOpen, "Open", "Abrir", "Abrir") \
   X(ProgToPass, "%d XP to pass", "%d EXP para passar", "%d EXP para pasar a") \

@@ -8533,7 +8533,7 @@ int run(int argc, char** argv) {
         const std::string xp = done ? std::string(tr(K::MusicChalDone)) : "+" + std::to_string(progress.musicChalXp()) + " EXP";
         const float xw = gfx::textWidth(g, ui::F_SMALL, xp);
         gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(K::MusicChallenge), w - 80 - xw), x + 54, y + 7, gold);
-        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, done ? tr(K::MusicChalTomorrow) : line, w - 80 - xw), x + 54, y + 25, ui::TEXT);
+        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, done ? progui::ProgressUI::fmtS(tr(K::MusicChalIn), prog::countdown(prog::secsToMidnight())) : std::string(line), w - 80 - xw), x + 54, y + 25, ui::TEXT);
         gfx::text(g, ui::F_SMALL, xp, x + w - 14, y + 16, done ? gold : ui::A2, 2);
       }
     }
@@ -8658,7 +8658,7 @@ int run(int argc, char** argv) {
           railIcon(g, settings.menuIcons, i, 56 + nudge, y, settings.menuIcons == 3 ? Color{1, 1, 1, 1} : ic, cut, railHot[i], kick, t);
         }
         if (i == 2) countBadge(g, 70 + nudge, y - 13, subsBadge.count, cut, subsPop.scale(subsBadge.count, now));  // vídeos novos das inscrições
-        if (i == 6 && progress.active) { const int bc = progress.badgeCount(); countBadge(g, 72 + nudge, y - 15, bc, cut, trophyPop.scale(bc, now)); }  // baús e novidades
+        if (i == 6 && progress.active) { const int bc = progress.badgeCount() + (int)progressUI.fr.reqs.size(); countBadge(g, 72 + nudge, y - 15, bc, cut, trophyPop.scale(bc, now)); }  // baús e novidades
         if (i == 6 && !progress.active) {  // Progresso sem sessão: cadeado no troféu
           progui::circle(g, 68 + nudge, y + 12, 8, ui::mix(ui::SURFACE2, cut, 0.3f));
           progui::lock(g, 68 + nudge, y + 14, 5.5f, ui::mix(ui::TEXT, focusInk, cover), ui::mix(ui::SURFACE2, cut, 0.3f));
