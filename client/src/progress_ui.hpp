@@ -16,6 +16,7 @@
 #include "rank.hpp"
 #include "qr.hpp"
 #include "haptics.hpp"
+#include "notice_sound.hpp"
 
 namespace progui {
 using std::string;
@@ -511,11 +512,15 @@ inline void particles(gfx::Gfx& g, prog::Fx fx, Color c1, Color c2, double t, fl
     }
 }
 
+}  // namespace progui
+#include "notice_card.hpp"
+namespace progui {
 // ---------- Tela ----------
 struct ProgressUI {
     prog::Progress* p = nullptr;
     rank::Client* net = nullptr;
     uisound::Player* sound = nullptr;
+    nsound::Player* notes = nullptr;  // sonidos de los avisos
     string version;
     bool open = false;
     int tab = 0;
@@ -528,6 +533,8 @@ struct ProgressUI {
     // Avisos
     struct Toast { int xp = 0; prog::Reason why = prog::R_DAILY; int level = 0, oldLevel = 0; int season = 0; int item = -1; uint64_t at = 0;
                    int extra = 0; string who;  // avisos (R_NOTE): número e nome
+                   uint64_t until = 0;
+                   bool plain() const { return !season && level <= oldLevel && !special() && xp > 0; }
                    bool notice() const { return why == prog::R_SHIELD || why == prog::R_LOST || why == prog::R_NOTE || (why == prog::R_PASS && xp == 0); }
                    bool special() const { return why == prog::R_MUSIC || why == prog::R_FIRST || why == prog::R_MISSION || why == prog::R_ACHIEVE || why == prog::R_UPDATE || why == prog::R_PASS || why == prog::R_DAYVIDEO || why == prog::R_GUEST || why == prog::R_WELCOME || why == prog::R_HEARTS || notice(); } };
     enum NoteKind { N_LEAGUE_UP = 1, N_LEAGUE_DOWN, N_PASSED, N_NEAR, N_CHEST, N_FR_REQ, N_FR_OK, N_DUEL, N_DUEL_END, N_SHARE, N_REACT, N_FR_PASSED };
@@ -538,6 +545,16 @@ struct ProgressUI {
     static constexpr int CHEST_HITS = 3;  // golpes com A para abrir
     std::vector<Toast> queue;
     Toast cur; bool showing = false;
+    int combo = 0, xpFrom = 0; uint64_t comboAt = 0, xpGainAt = 0, xpBurstAt = 0; bool flySound = false;  // premios seguidos (menos de 6 s entre uno y otro)
+    float noticeLift = 0, noticeTop = 0; uint64_t noticeDrawnAt = 0;  // borde de arriba del aviso a la vista: los demás se ponen encima
+    float above(float bottom) const { return SDL_GetTicks() - noticeDrawnAt < 120 ? std::min(bottom, noticeTop - 14) : bottom; }
+    // Suena y vibra a la vez que la medalla llega a su sitio.
+    void announce(nsound::Id id, haptics::Kind feel, int n = 0, bool rolls = true) {
+        const bool roll = rolls && !ui::reduced();
+        if (notes) notes->play(id, n, roll ? nsound::ROLL : .01f);
+        haptics::play(feel, 1 + .08f * std::min(n, 8), roll ? int(LAND_MS) : 0);
+    }
+    int nextCombo() { const uint64_t now = SDL_GetTicks(); combo = comboAt && now - comboAt < 6000 ? combo + 1 : 0; comboAt = now; return combo; }
     int greetSeason = 0;
     // Guia
     int lastStep = -1; uint64_t stepAt = 0;
@@ -552,7 +569,7 @@ struct ProgressUI {
     void guestGain(int n) {
         const uint64_t now = SDL_GetTicks();
         if (off || n <= 0 || (guestToastAt && now - guestToastAt < 600000)) return;
-        guestToastXp = n; guestToastAt = std::max<uint64_t>(1, now);
+        guestToastXp = n; guestToastAt = std::max<uint64_t>(1, now); announce(nsound::XP, haptics::N_XP, 0, false);
     }
     void drawGuestToast(gfx::Gfx& g, i18n::Lang lang, double t) {
         if (off || !guestToastAt) return;
@@ -1032,6 +1049,10 @@ struct ProgressUI {
             if (e.why == prog::R_CHEST && e.level <= e.oldLevel) continue;  // a janela do baú já mostra
             bool levelUp = e.level > e.oldLevel;
             const bool special = e.why == prog::R_MISSION || e.why == prog::R_ACHIEVE || e.why == prog::R_UPDATE || e.why == prog::R_PASS || e.why == prog::R_SHIELD || e.why == prog::R_LOST;
+            if (!levelUp && !special && !chipShown && showing && queue.empty() && cur.plain()) {
+                const uint64_t at = SDL_GetTicks(); xpFrom = shownXp(at); cur.xp += e.xp; cur.why = e.why; ++cur.extra; xpGainAt = xpBurstAt = at; cur.at = std::min(cur.at, at - uint64_t(LAND_MS) - 100); cur.until = at + holdMs(cur);
+                announce(nsound::XP, haptics::N_XP, nextCombo(), false); continue;
+            }
             if (!levelUp && !special && !queue.empty() && queue.back().level <= queue.back().oldLevel && !queue.back().season && !queue.back().special()) { queue.back().xp += e.xp; continue; }  // um aviso só com a soma
             Toast t; t.xp = e.xp; t.why = e.why; t.level = e.level; t.oldLevel = e.oldLevel; t.item = e.item; queue.push_back(t);
         }
@@ -1051,19 +1072,22 @@ struct ProgressUI {
         if (greetSeason) { Toast t; t.season = greetSeason; queue.insert(queue.begin(), t); greetSeason = 0; }
         const uint64_t now = SDL_GetTicks();
         if (chipShown) {
-            queue.erase(std::remove_if(queue.begin(), queue.end(), [](const Toast& q) { return !q.season && !q.special(); }), queue.end());
-            if (showing && !cur.season && !cur.special()) showing = false;
+            queue.erase(std::remove_if(queue.begin(), queue.end(), [](const Toast& q) { return !q.season && !q.special() && q.level <= q.oldLevel; }), queue.end());
+            if (showing && !cur.season && !cur.special() && cur.level <= cur.oldLevel) showing = false;
         }
-        if (showing && now - cur.at > holdMs(cur)) showing = false;
-        if (!showing && canShow && !queue.empty()) {
-            cur = queue.front(); queue.erase(queue.begin()); cur.at = now; showing = true;
-            if (cur.season || cur.level > cur.oldLevel) play(uisound::UPD_READY); else play(uisound::ON, 1.2f);
-            if (cur.level > cur.oldLevel) haptics::play(haptics::LEVEL_UP);
-            else if (cur.why == prog::R_MISSION || cur.why == prog::R_ACHIEVE) haptics::play(haptics::MISSION);
+        if (showing && now >= cur.until) showing = false;
+        // Con el chip a la vista, la subida de nivel espera a que la barra se llene.
+        const bool filling = chipShown && !queue.empty() && queue.front().level > queue.front().oldLevel && (lvPending || (chipTarget >= 0 && p->xp > chipTarget));
+        if (!showing && canShow && !queue.empty() && !filling) {
+            cur = queue.front(); queue.erase(queue.begin()); cur.at = xpGainAt = now; cur.until = now + holdMs(cur); showing = true; xpFrom = 0; xpBurstAt = 0;
+            if (cur.plain()) { cur.extra = 1; announce(nsound::XP, haptics::N_XP, nextCombo()); }
+            else if (!cur.season && cur.level > cur.oldLevel) { if (notes) notes->play(nsound::LEVEL, 0, .01f); haptics::play(haptics::N_LEVEL); }
+            else { const Look k = look(cur, i18n::Lang::EN); announce(k.sound, k.feel); }
         }
         if (!canShow && showing && now - cur.at > 600) showing = false;  // abriu um vídeo: o resto espera
     }
-    static uint64_t holdMs(const Toast& t) { return t.season || t.level > t.oldLevel || t.notice() ? 4200 : t.special() ? 3800 : 2600; }
+    static uint64_t holdMs(const Toast& t) { return t.season || t.level > t.oldLevel || t.notice() ? 4400 : t.special() ? 4000 : 2800; }
+    int shownXp(uint64_t now) const { const float start = float(now - xpGainAt) - (xpFrom || ui::reduced() ? 0.f : LAND_MS); return xpFrom + int((cur.xp - xpFrom) * easeOut(ui::fxOff() ? 1.f : start / 420.f) + .5f); }
     // Liga: resultado da semana passada (uma vez por semana) e "fulano passou você" (comparando com a última posição vista).
     void watchLeague() {
         if (!p || !net || !p->active || !p->welcomed) return;
@@ -1217,13 +1241,13 @@ struct ProgressUI {
             floatAmount = (now - floatAt < 900 ? floatAmount : 0) + gain; floatAt = now;
             if (prog::levelOf(p->xp) > prog::levelOf(chipTarget)) { if (!lvPending) lvFrom = prog::levelOf(chipTarget); lvTo = prog::levelOf(p->xp); lvPending = true; }
             chipFrom = chipXp; chipTarget = p->xp; chipTweenAt = now;
-            if (flyFromX >= 0 && !ui::reduced()) { flyAt = now; flyX0 = flyFromX; flyY0 = flyFromY; chipTweenAt = now + FLY_MS; floatAt = now + FLY_MS; }  // a barra enche quando a EXP chega
-            else play(uisound::ON, 1.35f);
+            if (flyFromX >= 0 && !ui::reduced()) { flyAt = now; flyX0 = flyFromX; flyY0 = flyFromY; chipTweenAt = now + FLY_MS; floatAt = now + FLY_MS; flySound = true; }  // a barra enche quando a EXP chega
+            else gainSound(now);
         }
-        if (flyAt && now >= chipTweenAt && now - chipTweenAt < 40) play(uisound::ON, 1.35f);
+        if (flySound && now >= chipTweenAt) { flySound = false; gainSound(now); }
         const float k = ui::fxOff() || !chipTweenAt ? 1.f : now < chipTweenAt ? 0.f : easeOut(float(now - chipTweenAt) / 700.f);
         chipXp = k >= 1 ? float(chipTarget) : chipFrom + (float(chipTarget) - chipFrom) * k;
-        if (lvPending && k >= 1) { lvPending = false; lvAt = now; play(uisound::UPD_READY); haptics::play(haptics::LEVEL_UP); }
+        if (lvPending && k >= 1) { lvPending = false; lvAt = now; }  // el sonido y la escena los pone el aviso
         const int shown = int(chipXp + 0.5f), L = prog::levelOf(shown);
         const int a0 = prog::xpAt(L), a1 = prog::xpAt(L + 1);
         const float frac = L >= prog::MAX_LEVEL ? 1.f : clamp01(float(shown - a0) / float(std::max(1, a1 - a0)));
@@ -1330,126 +1354,130 @@ struct ProgressUI {
         return w;
     }
     // Aviso de subida de nível embaixo do chip (3,4 s). Desenhar depois do conteúdo da Home.
-    void drawLevelBanner(gfx::Gfx& g, i18n::Lang lang, double t) {
-        if (!p || !p->active || !lvAt || !chipVisible()) return;
-        const uint64_t now = SDL_GetTicks(), el = now - lvAt;
-        if (el > 3400) { lvAt = el > 5000 ? 0 : lvAt; return; }
-        if (!ui::reduced() && el < 1800) {  // 6.7: destello en la pantalla, "¡NIVEL N!" grande y confeti saliendo del chip
-          if (el < 500) gfx::rect(g, 0, 0, ui::W, ui::H, ui::alpha(rgb(0xffe9a8), .28f * (1 - float(el) / 500.f)));
-          const float ecx = chipX + chipH / 2, ecy = chipY + chipH / 2, kk = float(el) / 1800.f, tt = float(el) / 1000.f;
-          const Color cc[5] = {rgb(0xffd23f), rgb(0xff3d6e), rgb(0x4ade80), rgb(0x60a5fa), rgb(0xffffff)};
-          for (int i = 0; i < 46; ++i) {
-            const uint32_t sd = uint32_t(lvAt) + uint32_t(i) * 7919u;
-            const float ang = 3.14159f * (.08f + .84f * hash01(sd + 1)), sp = 260 + 380 * hash01(sd + 2);
-            const float px = ecx + std::cos(ang) * sp * tt, py = ecy - std::sin(ang) * sp * tt * .6f + 520 * tt * tt;
-            const float sz = 4 + 5 * hash01(sd + 3), spin = std::abs(std::sin(tt * (6 + 8 * hash01(sd + 4)) + i));
-            gfx::rect(g, px, py, sz * 1.2f * spin + 1, sz * .6f, ui::alpha(cc[i % 5], 1 - kk), 1.5f);
-          }
-          if (el < 1400) {
-            const string big = string(i18n::get(lang, K::ProgLevelUp)) + "  " + std::to_string(lvTo);
-            const float u = easeOut(clamp01(float(el) / 380.f)), fa = std::min(u, el < 1000 ? 1.f : 1 - float(el - 1000) / 400.f);
-            const float by = ui::H * .40f + (1 - u) * 40;
-            gfx::text(g, ui::F_HERO, big, ui::W / 2 + 3, by + 4, ui::alpha(rgb(0x000000), .5f * fa), 1);
-            gfx::text(g, ui::F_HERO, big, ui::W / 2, by, ui::alpha(rgb(0xffd23f), fa), 1);
-          }
-        }
-        auto tr = [&](K k) { return i18n::get(lang, k); };
-        const float in = ui::fxOff() ? 1 : easeOut(float(el) / 420.f), out = ui::fxOff() ? 1 : clamp01(float(3400 - el) / 300.f), a = std::min(in, out);
-        const int r0 = prog::rankOf(lvFrom), r1 = prog::rankOf(lvTo);
-        const string title = r1 != r0 ? string(tr(K::ProgNewRank)) + ": " + prog::rankInfo(r1).name.get(lang)
-                                      : string(tr(K::ProgLevelUp)) + "  " + tr(K::ProgLevel) + " " + std::to_string(lvTo);
-        string un = unlockedBetween(lvFrom, lvTo, lang);
-        const string sub = un.empty() ? string(tr(K::ProgLevel)) + " " + std::to_string(lvTo) : string(tr(K::ProgUnlocked)) + ": " + un;
-        const float sH = g.fonts[ui::F_SMALL].lineH, hH = g.fonts[ui::F_BODY].lineH, h = hH + sH + 30;
-        const float w = std::min(460.f, std::max(gfx::textWidth(g, ui::F_BODY, title), gfx::textWidth(g, ui::F_SMALL, sub)) + h + 40);
-        const float x = chipX, y = chipY + chipH + 8 - (1 - in) * 14;
-        gfx::shadow(g, x, y + 10, w, h, 18, 30, 0.6f * a);
-        gfx::rect(g, x, y, w, h, ui::alpha(ui::SURFACE, 0.98f * a), 18);
-        gfx::hgrad(g, x, y, w, h, ui::alpha(rgb(0x3a2a06), 0.9f * a), ui::alpha(ui::SURFACE, 0), 18);
-        gfx::rect(g, x + 0.5f, y + 0.5f, w - 1, 2, ui::alpha(rgb(0xffd23f), 0.6f * a), 1);
-        const float cx = x + h / 2 + 4, cy = y + h / 2, r = h / 2 - 9;
-        if (!ui::reduced()) circle(g, cx, cy, r + 7, ui::alpha(rgb(0xffd23f), 0.22f * a), 6);
-        gfx::vgrad(g, cx - r, cy - r, 2 * r, 2 * r, ui::alpha(rgb(0xfde68a), a), ui::alpha(rgb(0xf59e0b), a), r);
-        gfx::text(g, ui::F_BODY, std::to_string(lvTo), cx, cy - hH / 2, ui::alpha(ui::INK, a), 1);
-        const float tx = x + h + 10;
-        gfx::text(g, ui::F_BODY, gfx::ellipsize(g, ui::F_BODY, title, w - h - 24), tx, y + 14, ui::alpha(ui::TEXT, a));
-        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, sub, w - h - 24), tx, y + 18 + hH, ui::alpha(rgb(0xffd23f), a));
-        (void)t;
-    }
+    // La EXP que llega al chip del Inicio suena aquí, salvo que un aviso ya esté contando lo mismo.
+    void gainSound(uint64_t now) { if (!queue.empty() || lvPending || (showing && now - cur.at < 1800)) return; announce(nsound::XP, haptics::N_XP, nextCombo(), false); }
 
+    // Icono, colores, textos, sonido y vibración de cada aviso.
+    struct Look { Card card; nsound::Id sound = nsound::XP; haptics::Kind feel = haptics::N_XP; };
+    Look look(const Toast& q, i18n::Lang lang) {
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        Look o; Card& k = o.card; k.seed = uint32_t(q.at) | 1u; k.ach = achIcon;
+        auto set = [&](int glyph, unsigned c, unsigned d, int bu, nsound::Id snd, haptics::Kind feel) { k.glyph = glyph; k.c = rgb(c); k.d = rgb(d); k.burst = bu; o.sound = snd; o.feel = feel; };
+        auto gold = [&](int glyph, int bu, nsound::Id snd, haptics::Kind feel) { set(glyph, 0xf5a800, 0x9a5600, bu, snd, feel); };
+        if (q.season) {
+            const auto& s = prog::seasonInfo(q.season); int gl = GL_STAR;
+            if (s.fx == prog::FX_BATS) gl = GL_PUMPKIN; else if (s.fx == prog::FX_HEARTS) gl = GL_HEART; else if (s.fx == prog::FX_SNOW) gl = GL_SNOW; else if (s.fx == prog::FX_BALLOONS) gl = GL_BALLOON;
+            set(gl, s.c1, s.c2, s.fx == prog::FX_SNOW ? BU_SNOW : s.fx == prog::FX_HEARTS ? BU_HEART : BU_CONFETTI, nsound::SEASON, haptics::N_SEASON);
+            k.title = s.greeting.get(lang); k.sub = tr(K::ProgDoubleXp); return o;
+        }
+        if (!q.notice()) {  // EXP: la cifra y de dónde sale
+            k.xp = q.xp; k.title = tr(K::ProgXp); k.sub = tr(reasonKey(q.why));
+            if (q.why == prog::R_MUSIC && q.item >= 10) {  // 7.1: juegos y combo de la Música
+                static const K mk[7] = {K::MusicXpCombo, K::MusicDiscover, K::MusicQuiz, K::MusicRadio, K::MusicAlbum, K::MusicWeekly, K::MusicWeekly};  // 15 reto, 16 cofre
+                k.sub = tr(mk[std::min(q.item - 10, 6)]);
+            }
+            if (q.why == prog::R_PASS) { set(GL_STAIRS, 0x8b4df2, 0x4a1c9c, BU_SPARK, nsound::PASS, haptics::N_PASS); k.sub = fmtN(tr(K::ProgPassReward), q.item); }
+            else if (q.why == prog::R_MISSION) { set(GL_CHECK, 0x1fb57f, 0x0b5c3f, BU_CONFETTI, nsound::MISSION, haptics::N_MISSION); if (q.item == 3) k.sub = tr(K::ProgWhyMissionAll); }
+            else if (q.why == prog::R_ACHIEVE && q.item >= 0) {
+                const auto& in = prog::achInfo(q.item); set(GL_ACH, in.color, 0, BU_STAR, nsound::ACHIEVE, haptics::N_ACHIEVE); k.arg = q.item; k.d = ui::mix(rgb(in.color), rgb(0x000000), .48f); k.sub += string(": ") + in.name.get(lang);
+            } else if (q.special()) gold(GL_STAR, BU_STAR, nsound::ACHIEVE, haptics::N_ACHIEVE);
+            else gold(GL_STAR, BU_SPARK, nsound::XP, haptics::N_XP);
+            return o;
+        }
+        string &head = k.title, &sub = k.sub;
+        switch (q.why) {
+        case prog::R_SHIELD:
+            set(GL_SHIELD, 0x2f9df0, 0x0b4f85, BU_RING, nsound::SHIELD, haptics::N_SHIELD);
+            head = tr(q.item > 0 ? K::ProgNoteShieldUsed : K::ProgNoteShieldGot);
+            sub = string(tr(K::ProgShields)) + ": " + std::to_string(p ? p->shields : 0) + " / " + std::to_string(prog::MAX_SHIELDS);
+            break;
+        case prog::R_LOST: set(GL_ASHES, 0x6b6b78, 0x33333c, BU_SMOKE, nsound::LOST, haptics::N_LOST); head = fmtN(tr(K::ProgNoteLost), q.item); sub = tr(K::ProgNoteLostSub); break;
+        case prog::R_PASS: {
+            const int rw = prog::passReward(q.item);
+            set(GL_STAIRS, 0x8b4df2, 0x4a1c9c, BU_STAR, nsound::PASS, haptics::N_PASS); head = fmtN(tr(K::ProgPassReward), q.item);
+            if (rw == prog::PR_FRAME) { const int m = p ? p->date.m : 1; k.glyph = GL_FRAME; k.arg = prog::monthFrame(m); sub = string(tr(K::ProgUnlocked)) + ": " + prog::frameInfo(prog::monthFrame(m)).name.get(lang); }
+            else if (rw == prog::PR_SHIELD) { k.glyph = GL_SHIELD; sub = tr(K::ProgNoteShieldGot); }
+            else { k.glyph = GL_CHEST; sub = fmtN(tr(K::ProgChestExtra), p ? p->chestKeys : 0); }
+            break;
+        }
+        default:
+            switch (q.item) {
+            case N_LEAGUE_UP: case N_LEAGUE_DOWN: {
+                const auto& lg = prog::leagueInfo(q.extra); const bool up = q.item == N_LEAGUE_UP;
+                if (up) { set(GL_CUP, lg.c2, 0, BU_STAR, nsound::WIN, haptics::N_WIN); k.d = ui::mix(rgb(lg.c2), rgb(0x000000), .5f); k.c = ui::mix(rgb(lg.c2), rgb(0x000000), .12f); }
+                else set(GL_DOWN, 0x8a7a6d, 0x453a32, BU_NONE, nsound::LOST, haptics::N_LOST);
+                head = fmtS(tr(up ? K::ProgNoteUp : K::ProgNoteDown), lg.name.get(lang)); sub = tr(K::ProgNoteLeagueSub);
+                break;
+            }
+            case N_PASSED: set(GL_SWAP, 0xe84f45, 0x7d1a13, BU_NONE, nsound::PASSED, haptics::N_PASSED); head = fmtS(tr(K::ProgNotePassed), q.who); sub = tr(K::ProgNotePassedSub); break;
+            case N_FR_PASSED: set(GL_SWAP, 0xe84f45, 0x7d1a13, BU_NONE, nsound::PASSED, haptics::N_PASSED); head = fmtS(tr(K::NoteFrPassed), q.who); sub = tr(K::NoteFrPassedSub); break;
+            case N_NEAR: gold(GL_UP, BU_SPARK, nsound::NEAR, haptics::N_NEAR); head = fmtN(tr(K::ProgNoteNear), q.extra); sub = string(tr(K::ProgLevel)) + " " + std::to_string((p ? p->level() : 1) + 1); break;
+            case N_FR_REQ: set(GL_FRIEND, 0xf0458a, 0x8c1848, BU_HEART, nsound::FRIEND, haptics::N_FRIEND); head = fmtS(tr(K::NoteFrReq), q.who); sub = tr(K::NoteFrReqSub); break;
+            case N_FR_OK: set(GL_CHECK, 0x2fb350, 0x14692b, BU_HEART, nsound::FRIEND_OK, haptics::N_FRIEND_OK); head = fmtS(tr(K::NoteFrOk), q.who); sub = tr(K::NoteFrOkSub); break;
+            case N_DUEL: set(GL_DUEL, 0xe5423a, 0x7d120b, BU_CLASH, nsound::DUEL, haptics::N_DUEL); head = fmtS(tr(K::NoteDuel), q.who); sub = tr(q.extra == 1 ? K::DuelStreakRule : K::DuelXpRule); break;
+            case N_DUEL_END: {
+                const int res = q.extra % 10;  // 0 perdi, 1 empate, 2 ganhei
+                if (res == 2) gold(GL_CUP, BU_CONFETTI, nsound::WIN, haptics::N_WIN); else if (res == 1) set(GL_DUEL, 0x7c7c8a, 0x3a3a46, BU_SPARK, nsound::FRIEND, haptics::N_FRIEND); else set(GL_DOWN, 0x8a7a6d, 0x453a32, BU_NONE, nsound::LOST, haptics::N_LOST);
+                head = fmtS(tr(res == 2 ? K::NoteDuelWon : res == 1 ? K::NoteDuelTie : K::NoteDuelLost), q.who);
+                sub = res == 2 ? fmtN(tr(K::NoteDuelInvite), prog::INVITER_XP) : string(tr(K::NoteDuelAgain));
+                break;
+            }
+            case N_SHARE: {  // who = nome + "\n" + título do vídeo
+                const size_t nl = q.who.find('\n');
+                set(GL_PLAY, 0xff2f4f, 0x8f0820, BU_SPARK, nsound::FRIEND, haptics::N_FRIEND); head = fmtS(tr(K::NoteShare), q.who.substr(0, nl));
+                sub = nl == string::npos ? string(tr(K::NoteShareSub)) : q.who.substr(nl + 1); break;
+            }
+            case N_REACT: {
+                static const K subs[4] = {K::ReactFire, K::ReactHeart, K::ReactStar, K::ReactGG}; const int e = std::clamp(q.extra, 0, 3);
+                if (e == 0) set(GL_FLAME, 0xff7a1a, 0x9c3200, BU_FIRE, nsound::REACT, haptics::N_REACT); else if (e == 1) set(GL_HEART, 0xf0458a, 0x8c1848, BU_HEART, nsound::REACT, haptics::N_REACT);
+                else if (e == 2) gold(GL_STAR, BU_GOLD, nsound::REACT, haptics::N_REACT); else set(GL_GG, 0x2fb350, 0x14692b, BU_CONFETTI, nsound::REACT, haptics::N_REACT);
+                head = fmtS(tr(K::NoteReact), q.who); sub = tr(subs[e]); break;
+            }
+            default: set(GL_CHEST, 0xe09a1a, 0x7a3b06, BU_GOLD, nsound::CHEST, haptics::N_CHEST); head = tr(K::ProgNoteChest); sub = tr(K::ProgChest); break;
+            }
+        }
+        return o;
+    }
     void drawToast(gfx::Gfx& g, i18n::Lang lang, double t) {
         if (!showing || !p) return;
         auto tr = [&](K k) { return i18n::get(lang, k); };
-        const uint64_t now = SDL_GetTicks(), el = now - cur.at, hold = holdMs(cur);
-        const float in = ui::fxOff() ? 1 : easeOut(float(el) / 280.f), out = ui::fxOff() ? (el > hold ? 0.f : 1.f) : clamp01(float(hold - std::min(el, hold)) / 300.f);
-        const float a = std::min(in, out);
-        if (a <= 0.01f) return;
-        const bool big = cur.season || cur.level > cur.oldLevel;
-        if (big) {
-            // Subiu de nível / saudação da data: faixa no alto, centralizada.
-            string title, sub;
-            Color c1 = ui::A1, c2 = ui::A2;
-            if (cur.season) {
-                const auto& s = prog::seasonInfo(cur.season);
-                title = s.greeting.get(lang); sub = tr(K::ProgDoubleXp); c1 = rgb(s.c1); c2 = rgb(s.c2);
-            } else {
-                title = string(tr(K::ProgLevelUp)) + "  " + tr(K::ProgLevel) + " " + std::to_string(cur.level);
-                const int r0 = prog::rankOf(cur.oldLevel), r1 = prog::rankOf(cur.level);
-                if (r1 != r0) sub = string(tr(K::ProgNewRank)) + ": " + prog::rankInfo(r1).name.get(lang);
-                if (sub.empty()) { string un = unlockedBetween(cur.oldLevel, cur.level, lang); if (!un.empty()) sub = string(tr(K::ProgUnlocked)) + ": " + un; }
-                if (sub.empty()) sub = "+" + std::to_string(cur.xp) + " " + tr(K::ProgXp);
-                const auto& rk = prog::rankInfo(r1); c1 = rgb(rk.c1); c2 = rgb(rk.c2);
-            }
-            const float tw = std::max(gfx::textWidth(g, ui::F_H2, title), gfx::textWidth(g, ui::F_SMALL, sub));
-            const float w = std::min(ui::W - 80, tw + 150), h = g.fonts[ui::F_H2].lineH + g.fonts[ui::F_SMALL].lineH + 34;
-            // Con el chip de nivel en la cabecera, el aviso sale debajo de él (y del cartel de nivel si está a la vista).
-            const bool under = chipVisible();
-            const bool banner = under && lvAt && SDL_GetTicks() - lvAt < 3400;
-            const float x = under ? std::min(chipX, ui::W - 20 - w) : (ui::W - w) / 2;
-            const float y = (under ? chipY + chipH + 10 + (banner ? g.fonts[ui::F_BODY].lineH + g.fonts[ui::F_SMALL].lineH + 38 : 0) : 22) - (1 - in) * 30;
-            gfx::shadow(g, x, y + 8, w, h, h / 2, 30, 0.6f * a);
-            gfx::rect(g, x, y, w, h, ui::alpha(ui::SURFACE, 0.97f * a), h / 2);
-            gfx::hgrad(g, x + h / 2, y, w - h, 3, ui::alpha(c1, a), ui::alpha(c2, a), 1.5f);
-            const float cx = x + h / 2 + 6, cy = y + h / 2;
-            if (cur.season) {
-                const auto& s = prog::seasonInfo(cur.season);
-                if (s.fx == prog::FX_BATS) pumpkin(g, cx, cy + 4, 22, a);
-                else if (s.fx == prog::FX_HEARTS) heart(g, cx, cy - 4, 15, ui::alpha(c1, a));
-                else if (s.fx == prog::FX_SNOW) star(g, cx, cy, 22, ui::alpha(rgb(0xffffff), a));
-                else if (s.fx == prog::FX_BALLOONS) balloon(g, cx, cy - 6, 15, ui::alpha(c1, a));
-                else star(g, cx, cy, 22, ui::alpha(c1, a));
-            } else emblem(g, cx, cy, h / 2 - 10, cur.level, t, a, false);
-            const float tx = x + h + 8;
-            gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, title, w - h - 30), tx, y + 14, ui::alpha(ui::TEXT, a));
-            gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, sub, w - h - 30), tx, y + 18 + g.fonts[ui::F_H2].lineH, ui::alpha(c2, a));
+        const uint64_t now = SDL_GetTicks(); if (now >= cur.until) return;
+        const float el = float(now - cur.at), hold = float(cur.until - cur.at);
+        if (!cur.season && cur.level > cur.oldLevel) {
+            const int r0 = prog::rankOf(cur.oldLevel), r1 = prog::rankOf(cur.level); string sub;
+            if (r1 != r0) sub = string(tr(K::ProgNewRank)) + ": " + prog::rankInfo(r1).name.get(lang);
+            if (sub.empty()) { string un = unlockedBetween(cur.oldLevel, cur.level, lang); if (!un.empty()) sub = string(tr(K::ProgUnlocked)) + ": " + un; }
+            if (sub.empty()) sub = "+" + std::to_string(cur.xp) + " " + tr(K::ProgXp);
+            const auto& rk = prog::rankInfo(r1);
+            drawLevelScene(g, cur.oldLevel, cur.level, tr(K::ProgLevelUp), sub, rgb(rk.c1), ui::mix(rgb(rk.c2), rgb(0x000000), .25f), el, hold, uint32_t(cur.at) | 1u, t);
             return;
         }
-        if (cur.notice()) { drawNotice(g, lang, t, a, in); return; }
-        const string amount = "+" + std::to_string(cur.xp) + " " + tr(K::ProgXp);
-        string why = tr(reasonKey(cur.why));
-        if (cur.why == prog::R_MUSIC && cur.item >= 10) {  // 7.1: juegos y combo de la Música
-            static const K mk[7] = {K::MusicXpCombo, K::MusicDiscover, K::MusicQuiz, K::MusicRadio, K::MusicAlbum, K::MusicWeekly, K::MusicWeekly};  // 15 reto, 16 cofre
-            why = tr(mk[std::min(cur.item - 10, 6)]);
-        }
-        if (cur.why == prog::R_PASS) why = fmtN(tr(K::ProgPassReward), cur.item);
-        if (cur.why == prog::R_MISSION && cur.item == 3) why = tr(K::ProgWhyMissionAll);
-        else if (cur.why == prog::R_ACHIEVE && cur.item >= 0) why = why + ": " + prog::achInfo(cur.item).name.get(lang);
-        const float h = std::max(56.f, g.fonts[ui::F_BODY].lineH + 26);
-        const float w = gfx::textWidth(g, ui::F_BODY, amount) + gfx::textWidth(g, ui::F_SMALL, why) + h + 48;
-        const float x = ui::W - w - 28 + (1 - in) * 60, y = 22;
-        gfx::shadow(g, x, y + 6, w, h, h / 2, 24, 0.5f * a);
-        gfx::rect(g, x, y, w, h, ui::alpha(ui::SURFACE, 0.97f * a), h / 2);
-        const float cx = x + h / 2, cy = y + h / 2;
-        if (cur.why == prog::R_ACHIEVE && cur.item >= 0) circle(g, cx, cy, h / 2 - 8, ui::alpha(rgb(prog::achInfo(cur.item).color), a));
-        else if (cur.why == prog::R_MISSION) circle(g, cx, cy, h / 2 - 8, ui::alpha(rgb(0x34d399), a));
-        else circle(g, cx, cy, h / 2 - 8, ui::alpha(rgb(0xffd23f), a));
-        if (cur.why == prog::R_MISSION) check(g, cx, cy, h / 2 - 16, ui::alpha(rgb(0xffffff), a));
-        else if (cur.why == prog::R_ACHIEVE && cur.item >= 0) achIcon(g, cur.item, cx, cy, (h / 2 - 8) * 0.5f, ui::alpha(rgb(0xffffff), a), ui::alpha(rgb(prog::achInfo(cur.item).color), a), 0);
-        else star(g, cx, cy, h / 2 - 15, ui::alpha(rgb(0xffffff), a));
-        float tx = x + h + 4;
-        tx += gfx::text(g, ui::F_BODY, amount, tx, cy - g.fonts[ui::F_BODY].lineH / 2, ui::alpha(rgb(0xffd23f), a)) + 12;
-        gfx::text(g, ui::F_SMALL, why, tx, cy - g.fonts[ui::F_SMALL].lineH / 2, ui::alpha(ui::MUTED, a));
+        Look k = look(cur, lang);
+        if (k.card.xp > 0) k.card.shownXp = shownXp(now);
+        if (cur.plain() && cur.extra > 1) { k.card.times = cur.extra; k.card.timesAge = float(now - xpGainAt); k.card.burstAge = float(now - xpBurstAt); k.card.seed = uint32_t(xpBurstAt) | 1u; if (cur.extra > 4) k.card.burst = BU_GOLD; }
+        else if (k.card.glyph == GL_CHEST) k.card.burstAge = el - (ui::reduced() ? 0 : LAND_MS) - 400; else if (k.card.burst == BU_CLASH) k.card.burstAge = el - LAND_MS - 200;
+        if (k.card.burstAge < 0 && (k.card.glyph == GL_CHEST || k.card.burst == BU_CLASH)) k.card.burst = BU_NONE;
+        const float bottom = ui::H - 40 - noticeLift; drawCard(g, k.card, el, hold, bottom, t);
+        noticeTop = bottom - cardHeight(g, k.card); noticeDrawnAt = now;
     }
+#ifndef __XSDK__
+    // Pruebas en la PC (XT_NOTICE=n): pone en la cola un aviso de muestra de cada tipo.
+    void demo(int n) {
+        if (n < 21) { queue.clear(); showing = false; }
+        auto xp = [&](prog::Reason w, int v, int item = -1) { Toast t; t.xp = v; t.why = w; t.item = item; queue.push_back(t); };
+        auto why = [&](prog::Reason w, int item) { Toast t; t.why = w; t.item = item; queue.push_back(t); };
+        switch (n) {
+        case 0: xp(prog::R_VIDEO, 10); break; case 1: xp(prog::R_MISSION, 60, 0); break; case 2: xp(prog::R_ACHIEVE, 25, 3); break; case 3: xp(prog::R_PASS, 10, 4); break;
+        case 4: noteUI(N_CHEST); break; case 5: { Toast t; t.xp = 60; t.oldLevel = 29; t.level = 30; queue.push_back(t); break; }
+        case 6: noteUI(N_NEAR, 40); break; case 7: why(prog::R_SHIELD, 0); break; case 8: why(prog::R_LOST, 12); break; case 9: noteUI(N_FR_REQ, 0, "Leo"); break; case 10: noteUI(N_FR_OK, 0, "Valeria"); break;
+        case 11: noteUI(N_REACT, 0, "Nico"); break; case 12: noteUI(N_DUEL, 0, "Diego"); break; case 13: noteUI(N_DUEL_END, 2, "Diego"); break; case 14: noteUI(N_PASSED, 0, "Valeria"); break;
+        case 15: { Toast t; t.season = prog::S_CHRISTMAS; queue.push_back(t); break; } case 16: noteUI(N_LEAGUE_UP, 2); break; case 17: noteUI(N_LEAGUE_DOWN, 1); break; case 18: noteUI(N_SHARE, 0, "Sofia\nLo mejor de la semana"); break;
+        case 19: noteUI(N_REACT, 1, "Nico"); break; case 20: noteUI(N_REACT, 3, "Nico"); break;
+        case 21: if (!p->events.empty()) break; { prog::Event e{}; e.xp = 10; e.why = prog::R_VIDEO; p->events.push_back(e); } break;  // premios seguidos
+        default: break;
+        }
+    }
+#endif
 
     // -1 play (vídeo recomendado), 0 fogo, 1 coração, 2 estrela, 3 "GG".
     static void reactIcon(gfx::Gfx& g, int r, float cx, float cy, float s, Color c, float a, double t) {
@@ -1462,82 +1490,6 @@ struct ProgressUI {
         }
     }
     static string fmtS(const char* f, const string& v) { char b[200]; std::snprintf(b, sizeof(b), f, v.c_str()); return b; }
-    // Aviso com título e subtítulo (protetor, racha perdida, liga, prêmio do passe, falta pouco para o nível).
-    void drawNotice(gfx::Gfx& g, i18n::Lang lang, double t, float a, float in) {
-        auto tr = [&](K k) { return i18n::get(lang, k); };
-        string head, sub; Color c = rgb(0xffd23f); int icon = 0;  // 0 estrela, 1 escudo, 2 chama, 3 liga, 4 baú, 5 moldura
-        switch (cur.why) {
-        case prog::R_SHIELD:
-            icon = 1; c = rgb(0x38bdf8);
-            head = tr(cur.item > 0 ? K::ProgNoteShieldUsed : K::ProgNoteShieldGot);
-            sub = string(tr(K::ProgShields)) + ": " + std::to_string(p->shields) + " / " + std::to_string(prog::MAX_SHIELDS);
-            break;
-        case prog::R_LOST: icon = 2; c = rgb(0xff7a00); head = fmtN(tr(K::ProgNoteLost), cur.item); sub = tr(K::ProgNoteLostSub); break;
-        case prog::R_PASS: {
-            const int rw = prog::passReward(cur.item);
-            head = fmtN(tr(K::ProgPassReward), cur.item); c = rgb(0xc084fc);
-            if (rw == prog::PR_FRAME) { icon = 5; sub = string(tr(K::ProgUnlocked)) + ": " + prog::frameInfo(prog::monthFrame(p->date.m)).name.get(lang); }
-            else if (rw == prog::PR_SHIELD) { icon = 1; sub = tr(K::ProgNoteShieldGot); }
-            else { icon = 4; sub = fmtN(tr(K::ProgChestExtra), p->chestKeys); }
-            break;
-        }
-        default:
-            switch (cur.item) {
-            case N_LEAGUE_UP: case N_LEAGUE_DOWN: {
-                const auto& lg = prog::leagueInfo(cur.extra);
-                icon = 3; c = rgb(lg.c2);
-                head = fmtS(tr(cur.item == N_LEAGUE_UP ? K::ProgNoteUp : K::ProgNoteDown), lg.name.get(lang)); sub = tr(K::ProgNoteLeagueSub);
-                break;
-            }
-            case N_PASSED: icon = 3; c = rgb(0xff5a52); head = fmtS(tr(K::ProgNotePassed), cur.who); sub = tr(K::ProgNotePassedSub); break;
-            case N_NEAR: icon = 0; head = fmtN(tr(K::ProgNoteNear), cur.extra); sub = string(tr(K::ProgLevel)) + " " + std::to_string(p->level() + 1); break;
-            case N_FR_REQ: icon = 6; c = rgb(0xff4d8d); head = fmtS(tr(K::NoteFrReq), cur.who); sub = tr(K::NoteFrReqSub); break;
-            case N_FR_OK: icon = 6; c = rgb(0x34c759); head = fmtS(tr(K::NoteFrOk), cur.who); sub = tr(K::NoteFrOkSub); break;
-            case N_DUEL: icon = cur.extra == 1 ? 2 : 0; c = cur.extra == 1 ? rgb(0xff7a00) : rgb(0xffd23f); head = fmtS(tr(K::NoteDuel), cur.who); sub = tr(cur.extra == 1 ? K::DuelStreakRule : K::DuelXpRule); break;
-            case N_DUEL_END: {
-                const int res = cur.extra % 10;  // 0 perdi, 1 empate, 2 ganhei
-                icon = 3; c = res == 2 ? rgb(0xffd23f) : res == 1 ? ui::MUTED : rgb(0xff4d8d);
-                head = fmtS(tr(res == 2 ? K::NoteDuelWon : res == 1 ? K::NoteDuelTie : K::NoteDuelLost), cur.who);
-                sub = res == 2 ? fmtN(tr(K::NoteDuelInvite), prog::INVITER_XP) : string(tr(K::NoteDuelAgain));
-                break;
-            }
-            case N_SHARE: {  // who = nome + "\n" + título do vídeo
-                const size_t nl = cur.who.find('\n');
-                icon = 7; c = rgb(0xff1f4b); head = fmtS(tr(K::NoteShare), cur.who.substr(0, nl));
-                sub = nl == string::npos ? string(tr(K::NoteShareSub)) : cur.who.substr(nl + 1); break;
-            }
-            case N_REACT: {
-                static const K subs[4] = {K::ReactFire, K::ReactHeart, K::ReactStar, K::ReactGG};
-                icon = 8 + std::clamp(cur.extra, 0, 3); c = cur.extra == 0 ? rgb(0xff7a00) : cur.extra == 1 ? rgb(0xff4d8d) : cur.extra == 2 ? rgb(0xffd23f) : rgb(0x34c759);
-                head = fmtS(tr(K::NoteReact), cur.who); sub = tr(subs[std::clamp(cur.extra, 0, 3)]); break;
-            }
-            case N_FR_PASSED: icon = 3; c = rgb(0xff5a52); head = fmtS(tr(K::NoteFrPassed), cur.who); sub = tr(K::NoteFrPassedSub); break;
-            default: icon = 4; head = tr(K::ProgNoteChest); sub = tr(K::ProgChest); break;
-            }
-        }
-        const float bH = g.fonts[ui::F_BODY].lineH, sH = g.fonts[ui::F_SMALL].lineH, h = bH + sH + 30;
-        const float w = std::min(ui::W - 80.f, std::max(gfx::textWidth(g, ui::F_BODY, head), gfx::textWidth(g, ui::F_SMALL, sub)) + h + 44);
-        const float x = ui::W - w - 28 + (1 - in) * 60, y = 22;
-        gfx::shadow(g, x, y + 6, w, h, 22, 24, 0.5f * a);
-        gfx::rect(g, x, y, w, h, ui::alpha(ui::SURFACE, 0.97f * a), 22);
-        gfx::rect(g, x + 0.5f, y + 0.5f, 4, h - 1, ui::alpha(c, a), 2);
-        const float cx = x + h / 2 + 4, cy = y + h / 2, r = h / 2 - 10;
-        circle(g, cx, cy, r, ui::alpha(ui::mix(ui::SURFACE2, c, 0.3f), a));
-        switch (icon) {
-        case 1: shieldIcon(g, cx, cy, r * 0.62f, ui::alpha(c, a), ui::alpha(ui::mix(c, rgb(0xffffff), 0.45f), a)); break;
-        case 2: flame(g, cx, cy + 2, r * 0.55f, ui::alpha(c, a), ui::alpha(rgb(0xffd23f), a), ui::reduced() ? 0 : t); break;
-        case 3: trophy(g, cx, cy + 2, r * 0.6f, ui::alpha(c, a), ui::alpha(ui::SURFACE2, a)); break;
-        case 4: chestIcon(g, cx, cy + 2, r * 0.5f, rgb(0xb45309), rgb(0xfbbf24), 0, a); break;
-        case 5: frameRing(g, prog::monthFrame(p->date.m), cx, cy, r * 0.55f, t, a); circle(g, cx, cy, r * 0.55f, ui::alpha(ui::SURFACE2, a)); break;
-        case 6: heart(g, cx, cy, r * 0.5f, ui::alpha(c, a)); break;
-        case 7: case 8: case 9: case 10: case 11: reactIcon(g, icon == 7 ? -1 : icon - 8, cx, cy, r * 0.55f, c, a, t); break;
-        default: star(g, cx, cy, r * 0.6f, ui::alpha(c, a)); break;
-        }
-        const float tx = x + h + 10;
-        gfx::text(g, ui::F_BODY, gfx::ellipsize(g, ui::F_BODY, head, w - h - 26), tx, y + 14, ui::alpha(ui::TEXT, a));
-        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, sub, w - h - 26), tx, y + 18 + bH, ui::alpha(c, a));
-    }
-
     // ----- Baú diário -----
     bool chestDue() const { return p && p->chestReady() && !chestAsked && !chestOpen && !welcomeOpen && !welcomePending; }
     void showChest() { chestOpen = true; chestAsked = true; chestPhase = 0; chestHits = 0; chestHitAt = 0; chestAt = SDL_GetTicks(); play(uisound::UPD_FOUND); }

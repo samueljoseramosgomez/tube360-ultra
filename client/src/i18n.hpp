@@ -603,7 +603,7 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SettingVibration, "Controller vibration", "Vibração do controle", "Vibración del mando") \
   X(SettingVibrationHelp, "How strong the controller vibrates. Turning it off saves battery.", "A força da vibração do controle. Desligada, poupa bateria.", "Con qué fuerza vibra el mando. Desactivada ahorra batería.") \
   X(SettingVibrationScope, "Vibrate with", "Vibrar com", "Vibrar con") \
-  X(SettingVibrationScopeHelp, "Special moments: chest, new level, challenges, phone. Thumbnails adds moving between videos; Menus and video, every button; Beat, the rhythm in YT Music.", "Momentos especiais: baú, novo nível, desafios, celular. Miniaturas soma passar entre vídeos; Menus e vídeo, cada botão; Ritmo, a batida no YT Music.", "Momentos especiales: cofre, nivel, retos, teléfono. Miniaturas suma pasar entre videos; Menús y video, cada botón; Ritmo, el compás en YT Music.") \
+  X(SettingVibrationScopeHelp, "Special moments: notifications, chest, new level, phone. Thumbnails adds moving between videos; Menus and video, every button; Beat, the rhythm in YT Music.", "Momentos especiais: avisos, baú, novo nível, celular. Miniaturas soma passar entre vídeos; Menus e vídeo, cada botão; Ritmo, a batida no YT Music.", "Momentos especiales: avisos, cofre, nivel, teléfono. Miniaturas suma pasar entre videos; Menús y video, cada botón; Ritmo, el compás en YT Music.") \
   X(VibrateSpecial, "Special moments", "Momentos especiais", "Momentos especiales") \
   X(VibrateThumbs, "Thumbnails", "Miniaturas", "Miniaturas") \
   X(VibrateMenus, "Menus and video", "Menus e vídeo", "Menús y video") \
@@ -631,6 +631,10 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(ReportFailed, "It could not be sent. Check the internet connection, or try later: up to 5 reports a day.", "Não foi possível enviar. Verifique a internet ou tente mais tarde: até 5 relatórios por dia.", "No se pudo enviar. Revisa la conexión a internet o prueba más tarde: hasta 5 informes al día.") \
   X(SettingErrorReports, "Reports and usage count", "Relatórios e contagem de uso", "Informes y conteo de uso") \
   X(SettingUiSounds, "Navigation sounds", "Sons de navegação", "Sonidos de navegación") \
+  X(SettingNoticeSound, "Notification sound", "Som dos avisos", "Sonido de los avisos") \
+  X(SettingNoticeSoundHelp, "Sound of XP, achievements, friends and league. It uses every speaker of the mode chosen in Surround sound.", "Som de EXP, conquistas, amigos e liga. Usa todos os alto-falantes do modo escolhido em Som envolvente.", "Suena con la EXP, los logros, los amigos y la liga. Usa todos los altavoces del modo elegido en Sonido envolvente.") \
+  X(SoundCrystal, "Crystal", "Cristal", "Cristal") \
+  X(SoundArcade, "Arcade", "Arcade", "Arcade") \
   X(SoundClassic, "Classic", "Clássico", "Clásico") \
   X(SoundBubble, "Bubble", "Bolha", "Burbuja") \
   X(SettingSelector, "Selector style", "Estilo do seletor", "Estilo del selector") \

@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <string>
 #include "haptics.hpp"
+#include "notice_sound.hpp"
 #include "i18n.hpp"
 #include "playback_mode.hpp"
 #include "sponsorblock.hpp"
@@ -30,6 +31,8 @@ struct Settings {
   bool hideShorts = false, errorReports = true, detailedReports = false;  // 8.0.3: dados mais específicos só se o usuário ligar
   bool pcKeyboard = false;  // teclado da busca: false = ABC, true = como o de PC (QWERTY)
   bool progressOn = true; int pauseFrom = 0, pauseTo = 0;  // 8.0.1: EXP, racha, cofre, ranking e avisos; dias em que ficou desligado (a racha não conta esses dias)
+  bool noticeSet = false;
+  int noticeSound = nsound::BUBBLE;  // sonido de los avisos (nsound::Theme); quien tenía los sonidos en "off" sigue en silencio
   int vibration = haptics::STRONG;  // vibração do controle: haptics::Level (0 desligada, 1 suave, 2 média, 3 intensa, 4 ultra)
   int vibrationScope = haptics::MENUS;  // o que vibra (haptics::Scope)
   int monitor = 0;  // monitor de rendimento: 0 desligado, 1 compacto, 2 completo, 3 mini
@@ -128,13 +131,14 @@ struct Settings {
           const char* names[] = {"classic","android","glass","minimal","x360","neon"};
           for (int i = 0; i < 6; ++i) if (val == names[i]) playerBar = i;
         }
+        else if (key == "notice_sound") { noticeSound = nsound::themeFrom(val.c_str()); noticeSet = true; }
         else if (key == "vibration") vibration = haptics::levelFrom(val.c_str());
         else if (key == "vibration_scope") vibrationScope = haptics::scopeFrom(val.c_str());
         else if (key == "monitor") monitor = val == "mini" ? 3 : val == "full" ? 2 : val == "compact" ? 1 : 0;
         else if (key == "clock") clock12 = val == "12h";
         else if (key == "screensaver") { const int m = std::atoi(val.c_str()); if (val == "off") saver = 0; else if (m == 2 || m == 5 || m == 10 || m == 15) saver = m; }
         else if (key == "animations") animations = val == "always" ? 0 : val == "reduced" ? 2 : val == "off" ? 3 : 1;  // "full" antigo = automáticas
-        else if (key == "ui_sounds") uiSounds = val == "off" ? 0 : val == "bubble" ? 2 : 1;
+        else if (key == "ui_sounds") { uiSounds = val == "off" ? 0 : val == "bubble" ? 2 : 1; if (!uiSounds && !noticeSet) noticeSound = nsound::OFF; }
         else if (key == "video_mode") videoMode = playback::modeFromName(val.c_str());
         else if (key == "audio_preference") originalAudio = val != "interface";
         else if (key == "captions") captions = val == "on";
@@ -193,6 +197,7 @@ struct Settings {
     { static const char* const lv[3] = {"classic", "normal", "intense"}; ok = ok && std::fprintf(f, "surround_level=%s\nspk_center=%d\nspk_rear=%d\nspk_sub=%d\n", lv[std::clamp(surroundLevel, 0, 2)], spkCenter, spkRear, spkSub) > 0; }
     ok = ok && std::fprintf(f,"audio_channels=%s\n",surround == 3 ? "5.1" : surround == 2 ? "3d" : surround == 1 ? "wide" : "stereo") > 0;
     ok = ok && std::fprintf(f,"volume=%d\nfps=%d\nseen_build=%u\n",volume,fps,seenBuild) > 0;
+    ok = ok && std::fprintf(f,"notice_sound=%s\n",nsound::themeName(noticeSound)) > 0;
     ok = ok && std::fprintf(f,"vibration=%s\n",haptics::levelName(vibration)) > 0;
     ok = ok && std::fprintf(f,"vibration_scope=%s\n",haptics::scopeName(vibrationScope)) > 0;
     ok = ok && std::fprintf(f,"monitor=%s\n",monitor == 3 ? "mini" : monitor == 2 ? "full" : monitor == 1 ? "compact" : "off") > 0;

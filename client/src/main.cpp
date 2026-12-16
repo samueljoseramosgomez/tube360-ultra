@@ -3874,7 +3874,8 @@ int run(int argc, char** argv) {
   int railLastSel = -1; uint64_t railSelAt = 0;  // onda vermelha ao chegar em um item
   PlayerExtras extras; extras.init();
   sponsorblock::Worker sponsorWorker; sponsorWorker.init();
-  uisound::Player uiSound; uiSound.theme = settings.uiSounds; uiSound.init(settings.surround); updateUI.sound = &uiSound; updateUI.rewardXp = prog::UPDATE_XP;
+  uisound::Player uiSound; uiSound.theme = settings.uiSounds; uiSound.init(settings.surround);
+  nsound::Player noticeSound; noticeSound.theme = settings.noticeSound; noticeSound.init(settings.surround); updateUI.sound = &uiSound; updateUI.rewardXp = prog::UPDATE_XP;
   ui::fxSetting = settings.animations;
   ui::rgbSelector = settings.rgbSelector; ui::playerBar = settings.playerBar; ui::androidColor = settings.androidColor; ultraStyle = settings.ultraStyle;
   uint64_t playerBarAt = 0;  // pulo da prévia ao trocar de estilo
@@ -3921,7 +3922,7 @@ int run(int argc, char** argv) {
   // estilo Android; 28 é o próprio layout. settingsRow = -1 enquanto se escolhe um grupo (categorias/mosaico).
   enum { SET_GROUPS = 8 };
   auto settingsGroupRows = [&](int gi) {
-    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8,57,56},{2,12,10,15,6,34,35,36},{24,49,50,51,52,53,30,18,3,13,4},{26,1,7,55,54,11,58,59},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,48,38,39,41}};
+    static const std::vector<int> base[SET_GROUPS] = {{0,33,5,14,8,57,56},{2,12,10,15,6,34,35,36},{24,49,50,51,52,53,30,18,60,3,13,4},{26,1,7,55,54,11,58,59},{25,20,27,19,47,21,28},{9,29,23,31,32},{22,16,17,37},{40,43,44,45,46,42,48,38,39,41}};
     std::vector<int> rows;
     for (int i : base[std::clamp(gi,0,SET_GROUPS-1)]) {
       if (i == 33 && !settings.progressOn) continue;  // vincular Xbox junta o progresso
@@ -4038,7 +4039,7 @@ int run(int argc, char** argv) {
   };
   auto homeStripOn = [&]() { return !inResults && settings.progressOn && ((progress.active && progress.welcomed) || (!progress.active && !account.signedIn() && accountKnown)); };
   rank::Client rankNet; rankNet.start(assets, "");
-  progui::ProgressUI progressUI; progressUI.p = &progress; progressUI.net = &rankNet; progressUI.sound = &uiSound; progressUI.version = updates::appVersion; progressUI.guest = &guest; progressUI.off = !settings.progressOn;
+  progui::ProgressUI progressUI; progressUI.p = &progress; progressUI.net = &rankNet; progressUI.sound = &uiSound; progressUI.notes = &noticeSound; progressUI.version = updates::appVersion; progressUI.guest = &guest; progressUI.off = !settings.progressOn;
 #ifndef __XSDK__
   if (const char* gt = std::getenv("XT_GUEST_TOAST")) progressUI.guestGain(std::atoi(gt));  // testes no PC: aviso de EXP sem salvar
 #endif
@@ -4766,6 +4767,8 @@ int run(int argc, char** argv) {
       if (e.type == SDL_EVENT_TEXT_INPUT && screen == SEARCH && !searchUI.filterOpen && query.size()+std::strlen(e.text.text)<=256) { query += e.text.text; searchUI.typed = e.text.text; }
 #endif
     }
+    noticeSound.theme = settings.noticeSound; noticeSound.layout = std::clamp(settings.surround, 0, 3);
+    { auto db = [](int v) { return std::pow(10.f, v / 20.f); }; noticeSound.levels = {db(settings.spkCenter), db(settings.spkRear), db(settings.spkSub)}; }
     haptics::level = settings.vibration; haptics::scope = settings.vibrationScope; haptics::pump(now);
     stickX = stickY = 0;
 #ifndef __XSDK__
@@ -4957,6 +4960,12 @@ int run(int argc, char** argv) {
         Video v; v.id = progressUI.playVideo; v.title = progressUI.playTitle; progressUI.playVideo.clear(); progressUI.open = false;
         LOG("recomendado: abrindo %s", v.id.c_str()); requestVideo(v);
       }
+#ifndef __XSDK__
+      { static const char* show = std::getenv("XT_NOTICE"); static const uint64_t every = std::getenv("XT_NOTICE_MS") ? std::strtoull(std::getenv("XT_NOTICE_MS"), nullptr, 10) : 4800; static uint64_t at = 0;  // pruebas en la PC: "3,7,21"
+        if (static const char* tt = std::getenv("XT_TOAST"); tt && now > 6000) { toast = *tt == '!' ? i18n::get(settings.lang, i18n::Key::SaveFailed) : tt; toastUntil = now + 2600; tt = nullptr; }
+        if (show && *show && now > 6000 && (!at || now - at > every)) { at = now; progressUI.demo(std::atoi(show)); while (*show && *show != ',') ++show; if (*show) ++show; } }
+#endif
+      progressUI.noticeLift = screen == SETTINGS && display::layout(g.extent.width, g.extent.height, settings.textSize, gfx::outputAspect()).fontScale > 1.05f ? 80.f : 0.f;  // con texto grande la ayuda ocupa todo el ancho
       progressUI.pump(screen != PLAYER && introMode != 1 && !usbNotice.open && !thanksUI.open && !progressUI.welcomeOpen && !progressUI.chestOpen, progressUI.chipVisible());
       progressUI.sync();
       progress.tick(now);
@@ -6217,6 +6226,7 @@ int run(int argc, char** argv) {
         playerBarAt=now;  // a prévia "pula" a cada troca
         if (settings.surround==audio::SURROUND51) { toast=tr(K::SurroundOnToast); toastUntil=now+6000; }
         if (settings.surround==audio::HEADPHONES) { toast=tr(K::Surround3DToast); toastUntil=now+6000; }
+        noticeSound.layout=std::clamp(settings.surround,0,3); noticeSound.play(nsound::ACHIEVE, 0, .12f);  // da la vuelta por los altavoces del modo elegido
         LOG("audio: modo %d",settings.surround);
       }
       if (settingsRow==25 && (direction || in.hit(Input::A))) {  // estilo do selo ULTRA; a entrada repete na hora
@@ -6239,6 +6249,11 @@ int run(int argc, char** argv) {
       if (settingsRow==18 && (direction || in.hit(Input::A))) {
         // Desativado -> Clássico -> Bolha; o novo tema toca na hora como prévia.
         settings.uiSounds=(settings.uiSounds+(direction<0 ? 2 : 1))%3; uiSound.theme=settings.uiSounds; playerBarAt=now; saveSettings();
+      }
+      if (settingsRow==60 && (direction || in.hit(Input::A))) {  // cada estilo suena al elegirlo, en el modo envolvente de ahora
+        settings.noticeSound=(settings.noticeSound+(direction<0 ? nsound::THEMES-1 : 1))%nsound::THEMES; noticeSound.theme=settings.noticeSound;
+        noticeSound.play(nsound::ACHIEVE, 0, .01f); if (settings.noticeSound) haptics::play(haptics::N_ACHIEVE);
+        playerBarAt=now; saveSettings(); LOG("avisos: sonido %s",nsound::themeName(settings.noticeSound));
       }
       if (settingsRow==58 && (direction || in.hit(Input::A))) {  // ao trocar, o controle mostra como se sente
         settings.vibration=(settings.vibration+(direction<0 ? haptics::LEVELS-1 : 1))%haptics::LEVELS; haptics::level=settings.vibration;
@@ -7526,7 +7541,7 @@ int run(int argc, char** argv) {
       glow();
       // Configurações agrupadas: abas LB/RB (0), categorias + detalhe (1) ou mosaico de cartões (2). Tudo com mola,
       // entrada em cascata, pulso ao apertar A e ícones animados; com Animações desligadas tudo vai direto ao destino.
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons,K::SettingMusicMini,K::SettingSurroundLevel,K::SettingSpeakerTest,K::SettingSpkCenter,K::SettingSpkRear,K::SettingSpkSub,K::SettingProgress,K::SettingKeyboard,K::SettingReport,K::SettingDetailed,K::SettingVibration,K::SettingVibrationScope};
+      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingUiSounds,K::SettingSelector,K::SettingPlayerBar,K::SettingAnimations,K::SettingCache,K::SettingMonitor,K::SettingSurround,K::SettingUltra,K::SettingIntro,K::SettingAndroidColor,K::SettingLayout,K::SettingFps,K::SettingVolume,K::SettingSaver,K::SettingClock,K::SettingLinkXbox,K::SettingSeekPreview,K::SettingMostWatched,K::SettingHintStyle,K::SettingRecap,K::SettingMusicLevel,K::SettingMusicFade,K::SettingMusicVisual,K::SettingMusicSync,K::SettingMusicButtons,K::SettingVisBars,K::SettingVisAura,K::SettingVisPulse,K::SettingVisEq,K::SettingMenuIcons,K::SettingMusicMini,K::SettingSurroundLevel,K::SettingSpeakerTest,K::SettingSpkCenter,K::SettingSpkRear,K::SettingSpkSub,K::SettingProgress,K::SettingKeyboard,K::SettingReport,K::SettingDetailed,K::SettingVibration,K::SettingVibrationScope,K::SettingNoticeSound};
       static const K groupNames[SET_GROUPS] = {K::GroupAccount,K::GroupPlayback,K::GroupSound,K::GroupHome,K::GroupLook,K::GroupDisplay,K::GroupStorage,K::GroupYtMusic};
       static const Color groupColors[SET_GROUPS] = {rgb(0x3b82f6),rgb(0xef4444),rgb(0xf59e0b),rgb(0x22c55e),rgb(0xa855f7),rgb(0x06b6d4),rgb(0x64748b),rgb(0xff2d55)};
       const int layout = std::clamp(settings.settingsLayout, 0, 2);
@@ -7557,6 +7572,7 @@ int run(int argc, char** argv) {
         if (i==32) return std::string(tr(settings.clock12 ? K::Clock12 : K::Clock24));
         if (i==33) return std::string(tr(!progress.active ? K::LinkXboxSignIn : progress.linked ? K::LinkXboxOn : K::LinkXboxOff));
         if (i==34) return std::string(tr(settings.seekPreview ? K::SettingOn : K::SettingOff));
+        if (i==60) { const K names[]={K::SettingOff,K::SoundCrystal,K::SoundBubble,K::SoundArcade}; return std::string(tr(names[std::clamp(settings.noticeSound,0,3)])); }
         if (i==59) return std::string(tr(settings.vibrationScope==haptics::SPECIAL ? K::VibrateSpecial : settings.vibrationScope==haptics::THUMBS ? K::VibrateThumbs : settings.vibrationScope==haptics::MUSIC ? K::VibrateMusic : K::VibrateMenus));
         if (i==58) { const K names[]={K::SettingOff,K::VibrationSoft,K::VibrationMedium,K::VibrationStrong,K::VibrationUltra}; return std::string(tr(names[std::clamp(settings.vibration,0,4)])); }
         if (i==57) return std::string(tr(settings.detailedReports ? K::SettingOn : K::SettingOff));
@@ -7838,7 +7854,7 @@ int run(int argc, char** argv) {
 
       // ---- Ajuda e botões.
       if (listActive) {
-        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==54 ? K::SettingProgressHelp : settingsRow==55 ? K::SettingKeyboardHelp : settingsRow==56 ? K::SettingReportHelp : settingsRow==59 ? K::SettingVibrationScopeHelp : settingsRow==58 ? K::SettingVibrationHelp : settingsRow==57 ? K::SettingDetailedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==48 ? K::MusicMiniHelp : settingsRow==49 ? K::SurroundLevelHelp : settingsRow==50 ? K::SpeakerTestHelp : settingsRow>=51 && settingsRow<=53 ? K::SpkLevelHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+        K help=settingsRow==16 || settingsRow==17?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==21 ? K::AnimationsHelp : settingsRow==22 ? K::CacheHelp : settingsRow==23 ? K::MonitorHelp : settingsRow==25 ? K::UltraHelp : settingsRow==26 ? K::IntroHelp : settingsRow==28 ? K::LayoutHelp : settingsRow==29 ? (FPS_RATE_COUNT > 3 ? K::FpsHelp : K::FpsHelpXbox) : settingsRow==30 ? K::VolumeHelp : settingsRow==31 ? K::SaverHelp : settingsRow==32 ? K::ClockHelp : settingsRow==33 ? K::LinkXboxHelp : settingsRow==34 ? K::SeekPreviewHelp : settingsRow==35 ? K::MostWatchedHelp : settingsRow==54 ? K::SettingProgressHelp : settingsRow==55 ? K::SettingKeyboardHelp : settingsRow==56 ? K::SettingReportHelp : settingsRow==60 ? K::SettingNoticeSoundHelp : settingsRow==59 ? K::SettingVibrationScopeHelp : settingsRow==58 ? K::SettingVibrationHelp : settingsRow==57 ? K::SettingDetailedHelp : settingsRow==36 ? K::HintStyleHelp : settingsRow==37 ? K::RecapHelp : settingsRow==38 ? K::MusicLevelHelp : settingsRow==39 ? K::MusicFadeHelp : settingsRow==40 ? K::MusicVisualHelp : settingsRow==41 ? K::MusicSyncHelp : settingsRow==42 ? K::MusicButtonsHelp : settingsRow==43 ? K::VisBarsHelp : settingsRow==44 ? K::VisAuraHelp : settingsRow==45 ? K::VisPulseHelp : settingsRow==46 ? K::VisEqHelp : settingsRow==48 ? K::MusicMiniHelp : settingsRow==49 ? K::SurroundLevelHelp : settingsRow==50 ? K::SpeakerTestHelp : settingsRow>=51 && settingsRow<=53 ? K::SpkLevelHelp : settingsRow==47 ? K::MenuIconsHelp : settingsRow==24 ? (settings.surround==audio::SURROUND51 ? K::SurroundHelp : settings.surround==audio::HEADPHONES ? K::Surround3DHelp : settings.surround==audio::WIDE ? K::SurroundWideHelp : K::SurroundStereoHelp) : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
         float hy=ui::large ? 608 : 610;
         for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
         float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
@@ -7859,7 +7875,7 @@ int run(int argc, char** argv) {
       // ---- Painel da direita quando a linha não tem prévia própria: ícone do grupo, nome e valor; na linha do
       // layout, uma miniatura animada dos três desenhos.
       static const bool hasPreview[49] = {0,1,1,0,0,1,1,1,1,1,0,1,1,0,0,1,0,0,1,1,1,1,1,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
-      if (listActive && (settingsRow == 54 || settingsRow == 55 || settingsRow == 56 || settingsRow == 57 || settingsRow == 58 || settingsRow == 59 || (settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]))) {
+      if (listActive && (settingsRow == 54 || settingsRow == 55 || settingsRow == 56 || settingsRow == 57 || settingsRow == 58 || settingsRow == 59 || settingsRow == 60 || (settingsRow >= 0 && settingsRow < 49 && !hasPreview[settingsRow]))) {
         float e = since(std::max(setEnterAt, playerBarAt), 60, 260), ph = PW * 720 / 1280 + 38, py = listY + (1 - e) * 14;
         gfx::rect(g, PX, py, PW, ph, ui::alpha(rgb(0x0b0b0d), e), 18);
         gfx::rect(g, PX - 1, py - 1, PW + 2, ph + 2, ui::alpha(rgb(0x2a2a31), e * .6f), 19);
@@ -7936,6 +7952,22 @@ int run(int argc, char** argv) {
           }
           gfx::text(g, ui::F_SMALL, tr(K::PreviewLabel), PX + 16, py + ph - 32, ui::alpha(ui::MUTED, e));
           gfx::text(g, ui::F_SMALL, valueOf(23), PX + PW - 16, py + ph - 32, ui::alpha(ui::TEXT, e), 2);
+        } else if (settingsRow == 60) {  // la sala vista desde arriba: el sonido da la vuelta por los altavoces del modo elegido
+          const bool on = settings.noticeSound != nsound::OFF, calm = ui::reduced(); const float tt = float(t), cx = PX + PW / 2, cy = py + (ph - 34) / 2, R = std::min(PW * .3f, (ph - 92) / 2), turn = calm ? -.6f : tt * 1.9f;
+          const Color tint = settings.noticeSound == nsound::CRYSTAL ? rgb(0x7dd3fc) : settings.noticeSound == nsound::ARCADE ? rgb(0x4ade80) : rgb(0xc084fc), dim = rgb(0x3f3f46);
+          if (on && !calm) for (int k = 0; k < 2; ++k) { const float u = std::fmod(tt * .7f + k * .5f, 1.f); gfx::arc(g, cx, cy, 22 + (R - 22) * u, 2.5f, 1, ui::alpha(tint, e * .5f * (1 - u)), ui::alpha(tint, e * .5f * (1 - u))); }
+          progui::circle(g, cx, cy, 17, ui::alpha(rgb(0xd4d4d8), e)); progui::circle(g, cx, cy - 16, 4.5f, ui::alpha(rgb(0xd4d4d8), e));
+          static const float five[] = {0, 30, 110, -110, -30}, two[] = {-35, 35}, ear[] = {-90, 90};
+          const bool s51 = settings.surround == audio::SURROUND51, phones = settings.surround == audio::HEADPHONES; const float* az = s51 ? five : phones ? ear : two;
+          for (int k = 0; k < (s51 ? 5 : 2); ++k) {
+            const float an = az[k] * .0174533f, rr = phones ? 25.f : R, sx = cx + std::sin(an) * rr, sy = cy - std::cos(an) * rr, near = on ? std::max(0.f, std::cos(turn - an)) : 0.f, hot = near * near * near;
+            gfx::rect(g, sx - 10, sy - (phones ? 13 : 10), 20, phones ? 26 : 20, ui::alpha(ui::mix(dim, tint, hot), e), 6);
+            if (!phones) progui::circle(g, sx, sy, 5, ui::alpha(rgb(0x0b0b0d), e));
+          }
+          if (s51) { const float b = on && !calm ? std::pow(.5f + .5f * std::sin(tt * 3.8f), 6.f) : 0.f; gfx::rect(g, cx - R * 1.02f - 13, cy - R * .25f - 13, 26, 26, ui::alpha(ui::mix(dim, rgb(0xef4444), b), e), 5); progui::circle(g, cx - R * 1.02f, cy - R * .25f, 8 + 2 * b, ui::alpha(rgb(0x0b0b0d), e)); }
+          if (on) { const float q = phones ? 52.f : R - 30, ox = cx + std::sin(turn) * q, oy = cy - std::cos(turn) * q; progui::circle(g, ox, oy, 18, ui::alpha(tint, .25f * e), 12); if (settings.noticeSound == nsound::CRYSTAL) progui::star(g, ox, oy, 12, ui::alpha(tint, e)); else if (settings.noticeSound == nsound::ARCADE) gfx::rect(g, ox - 7, oy - 7, 14, 14, ui::alpha(tint, e), 1); else { progui::circle(g, ox, oy, 8, ui::alpha(tint, e)); progui::circle(g, ox - 2.5f, oy - 3, 2.5f, ui::alpha(rgb(0xffffff), .8f * e)); } }
+          gfx::text(g, ui::F_SMALL, valueOf(60), PX + 16, py + ph - 32, ui::alpha(ui::TEXT, e));
+          gfx::text(g, ui::F_SMALL, valueOf(24), PX + PW - 16, py + ph - 32, ui::alpha(ui::MUTED, e), 2);
         } else if (settingsRow == 59) {  // cada opção tem a sua cena
           static int shownScope = -1; static uint64_t sceneAt = 0, sceneSeen = 0;
           const int wanted = std::clamp(settings.vibrationScope, 0, haptics::SCOPES - 1);
@@ -9957,32 +9989,28 @@ int run(int argc, char** argv) {
         gfx::image(g, st->tex, zx, zy, zw, zh, 12 * (1 - e), {1, 1, 1, a});
       }
     } else openZoomAt = 0;
-    if (castWho != phoneSeen) { if (!castWho.empty() && phoneSeen.empty()) { phoneLinkAt = now; uiSound.play(uisound::UPD_READY); haptics::play(haptics::LINK); LOG("telefono: conectado (animacion)"); } phoneSeen = castWho; }
-    if (phoneLinkAt && now - phoneLinkAt < 3400 && !castWho.empty()) {  // 7.1.6: cartel "Teléfono conectado" con ondas verdes y check
-      const float el = float(now - phoneLinkAt), kin = ui::fxOff() ? 1.f : musichub::backOut(std::min(1.f, el / 420.f)), kout = el > 2900 ? 1 - (el - 2900) / 500.f : 1.f;
-      const float a = std::clamp(std::min(kin, 1.f) * kout, 0.f, 1.f);
-      const Color green = rgb(0x34c759);
-      const std::string title = tr(K::PhoneLinkedTitle);
-      const float h = std::max(76.f, g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_SMALL].lineH + 30), r = h / 2 - 12;
-      const float tw2 = std::max(gfx::textWidth(g, ui::F_KEY, title), std::min(420.f, gfx::textWidth(g, ui::F_SMALL, castWho)));
-      const float w = h + tw2 + 40, x = ui::W / 2 - w / 2, y = 22 - (1 - std::min(kin, 1.f)) * 50 - (1 - kout) * 30;
-      gfx::Shift fade(g, 0, 0, a);
-      gfx::shadow(g, x, y + 8, w, h, h / 2, 26, .55f);
-      gfx::rect(g, x - 2, y - 2, w + 4, h + 4, ui::alpha(green, .8f), h / 2 + 2);
-      gfx::rect(g, x, y, w, h, rgb(0x121a15), h / 2);
-      const float cx = x + h / 2, cy = y + h / 2;
-      if (!ui::reduced()) for (int k = 0; k < 3; ++k) { const float p = std::fmod(el / 1100.f + k / 3.f, 1.f); progui::circle(g, cx, cy, r + 18 * p, ui::alpha(green, .4f * (1 - p)), 3); }
-      progui::circle(g, cx, cy, r * std::min(1.f, std::max(.3f, kin)), green);
-      musichub::check(g, cx, cy, r * 1.05f * std::clamp((el - 180) / 300.f, 0.f, 1.f), rgb(0xffffff));
-      const float tx = x + h + 6, ty = cy - (g.fonts[ui::F_KEY].lineH + g.fonts[ui::F_SMALL].lineH) / 2;
-      gfx::text(g, ui::F_KEY, title, tx, ty, ui::TEXT);
-      gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, castWho, 420), tx, ty + g.fonts[ui::F_KEY].lineH, rgb(0x86efac));
-    }
-    if (!toast.empty() && now < toastUntil) {
-      std::string shown = gfx::ellipsize(g, ui::F_BODY, toast, ui::W - 100);
-      float w = gfx::textWidth(g, ui::F_BODY, shown) + 52;
-      gfx::rect(g, ui::W / 2 - w / 2, 24, w, 46, ui::SURFACE2, 23);
-      gfx::text(g, ui::F_BODY, shown, ui::W / 2, 36, ui::TEXT, 1);
+    if (castWho != phoneSeen) { if (!castWho.empty() && phoneSeen.empty()) { phoneLinkAt = now; progressUI.announce(nsound::LINK, haptics::N_LINK); LOG("telefono: conectado (animacion)"); } phoneSeen = castWho; }
+    // Teléfono conectado y textos cortos: las mismas cápsulas de los avisos, una encima de otra. En el reproductor y en
+    // Configuración van arriba, para no tapar la barra del vídeo ni la ayuda.
+    {
+      const bool top = screen == PLAYER || screen == SETTINGS; float edge = top ? 22 : progressUI.above(ui::H - 40);
+      auto place = [&](const progui::Card& k, float el, float hold) { progui::drawCard(g, k, el, hold, edge, t); const float h = progui::cardHeight(g, k) + 14; edge += top ? h : -h; };
+      if (phoneLinkAt && now - phoneLinkAt < 3800 && !castWho.empty()) {
+        progui::Card k; k.glyph = progui::GL_PHONE; k.burst = progui::BU_RING; k.c = rgb(0x2fb350); k.d = rgb(0x14692b); k.title = tr(K::PhoneLinkedTitle); k.sub = castWho; k.top = top; k.seed = uint32_t(phoneLinkAt) | 1u;
+        place(k, float(now - phoneLinkAt), 3800);
+      }
+      static uint64_t toastAt = 0, toastEnd = 0; static std::string toastShown;
+      if (!toast.empty() && now < toastUntil) {
+        const bool fresh = !toastAt || now > toastEnd + 60, changed = fresh || toast != toastShown;
+        auto is = [&](K k) { const std::string s = tr(k); return !s.empty() && toast.compare(0, s.size(), s) == 0; };
+        const bool bad = is(K::SaveFailed) || is(K::ActionFailed) || is(K::PageError) || is(K::AccountError) || is(K::AccountsFull) || is(K::SleepError) || is(K::LocalCorrupt) || is(K::NoSpeaker) || is(K::PartyNotFound) || is(K::MusicNoSongs);
+        if (fresh) toastAt = now;
+        if (changed && bad) progressUI.announce(nsound::ERR, haptics::FAIL, 0, false);
+        else if (fresh && !top) noticeSound.play(nsound::TICK, 0, .01f);
+        toastShown = toast; toastEnd = now;
+        progui::Card k; k.small = true; k.top = top; k.title = toast; k.glyph = bad ? progui::GL_WARN : progui::GL_INFO; k.c = bad ? rgb(0xe5484d) : rgb(0x6f6f86); k.d = bad ? rgb(0x6e1216) : rgb(0x3a3a48);
+        place(k, float(now - toastAt), float(toastUntil - toastAt));
+      }
     }
 
     {
@@ -9997,7 +10025,6 @@ int run(int argc, char** argv) {
       const bool guideSpot = (screen == HOME || screen == SETTINGS || screen == SEARCH || screen == NAV) && introMode != 1 && !progressUI.welcomeOpen && !progressUI.open &&
                              !usbNotice.open && !thanksUI.open && !cacheNotice.open && !updateUI.showing() && !quitPanel && !phonePanel && !loginPanel && !logoutPanel && !accountsPanel;
       progressUI.drawGuide(g, settings.lang, guideSpot);
-      progressUI.drawLevelBanner(g, settings.lang, t);
       progressUI.drawToast(g, settings.lang, t);
     }
     usbNotice.draw(g,settings.lang); cacheNotice.draw(g,settings.lang);
@@ -10161,7 +10188,7 @@ int run(int argc, char** argv) {
   extras.close();
   pl.halt();
   sponsorWorker.close();
-  uiSound.close();  // antes do SDL_Quit
+  noticeSound.close(); uiSound.close();  // antes do SDL_Quit
   downloads.close(); prefetch.close();
   diskcache::thumbs.close(); diskcache::media.close();
   phoneSearch.close();
