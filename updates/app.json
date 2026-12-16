@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 62004,
-  "version": "8.0.4",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.0.4/tube360.xex",
-  "size": 16855040,
-  "sha256": "b5d284137677fea2b7f3e97eada7808cb6246b3cfc03f9cbd8e38eadf7d21453",
+  "build": 62100,
+  "version": "8.1.0",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.1.0/tube360.xex",
+  "size": 16883712,
+  "sha256": "c4e9229e80811aff267f3bc549febd71a724bc4405295e90d1ad942d76e3ee08",
   "notes": {
-    "en": "New: mini performance monitor (a thin strip at the top) and capital letters on the search keyboard (LT). Coming from 7.x you also get friends and duels, new Progress screens and the PC-style search keyboard.",
-    "pt": "Novo: monitor de desempenho mini (uma faixa fina no topo) e maiúsculas no teclado da busca (LT). Vindo da 7.x, chegam também amigos e duelos, novas telas de Progresso e o teclado de PC.",
-    "es": "Nuevo: monitor de rendimiento mini (una tira fina arriba) y mayúsculas en el teclado de búsqueda (LT). Si vienes de la 7.x, llegan también amigos y duelos, pantallas nuevas de Progreso y el teclado de PC."
+    "en": "New: controller vibration with four levels (Settings > Home) and a notice when your phone connects by QR. Coming from 7.x you also get friends and duels, new Progress screens and the PC-style search keyboard.",
+    "pt": "Novo: vibração do controle com quatro níveis (Configurações > Início) e aviso quando o telefone se conecta pelo QR. Vindo da 7.x, chegam também amigos e duelos, novas telas de Progresso e o teclado de PC.",
+    "es": "Nuevo: vibración del mando con cuatro niveles (Configuración > Inicio) y aviso cuando tu teléfono se conecta por QR. Si vienes de la 7.x, llegan también amigos y duelos, pantallas nuevas de Progreso y el teclado de PC."
   }
 }

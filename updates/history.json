@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 62100,
+   "version": "8.1.0",
+   "notes": {
+    "en": "Controller vibration: Soft, Medium, Strong or Ultra, and you choose when it vibrates (Settings > Home). The TV tells you when your phone connects by QR.",
+    "pt": "Vibração do controle: Suave, Média, Intensa ou Ultra, e você escolhe quando vibra (Configurações > Início). A TV avisa quando o telefone se conecta pelo QR.",
+    "es": "Vibración del mando: Suave, Medio, Intenso o Ultra, y tú eliges cuándo vibra (Configuración > Inicio). La TV avisa cuando tu teléfono se conecta por QR."
+   }
+  },
+  {
    "build": 62004,
    "version": "8.0.4",
    "notes": {
@@ -567,15 +576,6 @@
     "en": "New defaults for fresh installs (Color sweep intro, Gold Ultra, Wide stereo, Full animations, red Android bar, Bubble sounds). Your current settings are kept.",
     "pt": "Novos padrões para instalações novas (intro Varredura de cores, Ultra dourado, estéreo amplo, animações completas, barra Android vermelha, sons Bolha). Suas configurações atuais são mantidas.",
     "es": "Nuevos predeterminados para instalaciones nuevas (intro Barrido de colores, Ultra dorado, estéreo amplio, animaciones completas, barra Android roja, sonidos Burbuja). Tus ajustes actuales se mantienen."
-   }
-  },
-  {
-   "build": 50404,
-   "version": "4.4.0",
-   "notes": {
-    "en": "Animated startup intros with 3D sound, and updates straight from the console.",
-    "pt": "Intros animadas na abertura com som 3D e atualizações direto do console.",
-    "es": "Intros animadas al iniciar con sonido 3D y actualizaciones desde la propia consola."
    }
   }
  ]
