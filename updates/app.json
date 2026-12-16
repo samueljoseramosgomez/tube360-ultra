@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 62101,
-  "version": "8.1.1",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.1.1/tube360.xex",
-  "size": 16891904,
-  "sha256": "1dd3e517edc2a4c9fb8d5b2ee029010256913ec1eaa2687fb37a03a52d90bdf4",
+  "build": 62102,
+  "version": "8.1.2",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.1.2/tube360.xex",
+  "size": 16965632,
+  "sha256": "6e7f8d7b805ecd90e8bf0b293fc23955353da50228010e715d7754506c3b1fec",
   "notes": {
-    "en": "New: countdowns for the daily chest, missions and pass, and notification counts in Progress. Coming from 8.0 or older you also get controller vibration.",
-    "pt": "Novo: contagem regressiva do baú diário, das missões e do passe, e número de avisos no Progresso. Vindo da 8.0 ou anterior, chega também a vibração do controle.",
-    "es": "Nuevo: cuenta atrás del cofre diario, las misiones y el pase, y número de avisos en Progreso. Si vienes de la 8.0 o anterior, llega también la vibración del mando."
+    "en": "New: animated notifications with their own sound and controller vibration, adapted to stereo, 3D headphones and 5.1. Choose Crystal, Bubble or Arcade in Settings > Sound.",
+    "pt": "Novo: avisos animados com som e vibração próprios, adaptados a estéreo, fones 3D e 5.1. Escolha Cristal, Bolha ou Arcade em Configurações > Som.",
+    "es": "Nuevo: avisos animados con sonido y vibración propios, adaptados a estéreo, audífonos 3D y 5.1. Elige Cristal, Burbuja o Arcade en Configuración > Sonido."
   }
 }

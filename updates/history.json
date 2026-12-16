@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 62102,
+   "version": "8.1.2",
+   "notes": {
+    "en": "Animated notifications: each one has its own icon, sound and controller vibration, and rewards in a row add up. Sounds adapt to stereo, 3D headphones and 5.1; styles Crystal, Bubble and Arcade.",
+    "pt": "Avisos animados: cada um tem seu ícone, som e vibração no controle, e prêmios seguidos se somam. O som se adapta a estéreo, fones 3D e 5.1; estilos Cristal, Bolha e Arcade.",
+    "es": "Avisos animados: cada uno tiene su icono, sonido y vibración en el mando, y los premios seguidos se suman. El sonido se adapta a estéreo, audífonos 3D y 5.1; estilos Cristal, Burbuja y Arcade."
+   }
+  },
+  {
    "build": 62101,
    "version": "8.1.1",
    "notes": {
@@ -567,15 +576,6 @@
     "en": "Animated update menu with an illustration for each state, release notes, progress steps and big buttons. Update sounds follow your sound mode: stereo, wide, 3D headphones or 5.1.",
     "pt": "Menu de atualização animado com ilustração para cada estado, novidades, etapas de progresso e botões grandes. Os sons da atualização seguem o seu modo de som: estéreo, amplo, fones 3D ou 5.1.",
     "es": "Menú de actualización animado con una ilustración para cada estado, novedades, pasos de progreso y botones grandes. Los sonidos de la actualización siguen tu modo de sonido: estéreo, amplio, auriculares 3D o 5.1."
-   }
-  },
-  {
-   "build": 50406,
-   "version": "4.4.2",
-   "notes": {
-    "en": "Settings grouped in 7 groups with three animated layouts: Tiles (default), Categories and Tabs (LB/RB). Choose it in Settings > Appearance > Settings layout.",
-    "pt": "Configurações em 7 grupos com três layouts animados: Mosaico (padrão), Categorias e Abas (LB/RB). Escolha em Configurações > Aparência > Layout das configurações.",
-    "es": "Configuración en 7 grupos con tres diseños animados: Mosaico (predeterminado), Categorías y Pestañas (LB/RB). Elígelo en Configuración > Apariencia > Diseño de Configuración."
    }
   }
  ]
