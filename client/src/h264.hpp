@@ -124,7 +124,7 @@ struct Stream {
       int height=ctx->height>0 ? ctx->height : sourceHeight;
       double fps=av_q2d(stream->avg_frame_rate);
       if (!(fps>0)) fps=sourceRate;
-      policy=enable1080Profile ? playback::h264Policy(height,fps,fullLoopFilter,threads) : playback::H264Policy{threads,false,false};
+      policy=enable1080Profile ? playback::h264Policy(height,fps,fullLoopFilter,threads,ctx->width) : playback::H264Policy{threads,false,false};
       threads=policy.threads;
       ctx->skip_loop_filter=policy.skipLoop ? AVDISCARD_ALL : AVDISCARD_DEFAULT;
     }

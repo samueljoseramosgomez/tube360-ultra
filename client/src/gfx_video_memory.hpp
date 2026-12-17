@@ -43,7 +43,7 @@ struct DecodePool : video::Allocator {
     enabled = (props.linearTilingFeatures & (VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT)) ==
               (VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT);
     enabled = enabled && tube360_board_sim_mapped(tube360_native_video());
-    LOG("video-memoria: %s, pool ate 48 superficies/160 MiB, DPB + fila + fences",enabled ? "linear mapeada" : "staging (linear indisponivel)");
+    LOG("video-memoria: %s, pool ate 56 superficies/160 MiB, DPB + fila + fences",enabled ? "linear mapeada" : "staging (linear indisponivel)");
   }
   ~DecodePool() override { slots.clear(); SDL_DestroyMutex(mu); }
   std::shared_ptr<video::Surface> acquire(int w,int h,int aw,int ah,const int* alignment) override {
@@ -64,7 +64,7 @@ struct DecodePool : video::Allocator {
       if (it->use_count() == 1 && ((*it)->w != w || (*it)->h != h)) { bytes -= (*it)->bytes; it = slots.erase(it); }
       else ++it;
     }
-    if (slots.size() >= 48) { LOG("video-memoria: pool esgotado, %u superficies",(unsigned)slots.size()); return {}; }
+    if (slots.size() >= 56) { LOG("video-memoria: pool esgotado, %u superficies",(unsigned)slots.size()); return {}; }
     if(tube360_board_sim_step(TUBE360_SIM_MAPPED))return {};
     auto slot = std::make_shared<MappedVideo>(); slot->dev = g.dev;
     slot->w = w; slot->h = h; slot->alignedW = aw; slot->alignedH = ah;

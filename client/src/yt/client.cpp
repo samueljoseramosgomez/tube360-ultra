@@ -481,8 +481,7 @@ Video Client::player(const string& id, int height, MediaOffers* offers, int mode
     unsigned adaptiveModes=1,muxedModes=1;
     auto better = [mode](const Format& candidate, const Format& best) {
         if (candidate.height != best.height) return candidate.height > best.height;
-        if (mode != 1 && (candidate.fps <= 30.1) != (best.fps <= 30.1)) return candidate.fps <= 30.1;
-        return candidate.fps > best.fps;
+        return playback::preferFps(mode,candidate.width,candidate.height,candidate.fps,best.fps);
     };
     for (auto key : {"formats","adaptiveFormats"}) {
         const bool muxed = std::strcmp(key,"formats")==0;
@@ -517,7 +516,10 @@ Video Client::player(const string& id, int height, MediaOffers* offers, int mode
                 if (existing==out.audioTracks.end()) out.audioTracks.push_back({code,language,name,isOriginal,automatic,isDefault.is<bool>() && isDefault.get<bool>(),fmt});
                 else if (fmt.itag==140 && existing->format.itag!=140) existing->format=fmt;
                 if (out.audio.url.empty() || rank>audioRank || (rank==audioRank && rate>audioRate)) { out.audio=fmt; audioRate=rate; audioRank=rank; }
-            } else if (mime.find("video/mp4")==0 && mime.find("avc1")!=string::npos &&
+            } else if (mime.find("video/mp4")==0 && mime.find("avc1")!=string::npos && fmt.height>0) {
+                const string name=std::to_string(playback::labelHeight(fmt.width,fmt.height))+"p"+std::to_string(int(std::lround(fmt.fps)));
+                if ((" "+out.offered+" ").find(" "+name+" ")==string::npos && out.offered.size()<160) out.offered+=(out.offered.empty()?"":" ")+name;
+                if (
                 fmt.height>0 && fmt.height<=1080 && fmt.fps>0 && fmt.fps<=60.1 &&
                 (fmt.height<=720 || fmt.fps<=30.1) &&
                 integer(f,"width")>0 && integer(f,"width")<=(fmt.height>720 ? 1920 : 1280)) {
@@ -537,6 +539,7 @@ Video Client::player(const string& id, int height, MediaOffers* offers, int mode
                 if (!muxed) adaptive.push_back(fmt);
                 auto& best=muxed ? bestMuxed : bestAdaptive;
                 if (better(fmt,best)) best=fmt;
+                }
             }
         }
     }
@@ -563,11 +566,12 @@ Video Client::player(const string& id, int height, MediaOffers* offers, int mode
         // Uma fonte distinta reduz os bytes de rede. Filtrar quadros do mesmo 298 não reduz sua vazão.
         for (const auto& fmt : adaptive) if (fmt.url!=out.video.url &&
             (fmt.height<out.video.height || (fmt.height==out.video.height && fmt.fps<=30.1 && out.video.fps>30.1))) out.lowerVideo.push_back(fmt);
-        std::sort(out.lowerVideo.begin(),out.lowerVideo.end(),[](const Format& a,const Format& b) {
-            return a.height!=b.height ? a.height>b.height : a.fps!=b.fps ? a.fps<b.fps : a.bitrate<b.bitrate;
+        std::sort(out.lowerVideo.begin(),out.lowerVideo.end(),[mode](const Format& a,const Format& b) {
+            return a.height!=b.height ? a.height>b.height : a.fps!=b.fps ? playback::preferFps(mode,a.width,a.height,a.fps,b.fps) : a.bitrate<b.bitrate;
         });
+        // Un escalón por altura; en 720p o más, 60 y 30 fps son dos escalones (720p60 -> 720p30 -> 480p).
         out.lowerVideo.erase(std::unique(out.lowerVideo.begin(),out.lowerVideo.end(),[](const Format& a,const Format& b) {
-            return a.height==b.height;
+            return a.height==b.height && (playback::labelHeight(a.width,a.height)<720 || (a.fps>30.1)==(b.fps>30.1));
         }),out.lowerVideo.end());
         if (!out.lowerVideo.empty()) out.fallbackVideo=out.lowerVideo.front();
         else if (out.video.height>720) { out.fallbackVideo=fallback; if (!fallback.url.empty()) out.lowerVideo.push_back(fallback); }

@@ -37,8 +37,9 @@ struct PhoneSearch {
     std::deque<PartyAsk> party;
     std::string partyState = "{}";  // botões do mini controle: up, down, left, right, ok, back
     int port = 0;
-    // Celular com a página do QR aberta: ela dá sinal a cada 5 s; 20 s sem sinal = desconectado.
-    static constexpr uint64_t linkMs = 20000, byeMs = 6000;  // byeMs: recarregar ou ir do controle à festa não conta como sair
+    // Celular com a página do QR aberta: ela dá sinal a cada 5 s, mas só com a tela acesa e a página à vista.
+    // Por isso espera 5 min sem sinal antes de dar por desconectado; fechar a página avisa na hora (/bye).
+    static constexpr uint64_t linkMs = 300000, byeMs = 6000;  // byeMs: recarregar ou ir do controle à festa não conta como sair
     std::string linkName; uint64_t linkUntil = 0;
     uint64_t revision = 0;  // muda quando a URL muda (IP ou porta)
 

@@ -109,6 +109,8 @@ struct Player {
 
   // fila de quadros (protegida por mu)
   std::deque<Frame*> frames; std::vector<Frame*> spare; int maxFrames = 10, startupFrames = 6;
+  // Caja de imágenes a la mitad o más: la CPU va sobrada y se puede adelantar trabajo de la interfaz.
+  bool queueCalm() { if (!mu) return false; SDL_LockMutex(mu); bool calm = (int)frames.size() * 2 >= maxFrames; SDL_UnlockMutex(mu); return calm; }
   bool decEnded = false;
   std::atomic<bool> original{false}, retryConverted{false};
   std::atomic<bool> allowOriginal{true};

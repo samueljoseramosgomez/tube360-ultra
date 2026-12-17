@@ -210,10 +210,17 @@ struct Receiver::Impl {
         if (controlThread) SDL_WaitThread(controlThread,nullptr);
         lanThread = rpcThread = controlThread = nullptr;
     }
+    // Com a tela apagada ou numa queda curta o celular some da lista e volta segundos depois. Continua como conectado
+    // por 5 min; só some antes se a pessoa desconectou ou se a transmissão foi desligada.
+    static constexpr uint64_t holdMs = 300000;
+    string held; uint64_t heldUntil = 0; // só a thread de controle usa
     void update(const Lounge& lounge, bool online) {
+        const uint64_t now = SDL_GetTicks();
+        if (online && !lounge.who.empty()) { held = lounge.who; heldUntil = now + holdMs; }
+        else if (lounge.left || !enabled || now >= heldUntil) held.clear();
         Lock lock(mutex);
-        if (status.online != online || status.code != lounge.code || status.who != lounge.who) {
-            status.online = online; status.code = online ? lounge.code : ""; status.who = online ? lounge.who : "";
+        if (status.online != online || status.code != lounge.code || status.who != held) {
+            status.online = online; status.code = online ? lounge.code : ""; status.who = held;
             ++status.revision;
         }
     }

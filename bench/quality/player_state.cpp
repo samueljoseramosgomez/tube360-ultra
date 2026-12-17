@@ -30,8 +30,18 @@ bool castSetupKeepsPicture(bool playPending) {
 
 bool largeQueueKeepsClock() {
     auto large=video::decodeQueue(1080,30000.0/1001,96u<<20);
-    if (large.capacity!=18 || large.startup!=12 ||
-        video::decodeQueue(720,30,SIZE_MAX).capacity!=10 ||
+    if (large.capacity!=18 || large.startup!=12 || video::decodeQueue(1080,30,(128u<<20)-1).capacity!=18 ||
+        video::decodeQueue(1080,30,128u<<20).capacity!=24 || video::decodeQueue(1080,30,128u<<20).startup!=12 ||
+        video::decodeQueue(1080,25,SIZE_MAX,1920).capacity!=24 || video::decodeQueue(1080,24000.0/1001,SIZE_MAX,1920).capacity!=24 ||
+        video::decodeQueue(800,24,SIZE_MAX,1920).capacity!=24 || video::decodeQueue(800,60,SIZE_MAX,1920).capacity!=10 ||
+        // 8.1.3: con 512 MiB, hasta 400 ocupados (112 libres de reserva); tope 36; poco margen cae a la regla anterior.
+        video::decodeQueue(1080,30,224u<<20,1920,512u<<20).capacity!=36 || video::decodeQueue(1080,30,400u<<20,1920,512u<<20).capacity!=36 ||
+        video::decodeQueue(1080,25,190u<<20,1920,512u<<20).capacity!=26 || video::decodeQueue(1080,30,180u<<20,1920,512u<<20).capacity!=24 ||
+        video::decodeQueue(1080,30,100u<<20,1920,512u<<20).capacity!=18 || video::decodeQueue(1080,60,400u<<20,1920,512u<<20).capacity!=10 ||
+        video::decodeQueue(720,30,SIZE_MAX,1280).capacity!=10 ||
+        video::decodeQueue(720,60,128u<<20,1280).capacity!=30 || video::decodeQueue(720,60,(128u<<20)-1,1280).capacity!=24 ||
+        video::decodeQueue(720,60,48u<<20,1280).capacity!=24 || video::decodeQueue(720,60,(48u<<20)-1,1280).capacity!=10 ||
+        video::decodeQueue(720,60,SIZE_MAX,1280).startup!=6 || video::decodeQueue(480,60,SIZE_MAX,854).capacity!=10 ||
         video::decodeQueue(1080,60,SIZE_MAX).capacity!=10 ||
         video::decodeQueue(1080,30,(96u<<20)-1).capacity!=10 ||
         video::decodeQueue(1080,0,SIZE_MAX).capacity!=10) return false;

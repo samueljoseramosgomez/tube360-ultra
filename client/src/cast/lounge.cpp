@@ -209,6 +209,8 @@ void Lounge::incoming(int seq, const picojson::array& data) {
         supportsAutoplay = supportsAutoplay && !senders.empty();
         if (!previouslyConnected && supportsAutoplay) autoplay = true;
         auto details = parse(text(p,"connectionEventDetails"));
+        if (!senders.empty()) left = false;
+        else if (text(details,"ui") == "true") left = true;
         if (previouslyConnected && senders.empty() && text(details,"ui") == "true") {
             current.clear(); queue.clear(); index = listIndex = -1; actual = {}; commands.push_back({"stop"});
         }

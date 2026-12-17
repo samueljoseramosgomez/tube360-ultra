@@ -8,12 +8,15 @@ struct LocalLibraryUI {
   Video pending;
   double resumeAt=0;
   uint64_t submitted=0,completed=0,checkpoint=0;
+  uint64_t asked=0;  // revisión que pidió la persona (guardar o borrar): solo esa avisa; la posición del vídeo se guarda sola cada 30 s
+  bool failing=false;
   explicit LocalLibraryUI(const std::string& assets):writer(assets+"local-library.json") {
     corrupt=library.load(assets+"local-library.json")==local::Library::Corrupt;
     submitted=library.revision;
   }
   // Fim do app: entrega a última revisão ao gravador e espera a thread terminar antes de SDL_Quit.
   void shutdown(){if(submitted!=library.revision){submitted=library.revision;writer.submit(library);}writer.stop();}
+  void ask(){asked=library.revision;}
   static local::Entry entry(const Video& v){return {v.id,v.title,v.channel,v.dur,v.pos};}
   void record(const Video& v, double pos, double duration, bool ended) {
     auto e=entry(v);e.position=pos;e.duration=int(std::clamp(duration,0.0,604800.0));library.record(std::move(e),ended);
@@ -23,6 +26,9 @@ struct LocalLibraryUI {
     bool ok;
     if(!writer.poll(completed,ok))return false;
     LOG("local: save revision=%llu ok=%d later=%u history=%u",(unsigned long long)completed,ok,unsigned(library.later.size()),unsigned(library.history.size()));
+    const bool mine=asked && completed>=asked, broke=!ok && !failing; failing=!ok;
+    if(mine)asked=0;
+    if(!mine && !broke)return false;  // guardado automático: en silencio; si falla, avisa una sola vez
     toast=i18n::get(lang,ok?K::LocalSaved:K::LocalSaveFailed);until=now+(ok?2500:7000);return true;
   }
   void draw(gfx::Gfx& g,i18n::Lang lang) {

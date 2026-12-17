@@ -41,9 +41,21 @@ static void decode(const char* file,int height,bool full,int workers,int loop) {
 int main(int argc,char** argv) {
   check(argc==4,"usage: policy-test clip1080 clip720 disposable-settings-dir/");
   for(double fps:{0.,-1.,60.,double(NAN),double(INFINITY)})check(!playback::h264Policy(1080,fps,false).skipLoop,"unknown/invalid/high cadence keeps full filter");
-  for(int height:{144,240,360,480,720,1088})for(bool full:{false,true}) {
-    auto p=playback::h264Policy(height,30,full);check(p.threads==4 && !p.spread && !p.skipLoop,"only 1080p30 profile");
+  for(int height:{144,240,360,480})for(bool full:{false,true}) {
+    auto p=playback::h264Policy(height,30,full);check(p.threads==4 && !p.spread && !p.skipLoop,"below 720p keeps four");
   }
+  for(double fps:{24.,30.,50.,60.}) {
+    auto p=playback::h264Policy(720,fps,false,4,1280);check(p.threads==6 && p.spread && p.skipLoop==(fps>30.1),"720p works on six at any rate");
+    check(!playback::h264Policy(720,fps,true,4,1280).skipLoop,"720p full filter opt-out");
+  }
+  check(playback::h264Policy(534,30,false,4,1280).threads==6,"wide 720p");check(playback::h264Policy(720,30,false,4,406).threads==4,"vertical below 720p");
+  check(playback::h264Policy(854,30,false,4,480).threads==4,"vertical 480p");
+  using playback::preferFps;
+  check(preferFps(0,1280,720,60,30) && !preferFps(0,1280,720,30,60),"auto: 720p60 before 720p30");
+  check(preferFps(0,1920,1080,30,60) && !preferFps(0,1920,1080,60,30),"auto: 1080p30 before 1080p60");
+  check(preferFps(2,1280,720,30,60),"1080p30 profile keeps 30");
+  check(preferFps(0,854,480,60,30) && !preferFps(0,854,480,30,60),"auto: 480p60 before 480p30");
+  check(preferFps(1,1280,720,60,30),"720p60 profile keeps 60");
   auto profile=playback::h264Policy(1080,29.97,false);
   check(profile.threads==6 && profile.spread && profile.skipLoop,"1080p30 policy");
   check(!playback::h264Policy(1080,30,true).skipLoop,"full filter opt-out");
@@ -69,6 +81,6 @@ int main(int argc,char** argv) {
   check(restored.sponsorBlock==sponsorblock::AUTO && restored.lang==i18n::Lang::AR,"filter saving preserves SponsorBlock and Arabic");
   restored.h264FullFilter=false;check(restored.save(argv[3]),"save auto filter");settings.load(argv[3]);check(!settings.h264FullFilter,"reload auto filter");
   check(settings.sponsorBlock==sponsorblock::AUTO && settings.lang==i18n::Lang::AR,"other settings survive filter toggle");
-  decode(argv[1],1080,false,6,48);decode(argv[1],1080,true,6,0);decode(argv[2],720,false,4,0);
+  decode(argv[1],1080,false,6,48);decode(argv[1],1080,true,6,0);decode(argv[2],720,false,6,0);
   std::puts("PASS policy, recovery/backoff/bandwidth, thread roles and persistent settings");
 }

@@ -111,6 +111,7 @@ struct Video {
     int64_t expiresAt = 0;
     bool highFrameRate720 = false, live = false;
     unsigned qualityModes = 1;
+    string offered;  // resoluciones y fps que trae el vídeo, para el registro ("1080p30 720p60 480p30")
     Format video, audio, speakerAudio, fallbackVideo;
     std::vector<Format> lowerVideo, videoLadder;
     std::vector<AudioTrack> audioTracks;

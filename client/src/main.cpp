@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <climits>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -1066,6 +1067,30 @@ static void skeletonCard(gfx::Gfx& g, const CommentsGeom& c, float y, float h, d
   bar(c.textX, y + c.pad + 44, c.textW * .7f, 12, 6);
 }
 
+// Textos de los comentarios ya cortados en líneas y armados. Se hace una vez por comentario: con el panel abierto, todo
+// lo que falte; con el panel cerrado, de "budget" en "budget" mientras la CPU descansa (8.1.3).
+static void commentsLayout(gfx::Gfx& g, CommentsView& v, PlayerExtras& ex, const CommentsGeom& c, int budget) {
+  const auto& items = ex.page.items; int count = (int)items.size();
+  // Página nova, ordem nova ou largura nova: recalcula as alturas fechadas.
+  if (v.layoutPage != ex.pageAt || v.layoutW != c.textW || v.layoutNewest != ex.newest || (int)v.baseH.size() > count || v.runGeneration != g.fontGeneration) {
+    v.runGeneration = g.fontGeneration; v.shortRuns.clear(); v.replyFor = "\x01";
+    v.baseH.clear(); v.shownH.clear(); v.shortLines.clear(); v.longFor = -1; v.layoutPage = ex.pageAt; v.layoutW = c.textW; v.layoutNewest = ex.newest;
+    v.scroll = v.scrollTarget = 0; v.inner = 0; v.lastSel = -1;
+  }
+  for (; (int)v.baseH.size() < count && budget > 0; --budget) {
+    v.shortLines.push_back(gfx::wrap(g, ui::F_BODY, items[v.baseH.size()].text, c.textW, 3));
+    v.shortRuns.emplace_back(v.shortLines.back().size());
+    for (size_t k = 0; k < v.shortLines.back().size(); ++k) gfx::makeRun(g, ui::F_BODY, v.shortLines.back()[k], v.shortRuns.back()[k]);
+    float h = commentCardH(g, c, v.shortLines.back().size(), nullptr);
+    v.baseH.push_back(h); v.shownH.push_back(h);
+  }
+}
+// Texto entero del comentario seleccionado (el panel abre con el primero seleccionado).
+static void commentsLong(gfx::Gfx& g, CommentsView& v, PlayerExtras& ex, const CommentsGeom& c, int sel) {
+  v.longLines = gfx::wrap(g, ui::F_BODY, ex.page.items[(size_t)sel].text, c.textW, 60); v.longFor = sel; v.longW = c.textW;
+  v.longRuns.assign(v.longLines.size(), {});
+  for (size_t k = 0; k < v.longLines.size(); ++k) gfx::makeRun(g, ui::F_BODY, v.longLines[k], v.longRuns[k]);
+}
 static void drawComments(gfx::Gfx& g, CommentsView& v, PlayerExtras& ex, bool visible, i18n::Lang lang, uint64_t now) {
   auto tr = [&](K k) { return i18n::get(lang, k); };
   v.open += ((visible ? 1.f : 0.f) - v.open) * ui::ease(visible ? .2f : .3f);
@@ -1078,25 +1103,9 @@ static void drawComments(gfx::Gfx& g, CommentsView& v, PlayerExtras& ex, bool vi
   const auto& items = ex.page.items; int count = (int)items.size();
   int sel = std::clamp(ex.selected, 0, std::max(0, count - (ex.page.error.empty() ? 1 : 0)));
   ex.selected = sel;
-  // Página nova, ordem nova ou largura nova: recalcula as alturas fechadas.
-  if (v.layoutPage != ex.pageAt || v.layoutW != c.textW || v.layoutNewest != ex.newest || (int)v.baseH.size() > count || v.runGeneration != g.fontGeneration) {
-    v.runGeneration = g.fontGeneration; v.shortRuns.clear(); v.replyFor = "\x01";
-    v.baseH.clear(); v.shownH.clear(); v.shortLines.clear(); v.longFor = -1; v.layoutPage = ex.pageAt; v.layoutW = c.textW; v.layoutNewest = ex.newest;
-    v.scroll = v.scrollTarget = 0; v.inner = 0; v.lastSel = -1;
-  }
-  while ((int)v.baseH.size() < count) {
-    v.shortLines.push_back(gfx::wrap(g, ui::F_BODY, items[v.baseH.size()].text, c.textW, 3));
-    v.shortRuns.emplace_back(v.shortLines.back().size());
-    for (size_t k = 0; k < v.shortLines.back().size(); ++k) gfx::makeRun(g, ui::F_BODY, v.shortLines.back()[k], v.shortRuns.back()[k]);
-    float h = commentCardH(g, c, v.shortLines.back().size(), nullptr);
-    v.baseH.push_back(h); v.shownH.push_back(h);
-  }
+  commentsLayout(g, v, ex, c, INT_MAX);
   if (sel != v.lastSel) { v.selAt = now; v.inner = 0; v.lastSel = sel; }
-  if (sel < count && (v.longFor != sel || v.longW != c.textW)) {
-    v.longLines = gfx::wrap(g, ui::F_BODY, items[sel].text, c.textW, 60); v.longFor = sel; v.longW = c.textW;
-    v.longRuns.assign(v.longLines.size(), {});
-    for (size_t k = 0; k < v.longLines.size(); ++k) gfx::makeRun(g, ui::F_BODY, v.longLines[k], v.longRuns[k]);
-  }
+  if (sel < count && (v.longFor != sel || v.longW != c.textW)) commentsLong(g, v, ex, c, sel);
   if (v.replyFor != ex.repliesFor || v.replyCount != ex.replies.items.size() || v.replyW != c.textW) {
     v.replyLines.clear(); v.replyFor = ex.repliesFor; v.replyCount = ex.replies.items.size(); v.replyW = c.textW;
     v.replyRuns.clear();
@@ -3996,7 +4005,7 @@ int run(int argc, char** argv) {
       if (!dup && !v.id.empty() && relatedList.size() < 40) relatedList.push_back(v);
     }
   };
-  uint64_t commentsPrefetchAt = 0;
+  uint64_t commentsPrefetchAt = 0, commentsMoreAt = 0; int commentsStage = 0;  // 8.1.3: 0 nada, 1 pedida, 2 segunda tanda en espera, 3 hecho
   QualityView qualityView; SpeedView speedView;  // painéis Calidad e Velocidad animados  // destaque + outras sugestões do "a seguir"
   std::string likeState; Video upNext; bool ratePanel = false; int rateSel = 0; uint64_t nextAt = 0; bool endedSent = false; uint64_t nextDeadline = 0; bool nextPending = false;
   uint64_t musicFailAt = 0; int musicFailStreak = 0;
@@ -4231,7 +4240,7 @@ int run(int argc, char** argv) {
     }
     if (v.id != playing.id || screen != PLAYER) {
       extras.select(v.id,i18n::code(settings.lang));
-      commentsPrefetchAt = SDL_GetTicks() + 8000;  // comentários pré-carregados depois que o vídeo assentar
+      commentsPrefetchAt = SDL_GetTicks() + 8000; commentsStage = 0;  // comentários pré-carregados depois que o vídeo assentar
     }
     if (v.id != playing.id) {
       nestSkip = false; likeState.clear(); upNext = Video{}; upNextList.clear(); nextView = NextView{};
@@ -4318,6 +4327,8 @@ int run(int argc, char** argv) {
     screen = backTo == PLAYER ? HOME : backTo; };
   // Live pausada não continua de onde parou: o ffmpeg do servidor para junto, e a janela de algumas lives no YouTube
   // tem só 30 s. Continuar abre de novo perto do ao vivo.
+  // Con un vídeo a la vista (completo o en ventana) el teléfono entra y sale sin avisos, sonido ni vibración.
+  auto viewing = [&]() { return screen == PLAYER || pip.on || mmini.on; };
   auto resumeLive = [&]() { livePaused = false; startVideo(playing, 0, playerFromRemote); };
   auto shortsIndex = [&]() { for (size_t i = 0; i < shortsQueue.size(); ++i) if (shortsQueue[i].id == playing.id) return (int)i; return -1; };
   // Fim da fila: entram os Shorts relacionados ao que está tocando (o ↓ não para no último da lista de origem).
@@ -5405,7 +5416,7 @@ int run(int argc, char** argv) {
       castCode = phoneStatus.code; castWho = phoneStatus.who;
       if (castWho.empty()) castWho = phoneSearch.linked();  // celular con la página del QR abierta
       static std::string statusWho;  // aviso al desconectar (al conectar hay animación)
-      if (statusWho != castWho) { if (castWho.empty()) { toast = tr(K::PhoneDisconnected); toastUntil = now + 5000; LOG("telefono: desconectado"); } statusWho = castWho; }
+      if (statusWho != castWho) { if (castWho.empty()) { if (!viewing()) { toast = tr(K::PhoneDisconnected); toastUntil = now + 5000; } LOG("telefono: desconectado%s", viewing() ? " (sin aviso: video)" : ""); } statusWho = castWho; }
       static const char* fakePhone = std::getenv("XT_PHONE_WHO");  // pruebas en PC: "nombre:ms" simula un teléfono que se conecta
       if (fakePhone) { const std::string fp = fakePhone; const auto c = fp.rfind(':'); if (c != std::string::npos && now - runStart >= (uint64_t)std::atoi(fp.c_str() + c + 1)) castWho = fp.substr(0, c); }
     }
@@ -5427,8 +5438,8 @@ int run(int argc, char** argv) {
         if (c[1].rfind(pre, 0) == 0 || c[1].rfind(en, 0) == 0) {
           castWho = c[1].substr(c[1].rfind(pre, 0) == 0 ? pre.size() : en.size());
         } else if (c[1].find("desconectou") != std::string::npos || c[1].find("disconnected") != std::string::npos) {
-          castWho.clear(); toast = tr(K::PhoneDisconnected); toastUntil = now + 5000;
-        } else { toast = tr(K::PhoneUpdated); toastUntil = now + 5000; }
+          castWho.clear(); if (!viewing()) { toast = tr(K::PhoneDisconnected); toastUntil = now + 5000; }
+        } else if (!viewing()) { toast = tr(K::PhoneUpdated); toastUntil = now + 5000; }
         continue;
       }
       if (c[0] == "volume" && c.size() >= 3) {
@@ -5484,10 +5495,29 @@ int run(int argc, char** argv) {
     if(screen==PLAYER && now>=localUI.checkpoint){recordLocal();localUI.checkpoint=now+30000;}
     // Descargas: param enquanto um vídeo toca; a fila da Home acompanha o progresso (no máximo 2x por segundo).
     downloads.mode = settings.videoMode;
-    // Primeira página de comentários (~20) em segundo plano: o painel abre na hora. Some ao trocar de vídeo.
-    if (commentsPrefetchAt && now >= commentsPrefetchAt && screen==PLAYER && pl.state==player::PLAYING && !pl.live && !pl.audioOnly) {
+    // 8.1.3: comentarios por adelantado, solo con la caja de imágenes a la mitad o más (la CPU descansa).
+    //  - a los 8 s, la primera página (~20); 10 s después de llegar, la segunda (~40 en total);
+    //  - con el panel cerrado, 2 textos por imagen ya cortados en líneas: al abrirlo no hay que prepararlos de golpe.
+    const bool commentsCalm = screen==PLAYER && pl.state==player::PLAYING && !pl.live && !pl.audioOnly && pl.queueCalm();
+    const bool commentsClosed = playerUI.panel != PlayerUI::COMMENTS_PANEL;
+    if (commentsPrefetchAt && now >= commentsPrefetchAt && commentsCalm) {
       commentsPrefetchAt = 0;
-      if (!extras.loaded && !extras.loading) { extras.request(); LOG("comentarios: pre-carregando %s", playing.id.c_str()); }
+      if (!extras.loaded && !extras.loading) { extras.request(); commentsStage = 1; LOG("comentarios: pre-carregando %s", playing.id.c_str()); }
+    }
+    if (commentsStage == 1 && extras.loaded && !extras.loading) { commentsStage = 2; commentsMoreAt = now + 10000; }
+    if (commentsStage == 2 && now >= commentsMoreAt && commentsCalm && commentsClosed) {
+      commentsStage = 3;
+      if (extras.page.error.empty() && !extras.page.continuation.empty() && extras.page.items.size() < 40) {
+        extras.request(true); LOG("comentarios: segunda pagina por adelantado (%u)", unsigned(extras.page.items.size()));
+      }
+    }
+    if (commentsCalm && commentsClosed && extras.loaded && !extras.page.items.empty() && commentsView.open < 0.01f) {
+      const auto cg = commentsGeom(g, 0);
+      const size_t before = commentsView.baseH.size();
+      commentsLayout(g, commentsView, extras, cg, 2);
+      if (commentsView.longFor != 0 || commentsView.longW != cg.textW) commentsLong(g, commentsView, extras, cg, 0);
+      if (commentsView.baseH.size() == extras.page.items.size() && before != commentsView.baseH.size())
+        LOG("comentarios: %u textos preparados", unsigned(commentsView.baseH.size()));
     }
     if (screen != PLAYER) pl.uiBusy = false;
     prefetch.hold = screen==PLAYER && (pl.state==player::PLAYING || pl.state==player::BUFFERING || pl.state==player::CONNECTING) && !pl.paused;
@@ -5930,7 +5960,7 @@ int run(int argc, char** argv) {
       if(in.hit(Input::B)){localUI.resume=false;localUI.clear=-1;}
       else if(in.hit(Input::A)){
         if(localUI.resume){auto v=localUI.pending;double pos=localUI.selected?0:localUI.resumeAt;localUI.resume=false;startVideo(v,pos,false);}
-        else {if(localUI.selected){localUI.library.clear(localUI.clear==0);toast=tr(K::LocalSaving);toastUntil=now+2500;}localUI.clear=-1;}
+        else {if(localUI.selected){localUI.library.clear(localUI.clear==0);localUI.ask();toast=tr(K::LocalSaving);toastUntil=now+2500;}localUI.clear=-1;}
       }
     } else if (nav.menu) {
       if (in.hit(Input::UP) && nav.menuSel > 0) nav.menuSel--;
@@ -5952,7 +5982,7 @@ int run(int argc, char** argv) {
           if (!item.channelId.empty()) openNav("channel", item.channelId);
           else openChannelForVideo(item.id);
         } else if (nav.menuSel == 3 || (nav.menuSel==1 && !account.signedIn())) {
-          localUI.library.toggle(LocalLibraryUI::entry(item.video()));nav.menu=false;toast=tr(K::LocalSaving);toastUntil=now+2500;
+          localUI.library.toggle(LocalLibraryUI::entry(item.video()));localUI.ask();nav.menu=false;toast=tr(K::LocalSaving);toastUntil=now+2500;
         } else if (nav.menuSel == 1) {
           nav.action(navWorker, "/api/nav/action?action=later&id=" + item.id + "&lang=" + i18n::code(settings.lang));
         } else { nav.menu = false; openNav("radio", item.id, "", true); }
@@ -9989,13 +10019,13 @@ int run(int argc, char** argv) {
         gfx::image(g, st->tex, zx, zy, zw, zh, 12 * (1 - e), {1, 1, 1, a});
       }
     } else openZoomAt = 0;
-    if (castWho != phoneSeen) { if (!castWho.empty() && phoneSeen.empty()) { phoneLinkAt = now; progressUI.announce(nsound::LINK, haptics::N_LINK); LOG("telefono: conectado (animacion)"); } phoneSeen = castWho; }
+    if (castWho != phoneSeen) { if (!castWho.empty() && phoneSeen.empty()) { if (viewing()) LOG("telefono: conectado (sin aviso: video)"); else { phoneLinkAt = now; progressUI.announce(nsound::LINK, haptics::N_LINK); LOG("telefono: conectado (animacion)"); } } phoneSeen = castWho; }
     // Teléfono conectado y textos cortos: las mismas cápsulas de los avisos, una encima de otra. En el reproductor y en
     // Configuración van arriba, para no tapar la barra del vídeo ni la ayuda.
     {
       const bool top = screen == PLAYER || screen == SETTINGS; float edge = top ? 22 : progressUI.above(ui::H - 40);
       auto place = [&](const progui::Card& k, float el, float hold) { progui::drawCard(g, k, el, hold, edge, t); const float h = progui::cardHeight(g, k) + 14; edge += top ? h : -h; };
-      if (phoneLinkAt && now - phoneLinkAt < 3800 && !castWho.empty()) {
+      if (phoneLinkAt && now - phoneLinkAt < 3800 && !castWho.empty() && !viewing()) {
         progui::Card k; k.glyph = progui::GL_PHONE; k.burst = progui::BU_RING; k.c = rgb(0x2fb350); k.d = rgb(0x14692b); k.title = tr(K::PhoneLinkedTitle); k.sub = castWho; k.top = top; k.seed = uint32_t(phoneLinkAt) | 1u;
         place(k, float(now - phoneLinkAt), 3800);
       }

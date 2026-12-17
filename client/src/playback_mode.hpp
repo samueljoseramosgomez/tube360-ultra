@@ -19,6 +19,12 @@ constexpr int sourceCeiling(int quality,int mode,int outputHeight) {
 constexpr bool withinCeiling(int width,int height,int ceiling) {
   return (width>0 && height>0 ? std::min(width,height) : height)<=ceiling;
 }
+// Orden del Automático: 1080p30, 720p60, 720p30, 480p... En 1080p gana la de 30 fps o menos; por debajo de 1080p,
+// la de más fps que traiga el vídeo. (1080p60 no entra en la lista: lo descarta el cliente.)
+inline bool preferFps(int mode,int width,int height,double candidate,double best) {
+  if (mode!=FAST && !(mode==AUTO && labelHeight(width,height)<1080) && (candidate<=30.1)!=(best<=30.1)) return candidate<=30.1;
+  return candidate>best;
+}
 inline int rate(int mode) { return mode == DETAIL || manual(mode) ? 30 : 60; }
 inline const char* modeName(int mode){static const char* names[]={"auto","720p60","1080p30","480p","360p","240p","144p"};return mode>=0 && mode<COUNT?names[mode]:names[AUTO];}
 inline int modeFromName(const char* name){for(int i=0;i<COUNT;++i)if(!std::strcmp(name,modeName(i)))return i;return AUTO;}

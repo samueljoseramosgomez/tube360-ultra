@@ -52,6 +52,7 @@ class Lounge {
     void incoming(int, const picojson::array&);
 public:
     string code, who;
+    bool left = false; // a pessoa desconectou no celular (não foi sono nem queda de rede)
     explicit Lounge(yt::Transport& t, string identity, string savedScreen = {}, string screenName = "Replay 360");
     bool begin(uint64_t now, const string& selectedTheme = "cl");
     bool receive(const string& frame);

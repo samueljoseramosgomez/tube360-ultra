@@ -235,6 +235,7 @@ inline void Player::decodeOriginal() {
     }
     LOG("console: %s %dp, itags %d/%d, início %.3f abertura_ms=%llu", live ? "HLS" : "MP4", actualHeight.load(), media.video.itag, media.audio.itag, startAt,
         (unsigned long long)(SDL_GetTicks()-openedMs));
+    if (!media.offered.empty()) LOG("qualidade: oferecidas %s; tocando %dp %.0f fps",media.offered.c_str(),actualHeight.load(),media.video.fps);
     LOG("qualidade: selecao %s fixa=%d fonte=%dp itag=%d disponiveis=%x",playback::modeName(videoMode),playback::manual(videoMode),actualHeight.load(),media.video.itag,qualityAvailable.load());
     audioTracks=broadcast ? broadcast->audioTracks : media.audioTracks;
     selectedAudio=broadcast ? broadcast->selectedAudio : media.selectedAudio;
@@ -331,7 +332,7 @@ inline void Player::decodeOriginal() {
         if (queueHeight != f->height) {
           queueHeight = f->height;
           size_t available = video::titleFreeBytes();
-          auto budget = video::decodeQueue(f->height,sourceRate,available);
+          auto budget = video::decodeQueue(f->height,sourceRate,available,f->width,video::physicalBytes());
           SDL_LockMutex(mu);
           maxFrames = budget.capacity; startupFrames = budget.startup; queueMin = (int)frames.size();
           spare.reserve(size_t(maxFrames)+2);
@@ -561,7 +562,7 @@ inline void Player::decodeOriginal() {
       bool settled=!vod || pressure.settled(now,now-since);
       // Mede por quadro entregue, sem diluir custo por durações de pacotes/preroll.
       double measuredDecode=playback::qualityDecodeFraction(avg,measuredRate);
-      if (s.policy.skipLoop && count>=5 && videoSeconds>=.25)
+      if (s.policy.skipLoop && playback::source1080p30(s.video->height,sourceRate) && count>=5 && videoSeconds>=.25)
         observed1080Ms=observed1080Ms>0 ? .75*observed1080Ms+.25*avg : avg;
       bool nextFast1080=canRaise && !fullFilter && playback::source1080p30(qualityLadder[index-1].height,qualityLadder[index-1].fps);
       double projected=playback::projectedDecodeFraction(measuredDecode,scale,nextFast1080,
