@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 62104,
-  "version": "8.1.4",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.1.4/tube360.xex",
-  "size": 16986112,
-  "sha256": "5b28e591757319a649bb9a839bd42ed4bff7a3e5f433ace9297ba9b0f6412b8a",
+  "build": 62105,
+  "version": "8.1.5",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.1.5/tube360.xex",
+  "size": 17035264,
+  "sha256": "2ae73d5b4b73e7e68b8aea3143059dcfdfa45c799b34ce37a8bdbcc5d9012d7f",
   "notes": {
-    "en": "New: the path continues to level 99 with 48 new items to unlock and three new ranks: Mythic, Immortal and Supreme.",
-    "pt": "Novo: o caminho continua até o nível 99 com 48 novos objetos para desbloquear e três novos rangos: Mítico, Imortal e Supremo.",
-    "es": "Nuevo: el camino sigue hasta el nivel 99 con 48 objetos nuevos por desbloquear y tres rangos nuevos: Mítico, Inmortal y Supremo."
+    "en": "New: daily spin, marathon combo up to x2.0, happy hour with double EXP, streak rescue and endless Shorts.",
+    "pt": "Novo: roleta do dia, combo maratona até x2,0, hora feliz com EXP em dobro, resgate de racha e Shorts infinitos.",
+    "es": "Nuevo: ruleta del día, combo maratón hasta x2,0, hora feliz con EXP doble, rescate de racha y Shorts infinitos."
   }
 }
