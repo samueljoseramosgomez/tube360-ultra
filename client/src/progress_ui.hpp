@@ -535,7 +535,7 @@ struct ProgressUI {
                    int extra = 0; string who;  // avisos (R_NOTE): número e nome
                    uint64_t until = 0;
                    bool plain() const { return !season && level <= oldLevel && !special() && xp > 0; }
-                   bool notice() const { return why == prog::R_SHIELD || why == prog::R_LOST || why == prog::R_NOTE || (why == prog::R_PASS && xp == 0); }
+                   bool notice() const { return why == prog::R_SHIELD || why == prog::R_LOST || why == prog::R_NOTE || why == prog::R_COMBO || why == prog::R_HAPPY || why == prog::R_RISK || why == prog::R_SAVED || ((why == prog::R_PASS || why == prog::R_SPIN) && xp == 0); }
                    bool special() const { return why == prog::R_MUSIC || why == prog::R_FIRST || why == prog::R_MISSION || why == prog::R_ACHIEVE || why == prog::R_UPDATE || why == prog::R_PASS || why == prog::R_DAYVIDEO || why == prog::R_GUEST || why == prog::R_WELCOME || why == prog::R_HEARTS || notice(); } };
     enum NoteKind { N_LEAGUE_UP = 1, N_LEAGUE_DOWN, N_PASSED, N_NEAR, N_CHEST, N_FR_REQ, N_FR_OK, N_DUEL, N_DUEL_END, N_SHARE, N_REACT, N_FR_PASSED };
     void noteUI(int kind, int extra = 0, const string& who = string()) { Toast t; t.why = prog::R_NOTE; t.item = kind; t.extra = extra; t.who = who; queue.push_back(t); }
@@ -1048,7 +1048,8 @@ struct ProgressUI {
         for (auto& e : p->events) {
             if (e.why == prog::R_CHEST && e.level <= e.oldLevel) continue;  // a janela do baú já mostra
             bool levelUp = e.level > e.oldLevel;
-            const bool special = e.why == prog::R_MISSION || e.why == prog::R_ACHIEVE || e.why == prog::R_UPDATE || e.why == prog::R_PASS || e.why == prog::R_SHIELD || e.why == prog::R_LOST;
+            const bool special = e.why == prog::R_MISSION || e.why == prog::R_ACHIEVE || e.why == prog::R_UPDATE || e.why == prog::R_PASS || e.why == prog::R_SHIELD || e.why == prog::R_LOST
+                || e.why == prog::R_COMBO || e.why == prog::R_HAPPY || e.why == prog::R_RISK || e.why == prog::R_SAVED || e.why == prog::R_SPIN;
             if (!levelUp && !special && !chipShown && showing && queue.empty() && cur.plain()) {
                 const uint64_t at = SDL_GetTicks(); xpFrom = shownXp(at); cur.xp += e.xp; cur.why = e.why; ++cur.extra; xpGainAt = xpBurstAt = at; cur.at = std::min(cur.at, at - uint64_t(LAND_MS) - 100); cur.until = at + holdMs(cur);
                 announce(nsound::XP, haptics::N_XP, nextCombo(), false); continue;
@@ -1057,6 +1058,9 @@ struct ProgressUI {
             Toast t; t.xp = e.xp; t.why = e.why; t.level = e.level; t.oldLevel = e.oldLevel; t.item = e.item; queue.push_back(t);
         }
         p->events.clear();
+        if (canShow && p->canSpin() && spinToldDay != p->date.day && !spinOpen && !open && p->todayXp > 0) {  // 8.1.5: después de la primera EXP del día
+            spinToldDay = p->date.day; Toast t; t.why = prog::R_SPIN; t.item = -1; t.level = t.oldLevel = p->level(); queue.push_back(t);
+        }
         watchLeague();
         watchFriends();
         if (p && p->active && p->welcomed && p->date.valid) {  // a contagem chegou a zero com o app aberto: avisa uma vez
@@ -1127,6 +1131,7 @@ struct ProgressUI {
         case prog::R_SETTINGS: return K::ProgWhySettings;
         case prog::R_MUSIC: return K::MusicChallenge;
         case prog::R_FIRST: return K::ProgWhyFirstTry;
+        case prog::R_SPIN: return K::SpinTitle;
         default: return K::ProgWhyGift;
         }
     }
@@ -1392,6 +1397,23 @@ struct ProgressUI {
             sub = string(tr(K::ProgShields)) + ": " + std::to_string(p ? p->shields : 0) + " / " + std::to_string(prog::MAX_SHIELDS);
             break;
         case prog::R_LOST: set(GL_ASHES, 0x6b6b78, 0x33333c, BU_SMOKE, nsound::LOST, haptics::N_LOST); head = fmtN(tr(K::ProgNoteLost), q.item); sub = tr(K::ProgNoteLostSub); break;
+        // 8.1.5: combo, hora feliz, racha en peligro y ruleta
+        case prog::R_COMBO: {
+            set(GL_FLAME, 0xff7a1a, 0x9c3200, q.item >= prog::COMBO_MAX ? BU_FIRE : BU_SPARK, nsound::NEAR, haptics::N_NEAR);
+            head = fmtS(tr(K::ComboNote), comboText(q.item, lang)); sub = tr(q.item >= prog::COMBO_MAX ? K::ComboMax : K::ComboSub); break;
+        }
+        case prog::R_HAPPY: {
+            gold(GL_STAR, BU_GOLD, nsound::SEASON, haptics::N_SEASON);
+            char hh[8]; std::snprintf(hh, sizeof hh, "%02d:00", (q.item + 1) % 24);
+            head = tr(K::HappyNow); sub = fmtS(tr(K::HappySub), hh); break;
+        }
+        case prog::R_RISK: set(GL_WARN, 0xff7a00, 0x8a3300, BU_NONE, nsound::NEAR, haptics::N_NEAR); head = fmtN(tr(K::RiskNote), q.item); sub = tr(K::RiskSub); break;
+        case prog::R_SAVED: set(GL_FLAME, 0xff7a1a, 0x9c3200, BU_FIRE, nsound::WIN, haptics::N_WIN); head = fmtN(tr(K::SavedNote), q.item); sub = tr(K::SavedSub); break;
+        case prog::R_SPIN:
+            gold(q.item == prog::SP_CHEST ? GL_CHEST : GL_STAR, BU_GOLD, nsound::CHEST, haptics::N_CHEST);
+            if (q.item < 0) { head = tr(K::SpinReady); sub = tr(K::SpinReadySub); }
+            else { head = tr(K::SpinWon); sub = spinName(q.item, lang); }
+            break;
         case prog::R_PASS: {
             const int rw = prog::passReward(q.item);
             set(GL_STAIRS, 0x8b4df2, 0x4a1c9c, BU_STAR, nsound::PASS, haptics::N_PASS); head = fmtN(tr(K::ProgPassReward), q.item);
@@ -1490,6 +1512,233 @@ struct ProgressUI {
         }
     }
     static string fmtS(const char* f, const string& v) { char b[200]; std::snprintf(b, sizeof(b), f, v.c_str()); return b; }
+    // ----- 8.1.5: ruleta del día -----
+    static string comboText(int n, i18n::Lang lang) {  // 3 -> "1.3" (o "1,3")
+        const int v = 10 + std::clamp(n, 0, prog::COMBO_MAX);
+        return std::to_string(v / 10) + (lang == i18n::Lang::EN ? "." : ",") + std::to_string(v % 10);
+    }
+    static string spinName(int k, i18n::Lang lang) {
+        auto tr = [&](K x) { return i18n::get(lang, x); };
+        if (k == prog::SP_SHIELD) return tr(K::ProgShield);
+        if (k == prog::SP_CHEST) return tr(K::SpinChest);
+        if (k == prog::SP_BOOST) return tr(K::SpinBoost);
+        return "+" + std::to_string(prog::spinXp(k)) + " " + tr(K::ProgXp);
+    }
+    bool recapRequested = false;  // main.cpp abre "Tu año" (Start en Hoy, de diciembre al 15 de enero)
+    bool recapSeason() const { return p && p->date.valid && (p->date.m == 12 || (p->date.m == 1 && p->date.d <= 15)); }
+    // Ruleta animada (igual que prototipos/ruleta.html): mantener A carga la fuerza (más vueltas), soltar gira;
+    // la flecha golpea cada clavija, frena con un rebote y al ganar salen confeti y la tarjeta del premio.
+    // El premio no depende de la fuerza: sale del id y del día (Progress::spinRoll).
+    enum { SPIN_IDLE, SPIN_CHARGE, SPIN_ROLL, SPIN_DONE, SPIN_LOCKED };
+    bool spinOpen = false; int spinState = SPIN_IDLE, spinWin = -1, spinTick = -1, spinTurns = 0, spinToldDay = 0; bool spinPaid = false;
+    uint64_t spinAt = 0, spinGoAt = 0, spinChargeAt = 0, spinDoneAt = 0, spinLastAt = 0;
+    float spinAng = 0, spinFrom = 0, spinTo = 0, spinDur = 4000, spinCharge = 0, spinFlap = 0;
+    struct Confetti { float x, y, vx, vy, r, rot, vr, life; uint32_t c; };
+    std::vector<Confetti> spinBits; float spinRing = -1;
+    static constexpr float SPIN_STEP = 6.2831853f / prog::SPIN_N;
+    static uint32_t spinColor(int i) { static const uint32_t c[prog::SPIN_N] = {0x8b5cf6, 0x06b6d4, 0xf43f5e, 0xf59e0b, 0x38bdf8, 0xea580c, 0x22c55e, 0xffd23f}; return c[std::clamp(i, 0, prog::SPIN_N - 1)]; }
+    static uint32_t spinColor2(int i) { static const uint32_t c[prog::SPIN_N] = {0x6d3ee0, 0x0891b2, 0xd61f45, 0xd97706, 0x0ea5e9, 0xc2410c, 0x16a34a, 0xf5b800}; return c[std::clamp(i, 0, prog::SPIN_N - 1)]; }
+    static int spinWeight(int i) { static const int w[prog::SPIN_N] = {24, 22, 16, 9, 10, 7, 9, 3}; return w[std::clamp(i, 0, prog::SPIN_N - 1)]; }
+    static int spinUnder(float ang) { const float x = std::fmod(std::fmod(-ang, 6.2831853f) + 6.2831853f, 6.2831853f); return std::clamp(int(x / SPIN_STEP), 0, prog::SPIN_N - 1); }
+    void showSpin() {
+        if (!p) return;
+        spinOpen = true; spinAt = spinLastAt = SDL_GetTicks(); spinGoAt = spinDoneAt = 0; spinPaid = false; spinTick = -1; spinCharge = 0; spinFlap = 0; spinBits.clear(); spinRing = -1;
+        if (p->canSpin()) { spinState = SPIN_IDLE; spinWin = -1; }
+        else { spinState = SPIN_LOCKED; spinWin = std::clamp(p->spinPrize, 0, prog::SPIN_N - 1); spinAng = -(spinWin + 0.5f) * SPIN_STEP; }
+        play(uisound::SELECT);
+    }
+    void spinStart() {  // suelta A: decide vueltas por la fuerza y dónde para dentro del premio
+        if (!p) return;
+        spinWin = p->spinRoll(); spinTurns = 2 + int(std::lround(spinCharge * 5));
+        const float off = 0.25f + 0.5f * hash01(uint32_t(p->date.day) * 2654435761u + 7u);
+        const float want = -(spinWin + off) * SPIN_STEP, cur = std::fmod(spinAng, 6.2831853f);
+        float d = std::fmod(want - cur, 6.2831853f); if (d > 0) d -= 6.2831853f;
+        spinFrom = spinAng; spinTo = spinAng + d - spinTurns * 6.2831853f; spinDur = 3400 + spinCharge * 2600;
+        spinState = SPIN_ROLL; spinGoAt = SDL_GetTicks(); play(uisound::UPD_OPEN, 1.2f);
+        if (ui::fxOff()) spinFinish();
+    }
+    void spinFinish() {
+        if (!p) return;
+        spinAng = spinTo; spinState = SPIN_DONE; spinDoneAt = SDL_GetTicks();
+        if (!spinPaid) { spinPaid = true; p->spin(); }
+        const bool big = spinWin == prog::SP_XP100 || spinWin == prog::SP_XP50;
+        play(uisound::UPD_READY, big ? 1.25f : 1.1f); if (big) play(uisound::ON, 1.6f);
+        haptics::play(haptics::N_CHEST);
+        spinBits.clear(); spinRing = ui::fxOff() || ui::reduced() ? -1.f : 0.f;
+        if (!ui::fxOff() && !ui::reduced()) {
+            static const uint32_t cols[6] = {0xffd23f, 0x8b5cf6, 0xf43f5e, 0x22c55e, 0x38bdf8, 0xffffff};
+            const int n = big ? 160 : 90;
+            for (int i = 0; i < n; ++i) {
+                const float a = hash01(uint32_t(i) * 7919u + spinDoneAt) * 6.2831853f, s = 180 + hash01(uint32_t(i) * 104729u) * (big ? 620 : 440);
+                spinBits.push_back({0, 0, std::cos(a) * s, std::sin(a) * s - 240, 3 + hash01(uint32_t(i) * 31u) * 4, a, (hash01(uint32_t(i) * 17u) - 0.5f) * 14, 1, cols[i % 6]});
+            }
+        }
+    }
+    bool spinInput(Input& in) {
+        if (!spinOpen) return false;
+        const uint64_t now = SDL_GetTicks();
+        const bool a = in.hit(Input::A), b = in.hit(Input::B) || in.hit(Input::BACK);
+        switch (spinState) {
+        case SPIN_IDLE:
+            if (a) { spinState = SPIN_CHARGE; spinChargeAt = now; spinCharge = 0; play(uisound::UPD_TICK, 0.7f); }
+            else if (b) { spinOpen = false; play(uisound::BACK); }
+            break;
+        case SPIN_CHARGE:
+            spinCharge = clamp01(float(now - spinChargeAt) / 1600.f);
+            if (!in.held[Input::A] || spinCharge >= 1) spinStart();
+            break;
+        case SPIN_ROLL: if (a || b) spinFinish(); break;  // A o B: para ya y muestra el premio
+        default: if ((a || b) && now - std::max(spinAt, spinDoneAt) > 450) { spinOpen = false; play(uisound::BACK); }
+        }
+        in.clear();
+        return true;
+    }
+    void drawSpin(gfx::Gfx& g, i18n::Lang lang, double t) {
+        if (!spinOpen || !p) return;
+        auto tr = [&](K k) { return i18n::get(lang, k); };
+        const uint64_t now = SDL_GetTicks(); const float dt = std::min(0.05f, float(now - spinLastAt) / 1000.f); spinLastAt = now;
+        const bool fx = !ui::fxOff(), calm = !fx || ui::reduced();
+        // ----- movimiento -----
+        if (spinState == SPIN_IDLE && !calm) spinAng += dt * 0.25f;
+        if (spinState == SPIN_CHARGE) { spinCharge = clamp01(float(now - spinChargeAt) / 1600.f); if (!calm) spinAng -= dt * (1.2f + spinCharge * 3.f); }
+        if (spinState == SPIN_ROLL) {
+            const float k = clamp01(float(now - spinGoAt) / spinDur), e = 1 - std::pow(1 - k, 4.f);
+            const float settle = k > 0.92f ? std::sin((k - 0.92f) / 0.08f * 3.1415926f) * 0.012f * (1 - k) * 12 : 0;
+            spinAng = spinFrom + (spinTo - spinFrom) * e + settle;
+            if (k >= 1) spinFinish();
+        }
+        const int under = spinUnder(spinAng);
+        if (under != spinTick) {
+            if (spinTick >= 0 && (spinState == SPIN_ROLL || spinState == SPIN_CHARGE)) { spinFlap = 1; play(uisound::UPD_TICK, 1.1f + 0.5f * (spinState == SPIN_ROLL ? 1 - clamp01(float(now - spinGoAt) / spinDur) : 0)); }
+            spinTick = under;
+        }
+        spinFlap *= std::pow(0.82f, dt * 60);
+        const bool done = spinState == SPIN_DONE || spinState == SPIN_LOCKED;
+        // ----- panel -----
+        const float k = calm ? 1 : easeOut(float(now - spinAt) / 400.f);
+        gfx::rect(g, -400, -400, ui::W + 800, ui::H + 800, {0, 0, 0, 0.8f * k}, 0);
+        const float sH = g.fonts[ui::F_SMALL].lineH, tH = g.fonts[ui::F_TINY].lineH, bH = g.fonts[ui::F_BODY].lineH, h2 = g.fonts[ui::F_H2].lineH;
+        const float P = std::min(1080.f, ui::W - 50), PH = std::min(ui::H - 40, 640.f), L = (ui::W - P) / 2, T = (ui::H - PH) / 2 + (1 - k) * 30;
+        const bool wide = P >= 880 && P / PH > 1.45f;
+        gfx::shadow(g, L, T + 12, P, PH, 28, 40, 0.7f * k);
+        gfx::vgrad(g, L, T, P, PH, ui::alpha(rgb(0x1d1828), k), ui::alpha(rgb(0x121019), k), 26);
+        gfx::hgrad(g, L + 40, T, P - 80, 4, ui::alpha(rgb(0x8b5cf6), k), ui::alpha(rgb(0xffd23f), k), 2);
+        // zonas: rueda a la izquierda (o arriba si es estrecho) y textos al lado (o abajo)
+        const float block = std::max(2 * (sH + 18), bH + tH + 26), sideH = wide ? 0 : h2 + 4 + sH + 14 + tH + 5 + 28 + block + 10 + 52;
+        const float wx = L, wy = T, ww = wide ? P * 0.54f : P, wh = wide ? PH : PH - sideH;
+        const float sx = wide ? L + ww : L + 30, sy = wide ? T + 44 : T + wh, sw = wide ? P - ww - 40 : P - 60;
+        const float R = std::max(70.f, std::min(ww, wh) / 2 - 46), cx = wx + ww / 2, cy = wy + wh / 2 + 10;
+        // halo y aro con luces
+        circle(g, cx, cy, R * 1.35f, ui::alpha(rgb(0x8b5cf6), (0.10f + (done ? 0.08f * pulse01(t, 2) : 0)) * k), R * 0.5f);
+        circle(g, cx, cy, R + 28, ui::alpha(rgb(0x24193c), k));
+        gfx::arc(g, cx, cy, R + 23, 6, 1, ui::alpha(rgb(0x8b5cf6), k), ui::alpha(rgb(0xffd23f), k));
+        const int LIGHTS = 28; const float chase = float(spinState == SPIN_ROLL ? t * 22 : done ? t * 8 : t * 2.5);
+        for (int i = 0; i < LIGHTS; ++i) {
+            const float a = i * 6.2831853f / LIGHTS, lx = cx + std::cos(a) * (R + 13), ly = cy + std::sin(a) * (R + 13);
+            const bool on = calm ? i % 2 == 0 : done ? (int(chase) % 2 == i % 2) : ((i + int(chase)) % 4 == 0);
+            if (on) circle(g, lx, ly, 8, ui::alpha(rgb(0xffd23f), 0.3f * k), 4);
+            circle(g, lx, ly, on ? 4.5f : 3.2f, ui::alpha(rgb(on ? 0xfff7d6 : 0x5b4a80), k));
+        }
+        // porciones
+        const int SUB = 8;
+        for (int i = 0; i < prog::SPIN_N; ++i) {
+            const bool win = done && i == spinWin, dim = done && !win;
+            const float a0 = -1.5707963f + spinAng + i * SPIN_STEP, al = (dim ? 0.38f : 1.f) * k;
+            const Color c1 = ui::alpha(rgb(spinColor(i)), al), c2 = ui::alpha(rgb(spinColor2(i)), al);
+            for (int s = 0; s < SUB; ++s) {
+                const float b0 = a0 + SPIN_STEP * s / SUB, b1 = a0 + SPIN_STEP * (s + 1) / SUB;
+                gfx::triangle(g, cx, cy, cx + std::cos(b0) * R, cy + std::sin(b0) * R, cx + std::cos(b1) * R, cy + std::sin(b1) * R, c1);
+                gfx::triangle(g, cx, cy, cx + std::cos(b0) * R * 0.56f, cy + std::sin(b0) * R * 0.56f, cx + std::cos(b1) * R * 0.56f, cy + std::sin(b1) * R * 0.56f, c2);
+            }
+            if (win && fx) for (int s = 0; s < SUB; ++s) {
+                const float b0 = a0 + SPIN_STEP * s / SUB, b1 = a0 + SPIN_STEP * (s + 1) / SUB, fl = (0.18f + 0.14f * float(std::sin(t * 8))) * k;
+                gfx::triangle(g, cx, cy, cx + std::cos(b0) * R, cy + std::sin(b0) * R, cx + std::cos(b1) * R, cy + std::sin(b1) * R, ui::alpha(rgb(0xffffff), fl));
+            }
+            // separador y clavija
+            const float ex = cx + std::cos(a0) * R, ey = cy + std::sin(a0) * R;
+            segment(g, cx, cy, ex, ey, 2, ui::alpha(rgb(0x000000), 0.3f * k));
+            circle(g, cx + std::cos(a0) * (R - 7), cy + std::sin(a0) * (R - 7), 4, ui::alpha(rgb(0xffffff), k));
+            // premio (derecho, en el centro de la porción)
+            const float am = a0 + SPIN_STEP / 2, px = cx + std::cos(am) * R * 0.72f, py = cy + std::sin(am) * R * 0.72f, ia = (dim ? 0.5f : 1.f) * k;
+            const Color ink = ui::alpha(rgb(i == prog::SP_XP100 || i == prog::SP_XP50 ? 0x2a1606 : 0xffffff), ia);
+            const float isz = std::min(R * 0.11f, 22.f);
+            if (i == prog::SP_SHIELD) shieldIcon(g, px, py, isz, ui::alpha(rgb(0xffffff), ia), ui::alpha(rgb(0x0b4f85), ia));
+            else if (i == prog::SP_CHEST) chestIcon(g, px, py + 2, isz, rgb(0x7a2a0c), rgb(0xfde68a), 0, ia);
+            else if (i == prog::SP_BOOST) { bolt(g, px - isz * 0.9f, py - isz * 0.6f, isz * 0.8f, ink); gfx::text(g, ui::F_SMALL, "x2", px + isz * 0.35f, py - sH / 2, ink, 1); }
+            else gfx::text(g, R > 150 ? ui::F_BODY : ui::F_SMALL, "+" + std::to_string(prog::spinXp(i)), px, py - (R > 150 ? bH : sH) / 2, ink, 1);
+        }
+        // centro: estrella que late; al cargar, anillo de fuerza
+        circle(g, cx, cy, R * 0.22f, ui::alpha(rgb(0x2a1c48), k));
+        gfx::arc(g, cx, cy, R * 0.22f, 3, 1, ui::alpha(rgb(0xffd23f), k), ui::alpha(rgb(0xffd23f), k));
+        star(g, cx, cy, R * 0.1f * (1 + (calm ? 0 : 0.08f * float(std::sin(t * 3.3))) + 0.4f * spinCharge * (spinState == SPIN_CHARGE)), ui::alpha(rgb(0xffd23f), k));
+        if (spinState == SPIN_CHARGE) {
+            const Color cc = ui::mix(rgb(0x22c55e), rgb(0xff5a1f), spinCharge);
+            gfx::arc(g, cx, cy, R * 0.32f, 8, std::max(0.02f, spinCharge), ui::alpha(cc, k), ui::alpha(cc, k));
+        }
+        {   // flecha que golpea las clavijas (gira un poco hacia atrás en cada tic)
+            const float pxv = cx, pyv = cy - R - 22, rot = -spinFlap * 0.55f, cs = std::cos(rot), sn = std::sin(rot);
+            auto P2 = [&](float x, float y, float& ox, float& oy) { ox = pxv + x * cs - y * sn; oy = pyv + x * sn + y * cs; };
+            float x0, y0, x1, y1, x2, y2; P2(-18, -16, x0, y0); P2(18, -16, x1, y1); P2(0, 24, x2, y2);
+            gfx::triangle(g, x0, y0 + 3, x1, y1 + 3, x2, y2 + 3, ui::alpha(rgb(0x000000), 0.4f * k));
+            gfx::triangle(g, x0, y0, x1, y1, x2, y2, ui::alpha(rgb(0xffffff), k));
+            float hx, hy; P2(0, -9, hx, hy); circle(g, hx, hy, 6, ui::alpha(rgb(0xff5a1f), k));
+        }
+        // ----- textos -----
+        float y = sy;
+        gfx::text(g, ui::F_H2, tr(K::SpinTitle), sx, y, ui::alpha(ui::TEXT, k)); y += h2 + 4;
+        const string st = done ? string(tr(K::SpinDone)) : spinState == SPIN_ROLL ? string(tr(K::SpinLuck)) : string(tr(K::SpinFree));
+        gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, st, sw), sx, y, ui::alpha(ui::MUTED, k)); y += sH + 14;
+        {   // barra de fuerza
+            const string pw = spinState == SPIN_CHARGE ? std::to_string(int(spinCharge * 100)) + "%" : spinTurns && spinState != SPIN_IDLE && spinState != SPIN_LOCKED ? fmtN(tr(K::SpinTurns), spinTurns) : string(tr(K::SpinHold));
+            gfx::text(g, ui::F_TINY, tr(K::SpinPower), sx, y, ui::alpha(ui::MUTED, k));
+            gfx::text(g, ui::F_TINY, pw, sx + sw, y, ui::alpha(ui::MUTED, k), 2); y += tH + 5;
+            gfx::rect(g, sx, y, sw, 12, ui::alpha(rgb(0x000000), 0.4f * k), 6);
+            const float fw = spinState == SPIN_CHARGE ? spinCharge : 0;
+            if (fw > 0) gfx::hgrad(g, sx, y, std::max(12.f, sw * fw), 12, ui::alpha(rgb(0x22c55e), k), ui::alpha(ui::mix(rgb(0xffd23f), rgb(0xff5a1f), fw), k), 6);
+            y += 12 + 16;
+        }
+        const float listY = y;
+        if (wide || !done) {   // premios: dos columnas (cuatro si es estrecho; ahí la tarjeta del premio ocupa su lugar), el que está bajo la flecha se ilumina
+            const int cols = wide ? 2 : 4, rows = (prog::SPIN_N + cols - 1) / cols; const float gap = 8, cw2 = (sw - gap * (cols - 1)) / cols, rh = sH + 12;
+            const int lit = spinState == SPIN_ROLL ? under : done ? spinWin : -1;
+            for (int i = 0; i < prog::SPIN_N; ++i) {
+                const float bx = sx + (i % cols) * (cw2 + gap), by = y + (i / cols) * (rh + 6); const bool on = i == lit;
+                gfx::rect(g, bx, by, cw2, rh, ui::alpha(on ? ui::mix(ui::SURFACE, rgb(0xffd23f), 0.22f) : rgb(0x221d2e), k), 12);
+                if (on) { gfx::rect(g, bx, by, 3, rh, ui::alpha(rgb(0xffd23f), k), 2); }
+                circle(g, bx + 14, by + rh / 2, 6, ui::alpha(rgb(spinColor(i)), k));
+                const string pct = std::to_string(spinWeight(i)) + "%"; const float pw2 = wide ? gfx::textWidth(g, ui::F_TINY, pct) + 8 : 0;
+                gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, spinName(i, lang), cw2 - 30 - pw2), bx + 26, by + (rh - tH) / 2, ui::alpha(on ? ui::TEXT : rgb(0xddd6f3), k));
+                if (wide) gfx::text(g, ui::F_TINY, pct, bx + cw2 - 8, by + (rh - tH) / 2, ui::alpha(ui::MUTED, k), 2);
+            }
+            y += rows * (rh + 6) + 10;
+        }
+        if (done && spinWin >= 0) {  // tarjeta del premio
+            const float ck = calm || spinState == SPIN_LOCKED ? 1 : easeOut(float(now - spinDoneAt) / 450.f), ch = bH + tH + 26;
+            const float yy = (wide ? std::min(y, T + PH - 66 - ch) : listY) + (1 - ck) * 12;
+            gfx::hgrad(g, sx, yy, sw, ch, ui::alpha(ui::mix(ui::SURFACE, rgb(0xffd23f), 0.18f), k * ck), ui::alpha(ui::mix(ui::SURFACE, rgb(0x8b5cf6), 0.16f), k * ck), 16);
+            gfx::rect(g, sx, yy, 4, ch, ui::alpha(rgb(0xffd23f), k * ck), 2);
+            const string head = string(tr(spinState == SPIN_LOCKED ? K::SpinToday : K::SpinWon)) + ": " + spinName(spinWin, lang);
+            const K subK = spinWin == prog::SP_SHIELD ? K::SpinWhyShield : spinWin == prog::SP_CHEST ? K::SpinWhyChest : spinWin == prog::SP_BOOST ? K::SpinWhyBoost : spinWin == prog::SP_XP100 ? K::SpinWhyTop : K::SpinWhyXp;
+            fitText(g, ui::F_BODY, ui::F_SMALL, head, sx + 18, yy + 10, sw - 30, ui::alpha(rgb(0xffd23f), k * ck));
+            gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, tr(subK), sw - 30), sx + 18, yy + 14 + bH, ui::alpha(ui::MUTED, k * ck));
+        }
+        std::vector<Hint> hs;
+        if (spinState == SPIN_IDLE) hs.push_back({"A", XA, tr(K::SpinHold)});
+        else if (spinState == SPIN_ROLL) hs.push_back({"A", XA, tr(K::SpinStop)});
+        if (done) hs.push_back({"A", XA, tr(K::Close)});
+        else if (spinState != SPIN_CHARGE) hs.push_back({"B", XB, tr(K::Close)});
+        float hx = wide ? sx : L + 30; for (auto& h : hs) hx = hintRow(g, hx, T + PH - 24 - 18, h.btn, h.c, h.label, k);
+        // confeti y anillo (encima de todo)
+        if (spinRing >= 0) { spinRing += dt * 900; const float ra = std::max(0.f, 1 - spinRing / (R * 2.2f)); if (ra <= 0) spinRing = -1; else gfx::arc(g, cx, cy, R * 0.3f + spinRing, 4, 1, ui::alpha(rgb(0xffd23f), ra * k), ui::alpha(rgb(0xffd23f), ra * k)); }
+        for (auto& c : spinBits) {
+            if (c.life <= 0) continue;
+            c.vy += 760 * dt; c.vx *= std::pow(0.99f, dt * 60); c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt; c.life -= dt * 0.38f;
+            const float bx = cx + c.x, by = cy - R - 10 + c.y; if (by > ui::H + 40) { c.life = 0; continue; }
+            const float wv = c.r * (0.4f + 0.6f * std::fabs(std::cos(c.rot)));
+            gfx::rect(g, bx - wv, by - c.r * 0.5f, 2 * wv, c.r, ui::alpha(rgb(c.c), clamp01(c.life) * k), 1);
+        }
+    }
+
     // ----- Baú diário -----
     bool chestDue() const { return p && p->chestReady() && !chestAsked && !chestOpen && !welcomeOpen && !welcomePending; }
     void showChest() { chestOpen = true; chestAsked = true; chestPhase = 0; chestHits = 0; chestHitAt = 0; chestAt = SDL_GetTicks(); play(uisound::UPD_FOUND); }
@@ -2360,6 +2609,8 @@ struct ProgressUI {
         const uint64_t now = SDL_GetTicks();
         const int was = tdRow * 1000 + tdCol * 100 + tdMis * 40 + tdStep, cur0 = std::clamp(p->passTier + 1, 1, int(prog::PASS_TIERS));
         auto toPass = [&] { tdRow = 2; tdStep = cur0; };
+        if (in.hit(Input::X)) { if (p->active && p->welcomed) showSpin(); else bump(false); return false; }
+        if (recapSeason() && in.hit(Input::START)) { recapRequested = true; play(uisound::SELECT); return false; }
         if (tdRow == 0) {
             if (in.hit(Input::LEFT)) { if (tdCol > 0) --tdCol; else return true; }
             if (in.hit(Input::RIGHT)) { if (tdCol < 2) ++tdCol; else bump(true); }
@@ -2451,6 +2702,7 @@ struct ProgressUI {
                 if (lit && pfx) circle(g, icx, icy, r * 0.9f, ui::alpha(orange, 0.16f * pulse01(t, 3) * e), 14);
                 flame(g, icx, icy - 1, r * 0.72f, ui::alpha(lit ? orange : ui::FAINT, e), ui::alpha(lit ? gold : ui::SURFACE2, e), pfx ? t : 0);
                 big = std::to_string(p->streak) + " " + tr(p->streak == 1 ? K::ProgStreakDay : K::ProgStreakDays); small = tr(K::ProgStreakShort);
+                if (p->rescuing()) { small = fmtS(tr(K::RiskBand), std::to_string(p->rescueVid) + "/" + std::to_string(prog::RESCUE_NEED)); sc = orange; }
                 if (narrow || big.size() > 12) big = fmtN(tr(K::ProfDays), p->streak);
             } else {
                 const float f = clamp01(float(p->todayXp) / prog::DAILY_GOAL) * (fx ? easeOut(float(now - tabAt) / 900.f) : 1);
@@ -2490,7 +2742,10 @@ struct ProgressUI {
                 }
                 for (int k = 0; k < prog::MAX_SHIELDS; ++k) { const bool on = k < p->shields; shieldIcon(g, ox + ow - shw + 15 + k * 30, icy, 12, ui::alpha(on ? rgb(0x38bdf8) : dark, oa), ui::alpha(on ? rgb(0xbae6fd) : ui::SURFACE2, oa)); }
             } else {
-                const auto ls = gfx::wrap(g, ui::F_SMALL, p->goalDone ? string(tr(K::TdGoalDone)) : fmtN(tr(K::ProgGoalLeft), std::max(0, prog::DAILY_GOAL - p->todayXp)), ow, 3);
+                string gt = p->goalDone ? string(tr(K::TdGoalDone)) : fmtN(tr(K::ProgGoalLeft), std::max(0, prog::DAILY_GOAL - p->todayXp));
+                if (p->happyStart() >= 0) { char hh[24]; const int hs0 = p->happyStart() / 60; std::snprintf(hh, sizeof hh, "%02d:00-%02d:00", hs0, (hs0 + 1) % 24);
+                    gt += " \xC2\xB7 " + (p->happyNow() ? string(tr(K::HappyNow)) : fmtS(tr(K::HappyToday), hh)); }
+                const auto ls = gfx::wrap(g, ui::F_SMALL, gt, ow, 3);
                 float yy = icy - ls.size() * (sH + 2) / 2; for (auto& l : ls) { gfx::text(g, ui::F_SMALL, l, ox, yy, ui::alpha(ui::MUTED, oa)); yy += sH + 2; }
             }
         }
@@ -2598,9 +2853,15 @@ struct ProgressUI {
         if (tdRow == 0) hs.push_back({"A", XA, tr(tdCol == 0 ? K::TdWay : K::TdInfo)});
         else if (tdRow == 1 && tdCol == 0) { if (p->chestAvailable()) hs.push_back({"A", XA, tr(tdHits == 0 ? K::ProgChestOpen : tdHits == 1 ? K::TdAgain : K::TdAlmost)}); }
         else hs.push_back({"A", XA, tr(K::TdInfo)});
+        if (p->active && p->welcomed) hs.push_back({"X", XX, tr(K::SpinTitle)});
+        if (recapSeason()) hs.push_back({"Start", XG, tr(K::RecapYear)});
         if (tdRow || tdCol) hs.push_back({"Y", XY, tr(K::TdWay)});
         hs.push_back({"B", XB, tr(K::Close)});
         drawHints(g, x0, cw, hs, a);
+        if (p->canSpin() && !hs.empty() && pfx) {  // punto que late junto a la X mientras la ruleta espera
+            float hx = x0; for (const Hint& h : hs) { if (h.btn[0] == 'X' && !h.btn[1]) break; hx = hintRow(g, hx, -10000, h.btn, h.c, h.label, 0); }
+            circle(g, hx + 23, ui::H - 46 + 1, 4.5f + 1.5f * pulse01(t, 3), ui::alpha(rgb(0xffd23f), a));
+        }
         drawSay(g, x0 + cw / 2, cw, a);
     }
 

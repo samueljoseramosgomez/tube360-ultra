@@ -1362,17 +1362,20 @@ static void dotRing(gfx::Gfx& g, float cx, float cy, float r, float from, float 
 struct RecapView {
   bool open = false, prompt = false; int year = 0, slide = 0; uint64_t slideAt = 0, openAt = 0;
   yearstats::Year::Summary s; std::vector<int> slides;  // telas que têm dados
-  enum { INTRO, WATCHED, CHANNELS, TOPVIDEO, MONTHS, HABITS, OUTRO, EMPTY, MUSIC };
+  enum { INTRO, WATCHED, CHANNELS, TOPVIDEO, MONTHS, HABITS, OUTRO, EMPTY, MUSIC, PROGRESS };
+  struct Prog { bool on = false; int level = 0, rank = 0, best = 0, ach = 0, achAll = 0, items = 0, itemsAll = 0; } pg;  // 8.1.5: tu progreso
   void begin(const yearstats::Year& y, uint64_t now) {
     s = y.summary(); year = y.year; slides.clear();
-    if (y.total < 600) slides = {EMPTY};
+    if (y.total < 600) { slides = {EMPTY}; if (pg.on) slides.push_back(PROGRESS); }
     else {
       slides = {INTRO, WATCHED};
       if (!s.topChannels.empty()) slides.push_back(CHANNELS);
       if (s.topVideo.plays >= 1 && !s.topVideo.id.empty()) slides.push_back(TOPVIDEO);
       if (y.musicTotal >= 600) slides.push_back(MUSIC);  // 5.7.7: tu música (10 min o más)
       if (s.bestMonth >= 0) slides.push_back(MONTHS);
-      slides.push_back(HABITS); slides.push_back(OUTRO);
+      slides.push_back(HABITS);
+      if (pg.on) slides.push_back(PROGRESS);
+      slides.push_back(OUTRO);
     }
     open = true; slide = 0; slideAt = openAt = now;
   }
@@ -1407,7 +1410,7 @@ static void drawRecap(gfx::Gfx& g, RecapView& v, const gfx::Tex* thumb, i18n::La
   auto rise = [&](float delay) { return (1 - pop(delay)) * 18; };
   auto ease3 = [&](float delay, float len) { const float k = calm ? 1.f : std::clamp((age - delay) / len, 0.f, 1.f); return 1 - (1 - k) * (1 - k) * (1 - k); };
   // fundo de cada tela
-  static const uint32_t bgs[][2] = {{0xd81b60, 0x5b2bd6}, {0x1d3d8f, 0x0b0b0d}, {0x0f5a4a, 0x0b0b0d}, {0x6a1f4f, 0x0b0b0d}, {0x5a4a10, 0x0b0b0d}, {0x22306b, 0x0b0b0d}, {0x5b2bd6, 0xd81b60}, {0x2a2a33, 0x0b0b0d}, {0x7a1fa2, 0x0b0b0d}};
+  static const uint32_t bgs[][2] = {{0xd81b60, 0x5b2bd6}, {0x1d3d8f, 0x0b0b0d}, {0x0f5a4a, 0x0b0b0d}, {0x6a1f4f, 0x0b0b0d}, {0x5a4a10, 0x0b0b0d}, {0x22306b, 0x0b0b0d}, {0x5b2bd6, 0xd81b60}, {0x2a2a33, 0x0b0b0d}, {0x7a1fa2, 0x0b0b0d}, {0x8a4a00, 0x0b0b0d}};
   gfx::rect(g, 0, 0, ui::W, ui::H, ui::alpha(rgb(0x0b0b0d), open), 0);
   gfx::rectGrad(g, 0, 0, ui::W, ui::H, ui::alpha(rgb(bgs[kind][0]), open * fade), ui::alpha(rgb(0x0b0b0d), open * fade), ui::alpha(rgb(bgs[kind][1]), open * fade * .7f), ui::alpha(rgb(0x0b0b0d), open * fade));
   if (!calm) for (int i = 0; i < 18; ++i) {  // pontinhos subindo devagar
@@ -1420,7 +1423,7 @@ static void drawRecap(gfx::Gfx& g, RecapView& v, const gfx::Tex* thumb, i18n::La
   const std::string yearS = std::to_string(v.year);
   switch (kind) {
     case RecapView::INTRO: case RecapView::EMPTY: {
-      gfx::text(g, ui::F_SMALL, "TUBE360 ULTRA", X, 200 + rise(0), ui::alpha(soft, pop(0) * open));
+      gfx::text(g, ui::F_SMALL, "REPLAY 360 ULTRA", X, 200 + rise(0), ui::alpha(soft, pop(0) * open));
       gfx::text(g, ui::F_CODE, std::string(tr(K::RecapYour)) + " " + yearS, X, 230 + rise(.2f), ui::alpha(white, pop(.2f) * open));
       if (kind == RecapView::INTRO) gfx::text(g, ui::F_BIG, tr(K::RecapSubtitle), X, 340 + rise(.45f), ui::alpha(white, pop(.45f) * open));
       else {
@@ -1534,7 +1537,24 @@ static void drawRecap(gfx::Gfx& g, RecapView& v, const gfx::Tex* thumb, i18n::La
       }
       break;
     }
+    case RecapView::PROGRESS: {  // 8.1.5: nivel, rango, racha, logros y colección
+      eyebrow(K::RecapProgress, 130);
+      const auto& rk = prog::rankInfo(v.pg.rank);
+      const std::string vals[4] = {std::to_string(v.pg.level), std::to_string(v.pg.best) + " " + tr(K::RecapDays),
+                                   std::to_string(v.pg.ach) + " / " + std::to_string(v.pg.achAll), std::to_string(v.pg.items) + " / " + std::to_string(v.pg.itemsAll)};
+      const std::string labels[4] = {std::string(tr(K::ProgLevel)) + " \xC2\xB7 " + rk.name.get(lang), tr(K::RecapStreak), tr(K::ProgAchievements), tr(K::ProgTabCollection)};
+      const float tw = (W - 30) / 2, th = 170;
+      for (int i = 0; i < 4; ++i) {
+        const float d = .25f + i * .2f, a = pop(d) * open, x = X + (i % 2) * (tw + 30), y = 180 + (i / 2) * (th + 30) + rise(d);
+        gfx::rect(g, x, y, tw, th, ui::alpha(white, .08f * a), 20);
+        if (i == 0) gfx::hgrad(g, x, y, tw, 6, ui::alpha(rgb(rk.c1), a), ui::alpha(rgb(rk.c2), a), 3);
+        gfx::text(g, ui::F_HERO, vals[i], x + 32, y + 26, ui::alpha(i == 0 ? gold : white, a));
+        gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, labels[i], tw - 64), x + 32, y + th - 50, ui::alpha(soft, a));
+      }
+      break;
+    }
     case RecapView::OUTRO: {
+      gfx::text(g, ui::F_SMALL, tr(K::RecapShare), X, 520 + rise(.8f), ui::alpha(soft, pop(.8f) * open));
       gfx::text(g, ui::F_SMALL, tr(K::RecapThanks), X, 220 + rise(0), ui::alpha(soft, pop(0) * open));
       gfx::text(g, ui::F_CODE, std::string(tr(K::RecapSeeYou)) + " " + std::to_string(v.year + 1), X, 252 + rise(.25f), ui::alpha(white, pop(.25f) * open));
       gfx::text(g, ui::F_H2, tr(K::RecapAgain), X, 380 + rise(.55f), ui::alpha(soft, pop(.55f) * open));
@@ -3735,9 +3755,11 @@ int run(int argc, char** argv) {
   yearstats::Recorder yearRec; yearRec.dir = assets;  // tempo visto no ano, para "Tu año en Tube360"
   RecapView recap; uint64_t recapPromptAt = 0;
   auto recapYear = [&]() { const prog::Date d = prog::today(); return d.valid ? (d.m == 1 ? d.y - 1 : d.y) : 0; };
+  std::function<void()> recapProg;  // 8.1.5: llena recap.pg con el progreso (se asigna después de crear `progress`)
   auto openRecap = [&](uint64_t at) {
     const int y = recapYear(); if (!y) return;
     yearRec.flush(); yearstats::Year data; data.load(yearRec.path(y), y);
+    recap.pg = {}; if (recapProg) recapProg();
     recap.begin(data, at); LOG("tu ano: %d, %.0f s, %d telas", y, data.total, (int)recap.slides.size());
   };
   auto recapSeen = [&](int y) { FILE* f = std::fopen((assets + "year-recap-seen.txt").c_str(), "rb"); int v = 0; if (f) { if (std::fscanf(f, "%d", &v) != 1) v = 0; std::fclose(f); } return v >= y; };
@@ -3995,6 +4017,10 @@ int run(int argc, char** argv) {
 #endif
   // Shorts: fila do ↑ ↓ (os Shorts da lista de onde o Short foi aberto, depois os relacionados), foco 0 = vídeo, 1..4 = ações.
   std::vector<Video> shortsQueue; int shortsFocus = 0; uint64_t shortOpenedAt = 0;
+  // 8.1.5: Shorts sin fin. La cola sabe de qué fila salió (Inicio o búsqueda) y, cuando faltan 3, pide la página siguiente
+  // de esa fila; si dos páginas seguidas no traen Shorts nuevos, busca Shorts parecidos (shortsMore, una búsqueda oculta).
+  uint64_t shortsSrcStamp = 0; size_t shortsSeenSrc = 0, shortsSeenMore = 0; int shortsSrcDry = 0, shortsMoreStep = 0; bool shortsSrcAsked = false;
+  uint64_t shortsAskAt = 0; Shelf shortsMore;
   std::string shortTitle; i18n::Lang shortLang = i18n::Lang::EN; std::vector<std::string> shortLines;
   auto shelfList = [&](int tab) -> std::vector<Video>& { return tab == 0 ? upNextList : tab == 1 ? channelList : relatedList; };
   auto keepRelated = [&](const std::vector<Video>& all) {
@@ -4027,6 +4053,12 @@ int run(int argc, char** argv) {
   // Progreso: EXP, racha, rangos, objetos e ranking compartilhado (progress.hpp, progress_ui.hpp, rank.hpp).
   // Só com sessão iniciada: cada conta tem o seu arquivo (progress-<hash>.txt) e aparece no ranking com o nome da conta.
   prog::Progress progress; progress.dir = assets;
+  recapProg = [&] {
+    if (!progress.active || !progress.welcomed) return;
+    recap.pg.on = true; recap.pg.level = progress.level(); recap.pg.rank = progress.rank(); recap.pg.best = std::max(progress.best, progress.streak);
+    recap.pg.ach = progress.achCount(); recap.pg.achAll = prog::ACH_COUNT; recap.pg.items = progress.itemsUnlocked();
+    for (int c = 0; c < prog::CAT_COUNT; ++c) recap.pg.itemsAll += prog::catCount(c);
+  };
   auto musicDay = [&]() { return progress.date.valid ? progress.date.day : int(std::time(nullptr) / 86400); };
   // ---- Música 5.7.7: visualizador, karaoke, fiesta, reto del día y artistas
   musicfun::Visual musicVis;
@@ -4269,6 +4301,8 @@ int run(int argc, char** argv) {
       else if (screen == NAV && !nav.pages.empty() && std::any_of(nav.page().items.begin(), nav.page().items.end(), [&](const NavItem& i) { return i.id == v.id; }))
         for (const auto& i : nav.page().items) if (i.shortForm && i.type == "video") shortsQueue.push_back(i.video());
       if (shortsQueue.empty()) shortsQueue.push_back(v);
+      shortsSrcStamp = source ? source->stamp : 0; shortsSeenSrc = source ? source->feed.items.size() : 0;
+      shortsSrcDry = 0; shortsSrcAsked = false; shortsMoreStep = 0; shortsAskAt = 0; shortsMore = Shelf{}; shortsSeenMore = 0;
       LOG("shorts: fila %zu (%s)", shortsQueue.size(), source ? "inicio/busca" : shortsQueue.size() > 1 ? "pagina" : "so este");
     }
     nextAt = nextDeadline = 0; endedSent = false; ratePanel = sleepPanel = false; livePaused = false;
@@ -4338,9 +4372,66 @@ int run(int argc, char** argv) {
       if (r.shortForm && std::none_of(shortsQueue.begin(), shortsQueue.end(), [&](const Video& s) { return s.id == r.id; })) shortsQueue.push_back(r);
     if (shortsQueue.size() != before) LOG("shorts: fila %zu (+%zu relacionados)", shortsQueue.size(), shortsQueue.size() - before);
   };
+  auto shortsHas = [&](const std::string& id) { return std::any_of(shortsQueue.begin(), shortsQueue.end(), [&](const Video& s) { return s.id == id; }); };
+  auto shortsAbsorb = [&](const Feed& f, size_t& seen) {
+    size_t added = 0; if (seen > f.items.size()) seen = 0;
+    for (size_t i = seen; i < f.items.size(); ++i) if (f.items[i].shortForm && !f.items[i].id.empty() && !shortsHas(f.items[i].id)) { shortsQueue.push_back(f.items[i]); ++added; }
+    seen = f.items.size(); return added;
+  };
+  auto shortsSource = [&]() -> Shelf* {
+    if (!shortsSrcStamp) return nullptr;
+    if (results.stamp == shortsSrcStamp) return inResults ? &results : nullptr;  // fuera de la búsqueda sus páginas ya no llegan
+    for (auto& c : cats) if (c.stamp == shortsSrcStamp) return &c;
+    return nullptr;
+  };
+  // Mantiene al menos 3 Shorts por delante del que suena (llamado cada cuadro con un Short en pantalla).
+  auto shortsTopUp = [&](uint64_t now) {
+    const int at = shortsIndex(); if (at < 0) return;
+    Shelf* src = shortsSource();
+    if (src && !src->feed.loadingMore && !src->feed.loading) {
+      const size_t got = shortsAbsorb(src->feed, shortsSeenSrc);
+      if (shortsSrcAsked) { shortsSrcAsked = false; shortsSrcDry = got ? 0 : shortsSrcDry + 1; if (got) LOG("shorts: +%zu de la fila de origen (%zu)", got, shortsQueue.size()); }
+    }
+    if (shortsMore.stamp && !shortsMore.feed.loading && !shortsMore.feed.loadingMore) {
+      if (const size_t got = shortsAbsorb(shortsMore.feed, shortsSeenMore)) LOG("shorts: +%zu parecidos (%zu)", got, shortsQueue.size());
+    }
+    if ((int)shortsQueue.size() - 1 - at >= 3 || now - shortsAskAt < 2500) return;
+    if (src && (src->feed.loading || src->feed.loadingMore)) return;
+    if (shortsMore.feed.loading || shortsMore.feed.loadingMore) return;
+    shortsAskAt = now;
+    if (src && src->feed.more && shortsSrcDry < 2) {  // 1) la página siguiente de la fila de origen (la fila del Inicio también crece)
+      src->feed.loadingMore = true; shortsSrcAsked = true;
+      requestFeed(*src, src == &results ? 1 : !cats.empty() && src == &cats[0] ? 0 : 3, false, (int)src->feed.items.size(), true);
+      LOG("shorts: pidiendo pagina %zu de la fila de origen", src->feed.items.size() / 24 + 1);
+      return;
+    }
+    // 2) Shorts parecidos: primero por el título del que suena, después "#shorts" en general; con página siguiente mientras haya
+    if (shortsMore.stamp && shortsMore.feed.more && shortsMore.feed.items.size() < 240) {
+      shortsMore.feed.loadingMore = true; requestFeed(shortsMore, 1, false, (int)shortsMore.feed.items.size(), true); return;
+    }
+    if (shortsMoreStep >= 20) return;
+    std::string q;
+    if (shortsMoreStep % 2 == 0 && !playing.title.empty()) {  // alterna: tema del Short que suena / "#shorts"
+      int words = 0; std::string w;
+      for (size_t i = 0; i <= playing.title.size() && words < 3; ++i) {
+        const char c = i < playing.title.size() ? playing.title[i] : ' ';
+        if (c == ' ' || c == '#' || c == '|' || c == '-' || c == ',' || c == '.' || c == '!' || c == '?') { if (w.size() > 2) { q += (q.empty() ? "" : " ") + w; ++words; } w.clear(); }
+        else w += c;
+      }
+    }
+    if (q.empty() && !playing.channel.empty() && shortsMoreStep % 2 == 0) q = playing.channel;
+    q = q.empty() ? std::string("#shorts") : q + " #shorts";
+    ++shortsMoreStep;
+    shortsMore.kind = "search"; shortsMore.query = q; shortsSeenMore = 0;
+    requestFeed(shortsMore, 1, false, 0, true);
+    LOG("shorts: buscando parecidos \"%s\"", q.c_str());
+  };
   auto shortsStep = [&](int direction) {
     int at = shortsIndex(), to = at + direction;
     if (at >= 0 && to >= (int)shortsQueue.size()) shortsExtend();
+    if (at >= 0 && to >= (int)shortsQueue.size()) {  // todavía cargando: aviso corto en vez de repetir
+      shortsTopUp(SDL_GetTicks() + 10000); toast = tr(K::ShortsLoading); toastUntil = SDL_GetTicks() + 2000; uiSound.play(uisound::BUMP); return;
+    }
     if (at >= 0 && to >= 0 && to < (int)shortsQueue.size()) {
       Video v = shortsQueue[(size_t)to]; shortsFocus = 0; shortOpenedAt = SDL_GetTicks();
       LOG("shorts: %s %d/%zu", direction > 0 ? "seguinte" : "anterior", to + 1, shortsQueue.size());
@@ -4950,7 +5041,8 @@ int run(int argc, char** argv) {
           }
         }
       }
-      if (watching && watchTick) progress.watch(int(now - watchTick), playing.id);
+      if (screen == PLAYER && playing.shortForm && !shortsQueue.empty()) shortsTopUp(now);
+      if (watching && watchTick) progress.watch(int(now - watchTick), playing.id, !pl.live && pl.duration > 0 && pl.duration < 86400 ? int(pl.duration * 1000) : 0);
       if (settings.progressOn && watching && watchTick && !progress.active && !account.signedIn()) progressUI.guestGain(guest.watch(int(now - watchTick), playing.id));
       watchTick = watching ? now : 0;
       {  // a conta manda: entrou, saiu ou trocou -> abre o progresso dela
@@ -4966,6 +5058,7 @@ int run(int argc, char** argv) {
       if (progressUI.accentDirty) { progressUI.accentDirty = false; applyAccent(); progress.tick(now, true); }
       if ((progress.active || progress.looks) && progress.accent == prog::ACCENT_RAINBOW && !ui::fxOff()) { const float h = float(std::fmod(now / 1000.0 * 0.04, 1.0)); ui::A1 = hsv(h, .85f, 1); ui::A2 = hsv(h + .12f, .7f, 1); }
       barSkin = progress.active || progress.looks ? progress.bar : 0;
+      if (progressUI.recapRequested) { progressUI.recapRequested = false; openRecap(now); }
       if (progressUI.loginRequested) { progressUI.loginRequested = false; progressUI.open = false; screen = SETTINGS; beginLogin(); }
       if (!progressUI.playVideo.empty()) {  // vídeo recomendado por um amigo
         Video v; v.id = progressUI.playVideo; v.title = progressUI.playTitle; progressUI.playVideo.clear(); progressUI.open = false;
@@ -4977,7 +5070,7 @@ int run(int argc, char** argv) {
         if (show && *show && now > 6000 && (!at || now - at > every)) { at = now; progressUI.demo(std::atoi(show)); while (*show && *show != ',') ++show; if (*show) ++show; } }
 #endif
       progressUI.noticeLift = screen == SETTINGS && display::layout(g.extent.width, g.extent.height, settings.textSize, gfx::outputAspect()).fontScale > 1.05f ? 80.f : 0.f;  // con texto grande la ayuda ocupa todo el ancho
-      progressUI.pump(screen != PLAYER && introMode != 1 && !usbNotice.open && !thanksUI.open && !progressUI.welcomeOpen && !progressUI.chestOpen, progressUI.chipVisible());
+      progressUI.pump(screen != PLAYER && introMode != 1 && !usbNotice.open && !thanksUI.open && !progressUI.welcomeOpen && !progressUI.chestOpen && !progressUI.spinOpen, progressUI.chipVisible());
       progressUI.sync();
       progress.tick(now);
     }
@@ -5239,6 +5332,7 @@ int run(int argc, char** argv) {
       if (r.accountRoute && r.backend != consoleAccount->revision()) continue;
       Shelf* target = inResults && r.stamp == results.stamp ? &results : nullptr;
       for (auto& c : cats) if (r.stamp == c.stamp) target = &c;
+      if (!target && shortsMore.stamp && r.stamp == shortsMore.stamp) target = &shortsMore;  // 8.1.5: Shorts parecidos
       if (!target) continue;  // idioma, conta ou busca já mudou
       if (r.offset > 0) {
         target->feed.loadingMore = false;
@@ -5707,6 +5801,7 @@ int run(int argc, char** argv) {
     } else if (usbNotice.input(in)) {
     } else if (progressUI.welcomeInput(in)) {
     } else if (progressUI.chestInput(in)) {
+    } else if (progressUI.spinInput(in)) {
     } else if (cacheNotice.input(in)) {
     } else if (thanksUI.input(in)) {
     } else if (progressUI.shareInput(in)) { playerUI.touch(now);
@@ -8858,6 +8953,18 @@ int run(int argc, char** argv) {
           if(settings.mostWatched && !pl.live && preview.id==playing.id && preview.hasHeat()) ph[pn++] = {"L3", rgb(0xffd23f), tr(K::MostWatched), 2, tr(K::HintWhereLS)};
           padHints(g, 40, ui::large?508:523, ph, pn, settings.hintStyle, now, hintsAt);
         }
+        if (progress.active && progress.welcomed && !panelOpen && !pl.live) {  // 8.1.5: combo y hora feliz, a la derecha
+          float rx = ui::W - 40; const float py = ui::large ? 508 : 523, ph = g.fonts[ui::F_SMALL].lineH + 10;
+          auto pill = [&](const std::string& txt, Color c1, Color c2, bool fire) {
+            const float w = gfx::textWidth(g, ui::F_SMALL, txt) + (fire ? 44 : 26), x = rx - w;
+            gfx::hgrad(g, x, py, w, ph, ui::alpha(c1, .92f), ui::alpha(c2, .92f), ph / 2);
+            if (fire) progui::flame(g, x + 20, py + ph / 2, 8, rgb(0xffffff), rgb(0xffe08a), ui::reduced() ? 0 : t);
+            gfx::text(g, ui::F_SMALL, txt, x + (fire ? 34 : 13), py + 5, rgb(0xffffff));
+            rx = x - 10;
+          };
+          if (progress.xpRush()) pill(progress.boostNow() && !progress.happyNow() ? std::string("EXP x2") : std::string(tr(K::HappyPill)), rgb(0xf59e0b), rgb(0xd97706), false);
+          if (const int c = progress.comboLive()) pill("Combo x" + progui::ProgressUI::comboText(c, settings.lang), rgb(0xff5a1f), rgb(0xd61f69), true);
+        }
         gfx::textBox(g, ui::F_VIDEO_TITLE, overlayTitle.text, 40, ui::large ? 548 : 563, ui::W-80, ui::TEXT);
         gfx::textBox(g, ui::F_META, overlayMeta.text, 40, 591, ui::W-80, rgb(0xd4d4d8));
 
@@ -10063,6 +10170,7 @@ int run(int argc, char** argv) {
     progressUI.drawWelcome(g, settings.lang, t);
     progressUI.drawGuestToast(g, settings.lang, t);
     progressUI.drawChest(g, settings.lang, t);
+    progressUI.drawSpin(g, settings.lang, t);
     if (recap.open && !recap.slides.empty()) {
       const int kind = recap.slides[(size_t)std::clamp(recap.slide, 0, (int)recap.slides.size() - 1)];
       const uint64_t dur = RecapView::duration(kind);

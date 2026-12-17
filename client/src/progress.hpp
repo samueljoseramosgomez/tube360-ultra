@@ -67,6 +67,14 @@ inline Date today() {
     return r;
 }
 
+// Minuto do dia no relógio do console (0-1439; -1 sem relógio). XT_TIME=HH:MM simula a hora nos testes.
+inline int localMinute() {
+    if (const char* fake = std::getenv("XT_TIME")) { int h = 0, m = 0; if (std::sscanf(fake, "%d:%d", &h, &m) == 2) return std::clamp(h, 0, 23) * 60 + std::clamp(m, 0, 59); }
+    const std::time_t t = std::time(nullptr); const std::tm* lt = std::localtime(&t);
+    return lt ? lt->tm_hour * 60 + lt->tm_min : -1;
+}
+inline int64_t nowSecs() { return int64_t(std::time(nullptr)); }
+
 // Segundos que faltam para o dia virar no relógio do console (1 a 86400): contagens do baú, das missões e do passe.
 inline int secsToMidnight() {
     const std::time_t t = std::time(nullptr); const std::tm* lt = std::localtime(&t);
@@ -435,7 +443,8 @@ inline string accountFile(const string& account) {
 // ---------- Guia de boas-vindas ----------
 enum Step { STEP_OPEN_SETTINGS, STEP_CHANGE_SETTING, STEP_OPEN_PROGRESS, STEP_SEARCH, STEP_WATCH, STEP_COUNT };
 enum Reason { R_DAILY, R_STREAK, R_WATCH, R_VIDEO, R_GOAL, R_WELCOME, R_GUIDE, R_GUIDE_DONE, R_GIFT, R_INVITE, R_MISSION, R_ACHIEVE, R_UPDATE,
-              R_CHEST, R_PASS, R_DAYVIDEO, R_GUEST, R_HEARTS, R_SHIELD, R_LOST, R_NOTE, R_SETTINGS, R_MUSIC, R_FIRST };  // R_SHIELD/R_LOST/R_NOTE: avisos sem EXP
+              R_CHEST, R_PASS, R_DAYVIDEO, R_GUEST, R_HEARTS, R_SHIELD, R_LOST, R_NOTE, R_SETTINGS, R_MUSIC, R_FIRST,
+              R_COMBO, R_HAPPY, R_RISK, R_SAVED, R_SPIN };  // R_SHIELD/R_LOST/R_NOTE/R_COMBO/R_HAPPY/R_RISK/R_SAVED: avisos sem EXP
 
 // ---------- Cofre diário, protetor de racha e passe do mês ----------
 // Cofre: um por dia; o calendário vai do dia 1 ao 7 (o 7 é o cofre grande) e volta ao 1 se pular um dia.
@@ -566,6 +575,14 @@ inline string inviteCode(const string& uid) {
 }
 
 inline constexpr int DAILY_GOAL = 30, WATCH_CAP = 120, VIDEO_CAP = 50;
+// 8.1.5: combo maratón (cada vídeo visto de verdad sube x0,1 hasta x2,0; se corta con 10 min sin ver nada),
+// hora feliz (una hora al día, EXP doble viendo vídeos) y ruleta diaria. Topes por día para no pasar lo que acepta el servidor.
+inline constexpr int COMBO_MAX = 10, COMBO_GAP = 600, COMBO_CAP = 120, HAPPY_CAP = 100, RESCUE_NEED = 3, BOOST_SECS = 1800;
+inline constexpr int SPIN_N = 8;
+enum SpinPrize { SP_XP10, SP_XP20, SP_XP30, SP_XP50, SP_SHIELD, SP_CHEST, SP_BOOST, SP_XP100 };
+inline int spinXp(int k) { static const int x[SPIN_N] = {10, 20, 30, 50, 0, 0, 0, 100}; return x[k < 0 || k >= SPIN_N ? 0 : k]; }
+// Hora feliz del día: empieza entre las 18:00 y las 22:00 (cambia cada día, la misma para todos).
+inline int happyHour(int day) { return 18 + int((unsigned(day) * 2654435761u >> 7) % 5u); }
 
 // Gerador simples (xorshift64*) para id, chave e apelido; a entropia vem do relógio e do contador de desempenho.
 struct Rng {
@@ -685,6 +702,11 @@ struct Progress {
     int season = S_NONE;
     Date date;
     int watchMs = 0, videoMs = 0; string videoId; bool videoCounted = false;
+    // 8.1.5: combo, hora feliz, ruleta y rescate de racha (guardado)
+    int comboN = 0; int64_t comboAt = 0; int comboTenths = 0; bool comboCounted = false;
+    int todayCombo = 0, todayHappy = 0, happyNoted = 0;
+    int spinDay = 0, spinPrize = -1; int64_t boostUntil = 0;
+    int rescueDay = 0, rescueVid = 0;
     std::vector<Event> events;  // para os avisos "+20 EXP" e "¡Subiste de nivel!"
     string dir;
 
@@ -945,7 +967,7 @@ struct Progress {
         if (d.day == date.day && date.valid) return;
         date = d; season = seasonOf(d);
         if (d.y * 12 + d.m != passMonth) { passMonth = d.y * 12 + d.m; passXp = passTier = 0; dirty = true; }
-        if (d.day != todayDay) { todayDay = d.day; todayXp = todayWatch = todayVideo = 0; goalDone = false; dirty = true; }
+        if (d.day != todayDay) { todayDay = d.day; todayXp = todayWatch = todayVideo = todayCombo = todayHappy = 0; goalDone = false; dirty = true; }
         if (weekOf(d.day) != week) { week = weekOf(d.day); weekXp = wkMin = wkVid = wkGoals = wkBonus = 0; wkDone = 0; dirty = true; }
     }
     // Visita do dia: conta a racha e dá o bônus. Só depois das boas-vindas.
@@ -955,10 +977,14 @@ struct Progress {
         if (const int n = pausedDays(chestDay, day)) { chestDay += n; dirty = true; }
         if (day > lastDay) {
             if (const int n = pausedDays(lastDay, day)) { lastDay += n; activeMask = n < 32 ? activeMask << n : 0; }
+            if (rescueDay > 0 && rescueDay < day) { note(R_LOST, streak); streak = 0; }  // 8.1.5: no la rescató a tiempo
+            rescueDay = 0; rescueVid = 0;
             int gap = day - lastDay;
             const int missed = lastDay > 0 ? gap - 1 : 0;
             if (missed > 0 && streak > 0 && missed <= shields) {  // protetores cobrem os dias que faltaram
                 shields -= missed; streak += 1; note(R_SHIELD, missed);
+            } else if (missed > 0 && missed <= 2 && streak >= 3) {  // 8.1.5: en peligro: hoy puede rescatarla viendo vídeos
+                rescueDay = day; rescueVid = 0; note(R_RISK, streak);
             } else {
                 if (missed > 0 && streak >= 2) note(R_LOST, streak);
                 streak = lastDay > 0 && gap == 1 ? streak + 1 : 1;
@@ -966,7 +992,7 @@ struct Progress {
             activeMask = (lastDay > 0 && gap < 32 ? activeMask << gap : 0) | 1u;
             lastDay = day; best = std::max(best, streak); dirty = true;
             add(10, R_DAILY);
-            if (streak > 1) add(std::min(streak, 7) * 2, R_STREAK);
+            if (streak > 1 && !rescueDay) add(std::min(streak, 7) * 2, R_STREAK);
         }
         if (season != S_NONE && gift[season] != date.y) { gift[season] = date.y; add(30, R_GIFT); }
         check();
@@ -978,21 +1004,73 @@ struct Progress {
     }
     void welcome() { if (welcomed) return; welcomed = true; dirty = true; shields = std::min(MAX_SHIELDS, shields + 1); add(WELCOME_XP, R_WELCOME); checkIn(); }
     // Tempo de vídeo tocando (não pausado). Chamado a cada quadro com o tempo decorrido.
-    void watch(int ms, const string& id) {
+    // ---- 8.1.5: combo maratón, hora feliz, ruleta y rescate ----
+    int comboLive(int64_t now = nowSecs()) const { return comboAt > 0 && now - comboAt <= COMBO_GAP ? comboN : 0; }
+    float comboMult(int64_t now = nowSecs()) const { return 1.f + 0.1f * comboLive(now); }
+    int happyStart() const { return date.valid ? happyHour(date.day) * 60 : -1; }
+    bool happyNow() const { const int m = localMinute(), h = happyStart(); return h >= 0 && m >= h && m < h + 60; }
+    bool boostNow(int64_t now = nowSecs()) const { return boostUntil > now && boostUntil - now <= BOOST_SECS; }
+    bool xpRush() const { return happyNow() || boostNow(); }
+    bool rescuing() const { return rescueDay > 0 && rescueDay == date.day; }
+    bool canSpin() const { return active && welcomed && date.valid && spinDay != date.day; }
+    void happyTick() {  // avisa una vez al empezar la hora feliz (o al abrir el app durante ella)
+        if (!active || !welcomed || !date.valid || happyNoted == date.day || !happyNow()) return;
+        happyNoted = date.day; dirty = true; note(R_HAPPY, happyHour(date.day));
+    }
+    // EXP extra de ver vídeos: combo (x0,1 por vídeo) y hora feliz o ruleta (x2), cada una con su tope del día.
+    int watchBonus(int base) {
+        int extra = 0;
+        if (const int c = comboLive()) { comboTenths += base * c; int b = comboTenths / 10; comboTenths %= 10; b = std::min(b, COMBO_CAP - todayCombo); if (b > 0) { todayCombo += b; extra += b; } }
+        if (xpRush()) { const int b = std::min(base, HAPPY_CAP - todayHappy); if (b > 0) { todayHappy += b; extra += b; } }
+        return extra;
+    }
+    // Gira la ruleta del día: el premio sale del id y del día (no se puede repetir para sacar otro).
+    int spinRoll() const {
+        uint64_t h = 1469598103934665603ull;
+        for (char c : uid) { h ^= (unsigned char)c; h *= 1099511628211ull; }
+        Rng rng(h ^ (uint64_t(unsigned(date.day)) * 0xd1b54a32d192ed03ull)); rng.next();
+        static const int w[SPIN_N] = {24, 22, 16, 9, 10, 7, 9, 3};  // de cada 100
+        int roll = int(rng.next() % 100), k = 0; while (k < SPIN_N - 1 && roll >= w[k]) roll -= w[k++];
+        return k;
+    }
+    int spin() {
+        if (!canSpin()) return -1;
+        const int k = spinRoll();
+        spinDay = date.day; spinPrize = k; dirty = true;
+        if (k == SP_SHIELD) { if (shields < MAX_SHIELDS) { ++shields; note(R_SHIELD, 0); } else add(40, R_SPIN, k); }
+        else if (k == SP_CHEST) { chestKeys = std::min(99, chestKeys + 1); note(R_SPIN, k); }
+        else if (k == SP_BOOST) { boostUntil = nowSecs() + BOOST_SECS; note(R_SPIN, k); }
+        else add(spinXp(k), R_SPIN, k);
+        check();
+        return k;
+    }
+    // Tempo de vídeo tocando (não pausado). Chamado a cada quadro com o tempo decorrido. durMs: duração do vídeo (0 = não sei).
+    void watch(int ms, const string& id, int durMs = 0) {
         if (ms <= 0 || ms > 1000) return;
         const int mult = doubleXp() ? 2 : 1;
-        if (id != videoId) { videoId = id; videoMs = 0; videoCounted = false; }
+        const int64_t now = nowSecs();
+        if (comboAt > 0 && now - comboAt > COMBO_GAP && comboN) { comboN = 0; comboTenths = 0; dirty = true; }  // 10 min sin ver nada
+        if (id != videoId) { videoId = id; videoMs = 0; videoCounted = false; comboCounted = false; }
         watchMs += ms; videoMs += ms;
+        if (comboN || comboCounted || comboAt) comboAt = now;  // seguir viendo mantiene el combo
+        if (!comboCounted && videoMs >= std::min(120000, std::max(30000, durMs / 2))) {  // visto de verdad: 2 min o la mitad
+            comboCounted = true; comboAt = now; dirty = true;
+            if (comboN < COMBO_MAX) { ++comboN; if (active && welcomed) note(R_COMBO, comboN); }
+            if (rescuing() && rescueVid < RESCUE_NEED && ++rescueVid >= RESCUE_NEED) {
+                streak += 1; best = std::max(best, streak); rescueDay = 0; rescueVid = 0; note(R_SAVED, streak);
+                add(std::min(streak, 7) * 2, R_STREAK);
+            }
+        }
         if (watchMs >= 60000) {
             watchMs -= 60000; ++minutes; ++wkMin; dirty = true;
             step(STEP_WATCH);
             int gain = std::min(2 * mult, WATCH_CAP * mult - todayWatch);
-            if (gain > 0) { todayWatch += gain; add(gain, R_WATCH); }
+            if (gain > 0) { todayWatch += gain; add(gain + watchBonus(gain), R_WATCH); }
         }
         if (!videoCounted && videoMs >= 180000) {
             videoCounted = true; ++videos; ++wkVid; dirty = true;
             int gain = std::min(5 * mult, VIDEO_CAP * mult - todayVideo);
-            if (gain > 0) { todayVideo += gain; add(gain, R_VIDEO); }
+            if (gain > 0) { todayVideo += gain; add(gain + watchBonus(gain), R_VIDEO); }
             if (isDayVideo(id) && !dayVideoDone) { dayVideoDone = true; dirty = true; add(dayVideoXp(), R_DAYVIDEO); }
         }
         check();
@@ -1172,6 +1250,16 @@ struct Progress {
                 else if (k == "chest_run") chestRun = std::clamp(i, 0, CHEST_DAYS);
                 else if (k == "chest_keys") chestKeys = std::clamp(i, 0, 99);
                 else if (k == "shields") shields = std::clamp(i, 0, MAX_SHIELDS);
+                else if (k == "today_combo") todayCombo = std::clamp(i, 0, COMBO_CAP);
+                else if (k == "today_happy") todayHappy = std::clamp(i, 0, HAPPY_CAP);
+                else if (k == "spin_day") spinDay = std::max(0, i);
+                else if (k == "spin_prize") spinPrize = std::clamp(i, -1, SPIN_N - 1);
+                else if (k == "boost_until") boostUntil = std::max<long long>(0, std::strtoll(v.c_str(), nullptr, 10));
+                else if (k == "rescue_day") rescueDay = std::max(0, i);
+                else if (k == "rescue_vid") rescueVid = std::clamp(i, 0, RESCUE_NEED);
+                else if (k == "combo") comboN = std::clamp(i, 0, COMBO_MAX);
+                else if (k == "combo_at") comboAt = std::max<long long>(0, std::strtoll(v.c_str(), nullptr, 10));
+                else if (k == "happy_noted") happyNoted = std::max(0, i);
                 else if (k == "pass_month") passMonth = std::max(0, i);
                 else if (k == "pass_xp") passXp = std::max(0, i);
                 else if (k == "pass_tier") passTier = std::clamp(i, 0, PASS_TIERS);
@@ -1223,6 +1311,9 @@ struct Progress {
         appendf(s, "duel_wins=%d\nfriend_seen=%lld\n", duelWins, (long long)friendSeen);
         if (frAheadWeek) appendf(s, "fr_ahead=%d:%s\n", frAheadWeek, frAhead.c_str());
         appendf(s, "m_min=%d\nm_songs=%d\nm_art=%d\nm_kar=%d\nm_party=%d\nm_chal=%d\n", mMin, mSongs, mArt, mKar, mParty, mChal);
+        appendf(s, "today_combo=%d\ntoday_happy=%d\nspin_day=%d\nspin_prize=%d\nboost_until=%lld\nrescue_day=%d\nrescue_vid=%d\n",
+                todayCombo, todayHappy, spinDay, spinPrize, (long long)boostUntil, rescueDay, rescueVid);
+        if (!forSync) appendf(s, "combo=%d\ncombo_at=%lld\nhappy_noted=%d\n", comboN, (long long)comboAt, happyNoted);
         appendf(s, "m_day=%d\nm_day_min=%d\nm_day_songs=%d\nm_day_art=%d\nm_day_done=%d\n", mDay, mDayMin, mDaySongs, mDayArt, mDayDone ? 1 : 0);
         for (int c = 0; c < CAT_COUNT; ++c) if (owned[c]) appendf(s, "own_%d=%u\n", c, unsigned(owned[c]));
         for (int i = 1; i < S_COUNT; ++i) if (gift[i]) appendf(s, "gift_%s=%d\n", seasonInfo(i).key, gift[i]);
@@ -1274,6 +1365,11 @@ struct Progress {
         scoped(todayDay, S.todayDay, B.todayDay, todayXp, S.todayXp, B.todayXp);
         scoped(todayDay, S.todayDay, B.todayDay, todayWatch, S.todayWatch, B.todayWatch);
         scoped(todayDay, S.todayDay, B.todayDay, todayVideo, S.todayVideo, B.todayVideo);
+        scoped(todayDay, S.todayDay, B.todayDay, todayCombo, S.todayCombo, B.todayCombo);
+        scoped(todayDay, S.todayDay, B.todayDay, todayHappy, S.todayHappy, B.todayHappy);
+        todayCombo = std::min(todayCombo, COMBO_CAP); todayHappy = std::min(todayHappy, HAPPY_CAP);
+        if (S.spinDay > spinDay) { spinDay = S.spinDay; spinPrize = S.spinPrize; }
+        boostUntil = std::max(boostUntil, S.boostUntil);
         if (todayDay < S.todayDay) goalDone = S.goalDone; else if (todayDay == S.todayDay) goalDone = goalDone || S.goalDone;
         todayDay = std::max(todayDay, S.todayDay);
         if (dayVideoDay < S.dayVideoDay) { dayVideo = S.dayVideo; dayVideoDay = S.dayVideoDay; dayVideoDone = S.dayVideoDone; }
@@ -1286,6 +1382,8 @@ struct Progress {
         const int ld = std::max(lastDay, S.lastDay);
         auto at = [&](uint32_t m, int d) { const int gp = ld - d; return d > 0 && gp < 32 ? m << gp : 0u; };
         const uint32_t mask = at(activeMask, lastDay) | at(S.activeMask, S.lastDay);
+        if (S.lastDay > lastDay) { rescueDay = S.rescueDay; rescueVid = S.rescueVid; }  // 8.1.5: racha en peligro: la del día más nuevo
+        else if (S.lastDay == lastDay) { if (!S.rescueDay || !rescueDay) rescueDay = 0; else rescueVid = std::max(rescueVid, S.rescueVid); }
         if (S.lastDay > lastDay) streak = S.streak; else if (S.lastDay == lastDay) streak = std::max(streak, S.streak);
         lastDay = ld; activeMask = mask;
         best = std::max({best, S.best, streak});
@@ -1331,7 +1429,7 @@ struct Progress {
     // Grava no máximo a cada 20 s (o HD do Xbox agradece); force grava já (saída, troca de objeto).
     uint64_t rolledAt = 0;
     void tick(uint64_t now, bool force = false) {
-        if (now - rolledAt > 1000) { rolledAt = now; roll(); }  // a data é lida a cada segundo: o baú abre assim que a contagem chega a zero
+        if (now - rolledAt > 1000) { rolledAt = now; roll(); happyTick(); }  // a data é lida a cada segundo: o baú abre assim que a contagem chega a zero
         if (active && dirty && (force || now - savedAt > 20000)) { savedAt = now; save(); }
     }
 };

@@ -859,6 +859,43 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(RecapMusicTime, "of music", "de música", "de música") \
   X(RecapTopArtists, "Your top artists", "Seus artistas favoritos", "Tus artistas favoritos") \
   X(RecapTopSong, "Your song of the year", "Sua música do ano", "Tu canción del año") \
+  X(ShortsLoading, "Loading more Shorts...", "Carregando mais Shorts...", "Cargando más Shorts...") \
+  X(SpinTitle, "Daily spin", "Roleta do dia", "Ruleta del día") \
+  X(SpinGo, "Spin", "Girar", "Girar") \
+  X(SpinWon, "You won", "Você ganhou", "Ganaste") \
+  X(SpinDone, "Come back tomorrow for another spin", "Volte amanhã para girar de novo", "Vuelve mañana para girar otra vez") \
+  X(SpinReady, "Your daily spin is ready", "Sua roleta do dia está pronta", "Tu ruleta del día está lista") \
+  X(SpinReadySub, "Progress > Today > X", "Progresso > Hoje > X", "Progreso > Hoy > X") \
+  X(SpinBoost, "Double EXP for 30 min", "EXP em dobro por 30 min", "EXP doble por 30 min") \
+  X(SpinChest, "Extra chest", "Baú extra", "Cofre extra") \
+  X(SpinFree, "One free spin every day", "Um giro grátis por dia", "Un giro gratis cada día") \
+  X(SpinLuck, "Good luck!", "Boa sorte!", "¡Suerte!") \
+  X(SpinPower, "Power", "Força", "Fuerza") \
+  X(SpinHold, "Hold and release to spin", "Segure e solte para girar", "Mantén y suelta para girar") \
+  X(SpinStop, "Stop", "Parar", "Parar") \
+  X(SpinTurns, "%d turns", "%d voltas", "%d vueltas") \
+  X(SpinToday, "Today you won", "Hoje você ganhou", "Hoy ganaste") \
+  X(SpinWhyXp, "Added to your level", "Somado ao seu nível", "Se suma a tu nivel") \
+  X(SpinWhyTop, "Jackpot!", "Prêmio máximo!", "¡Premio mayor!") \
+  X(SpinWhyShield, "Saves your streak if you miss a day", "Salva sua racha se faltar um dia", "Salva tu racha si un día no entras") \
+  X(SpinWhyChest, "Open it in Progress > Today", "Abra em Progresso > Hoje", "Ábrelo en Progreso > Hoy") \
+  X(SpinWhyBoost, "Watch videos now and earn double", "Assista vídeos agora e ganhe o dobro", "Ve vídeos ahora y gana el doble") \
+  X(SpinBoostOn, "Double EXP: %s left", "EXP em dobro: faltam %s", "EXP doble: quedan %s") \
+  X(ComboNote, "Combo x%s!", "Combo x%s!", "¡Combo x%s!") \
+  X(ComboSub, "Keep watching to raise it (max x2.0)", "Continue assistindo para subir (máx. x2,0)", "Sigue viendo para subirlo (máx. x2,0)") \
+  X(ComboMax, "Maximum combo: EXP x2.0", "Combo máximo: EXP x2,0", "Combo máximo: EXP x2,0") \
+  X(HappyNow, "Happy hour! Double EXP", "Hora feliz! EXP em dobro", "¡Hora feliz! EXP doble") \
+  X(HappySub, "Watch videos until %s", "Assista vídeos até as %s", "Ve vídeos hasta las %s") \
+  X(HappyToday, "Happy hour today: %s", "Hora feliz hoje: %s", "Hora feliz hoy: %s") \
+  X(HappyPill, "Happy hour x2", "Hora feliz x2", "Hora feliz x2") \
+  X(RiskNote, "Your %d-day streak is in danger!", "Sua racha de %d dias está em perigo!", "¡Tu racha de %d días está en peligro!") \
+  X(RiskSub, "Watch 3 videos today to save it", "Assista 3 vídeos hoje para salvá-la", "Ve 3 vídeos hoy para salvarla") \
+  X(RiskBand, "Rescue %s", "Resgate %s", "Rescate %s") \
+  X(SavedNote, "Streak saved! %d days", "Racha salva! %d dias", "¡Racha salvada! %d días") \
+  X(SavedSub, "Welcome back", "Que bom que voltou", "Qué bueno que volviste") \
+  X(RecapYear, "Your year", "Seu ano", "Tu año") \
+  X(RecapProgress, "Your progress this year", "Seu progresso este ano", "Tu progreso este año") \
+  X(RecapShare, "Take a photo and share it", "Tire uma foto e compartilhe", "Sácale una foto y compártelo") \
   X(MusicAchNew, "Music", "Música", "Música") \
   X(GroupYtMusic, "YT Music", "YT Music", "YT Music") \
   X(SettingMusicVisual, "Visualizer", "Visualizador", "Visualizador") \
