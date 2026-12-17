@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 62103,
+   "version": "8.1.3",
+   "notes": {
+    "en": "Smoother video: 720p uses six decoder threads, 1080p keeps more pictures ready using spare RAM, comments are prepared ahead, and no save or phone notices appear while you watch.",
+    "pt": "Vídeo mais fluido: 720p usa seis threads, 1080p guarda mais imagens com a RAM livre, os comentários são preparados antes e nenhum aviso de salvamento ou do celular aparece enquanto você assiste.",
+    "es": "Vídeo más fluido: 720p usa seis hilos, 1080p guarda más imágenes con la RAM libre, los comentarios se preparan antes y no salen avisos de guardado ni del celular mientras ves un vídeo."
+   }
+  },
+  {
    "build": 62102,
    "version": "8.1.2",
    "notes": {
@@ -567,15 +576,6 @@
     "en": "Choose your frame rate: 30, 45 or 60 FPS in Settings, Display. 30 frees the console for video and runs cooler.",
     "pt": "Escolha os quadros por segundo: 30, 45 ou 60 FPS em Configurações, Tela. 30 libera o console para o vídeo e esquenta menos.",
     "es": "Elige los fotogramas por segundo: 30, 45 o 60 FPS en Configuración, Pantalla. 30 libera la consola para el video y se calienta menos."
-   }
-  },
-  {
-   "build": 50500,
-   "version": "4.5.0",
-   "notes": {
-    "en": "Animated update menu with an illustration for each state, release notes, progress steps and big buttons. Update sounds follow your sound mode: stereo, wide, 3D headphones or 5.1.",
-    "pt": "Menu de atualização animado com ilustração para cada estado, novidades, etapas de progresso e botões grandes. Os sons da atualização seguem o seu modo de som: estéreo, amplo, fones 3D ou 5.1.",
-    "es": "Menú de actualización animado con una ilustración para cada estado, novedades, pasos de progreso y botones grandes. Los sonidos de la actualización siguen tu modo de sonido: estéreo, amplio, auriculares 3D o 5.1."
    }
   }
  ]
