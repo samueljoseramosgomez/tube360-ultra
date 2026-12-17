@@ -14,7 +14,24 @@
 namespace saver {
 
 enum Style { ST_AMBIENT, ST_CLOCK, ST_STARS, ST_AURORA, ST_RETRO, ST_GALAXY, ST_FIREWORKS, ST_ULTRA, ST_COUNT };
-static_assert(ST_COUNT == prog::SAVER_COUNT, "estilos do salvapantallas e objetos de Progreso");
+static_assert(ST_COUNT == prog::SAVER_STYLES, "estilos do salvapantallas e objetos de Progreso");
+
+// 8.1.4: os objetos depois do 8 são os mesmos quadros com a matiz girada (prog::SaverInfo::hue). As cores fixas dos
+// desenhos passam por este rgb(); cinzas e brancos ficam iguais, e a cor do app (ui::A1/A2) não muda.
+inline int hueDeg = 0;
+inline Color rgb(unsigned hex, float a = 1) {
+    Color c = ::rgb(hex, a);
+    if (!hueDeg) return c;
+    const float mx = std::max(c.r, std::max(c.g, c.b)), mn = std::min(c.r, std::min(c.g, c.b)), d = mx - mn;
+    if (d < 0.02f) return c;
+    float h = mx == c.r ? std::fmod((c.g - c.b) / d, 6.f) : mx == c.g ? (c.b - c.r) / d + 2 : (c.r - c.g) / d + 4;
+    h = std::fmod(h * 60.f + float(hueDeg) + 720.f, 360.f) / 60.f;
+    const float x = d * (1 - std::abs(std::fmod(h, 2.f) - 1));
+    float r = 0, g = 0, b = 0;
+    switch (int(h) % 6) { case 0: r = d; g = x; break; case 1: r = x; g = d; break; case 2: g = d; b = x; break;
+                          case 3: g = x; b = d; break; case 4: r = x; b = d; break; default: r = d; b = x; }
+    return {r + mn, g + mn, b + mn, a};
+}
 
 // Minutos sem tocar no controle (Configurações → Salvapantallas): 0 = desligado.
 inline constexpr int DELAYS[] = {0, 2, 5, 10, 15};
@@ -360,7 +377,7 @@ inline void bgFireworks(gfx::Gfx& g, double t, float a) {
 // Cosmos Ultra (nível 60): espaço animado e interativo. A alavanca (ou o direcional) move um cometa que empurra as
 // estrelas e deixa rastro; LT/RT soltam fogos onde ele está. Sem ninguém mexendo, o cometa passeia sozinho e solta
 // fogos de vez em quando. Só A, B, X, Y, Start, Back e os botões de cima acordam (main.cpp: saver::interactive).
-inline bool interactive(int style) { return style == ST_ULTRA; }
+inline bool interactive(int style) { return prog::saverBase(style) == ST_ULTRA; }
 struct Play {
     struct P { float x, y, vx, vy, life, size; Color c; };
     float x = 900, y = 330, vx = 0, vy = 0, inX = 0, inY = 0, idle = 99;
@@ -549,7 +566,9 @@ inline void draw(gfx::Gfx& g, const Info& in, double t, float a) {
     clock12 = in.h12;
     if (in.paused) { drawPaused(g, in, t, a); return; }
     float dx, dy; drift(t, 40, 26, dx, dy);
-    switch (in.style) {
+    hueDeg = prog::saverInfo(in.style).hue;
+    struct HueReset { ~HueReset() { hueDeg = 0; } } hueReset;
+    switch (prog::saverBase(in.style)) {
     case ST_AMBIENT: {
         bgAmbient(g, in, t, a);
         if (in.brand) in.brand(90 + dx, 64 + dy, 0.9f * a);

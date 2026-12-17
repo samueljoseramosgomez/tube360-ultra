@@ -2729,12 +2729,13 @@ struct ProgressUI {
             break;
         }
         case prog::CAT_EFFECT: {
-            const prog::Fx f = prog::effectInfo(idx).fx;
+            const auto& ei = prog::effectInfo(idx); const prog::Fx f = ei.fx;
+            const Color e1 = ei.c1 ? rgb(ei.c1) : ui::A1, e2 = ei.c1 ? rgb(ei.c2) : ui::A2;
             gfx::vgrad(g, b.x, b.y, b.w, b.h, ui::alpha(rgb(0x1b1b25), a), ui::alpha(rgb(0x0b0b0e), a), 14);
             if (f == prog::FX_NONE) gfx::rect(g, cx - m * 0.16f, cy - 3, m * 0.32f, 6, ui::alpha(ui::MUTED, a), 3);
             else if (f == prog::FX_AURORA) auroraBands(g, in, rgb(0x34d399), rgb(0x38bdf8), ui::A1, t, a);
             else if (f == prog::FX_FIREFLIES) { const Box q{in.x + 34, in.y + 22, in.w - 68, in.h - 44}; particles(g, f, ui::A1, ui::A2, t, a, 16, q.x, q.y, q.w, q.h); }
-            else particles(g, f, ui::A1, ui::A2, t * 1.3, a, 22, in.x, in.y, in.w, in.h);
+            else particles(g, f, e1, e2, t * 1.3, a, 22, in.x, in.y, in.w, in.h);
             break;
         }
         case prog::CAT_FRAME: {
@@ -2762,6 +2763,7 @@ struct ProgressUI {
         }
         case prog::CAT_SAVER: {
             const auto& si = prog::saverInfo(idx); const Color c1 = rgb(si.c1), c2 = rgb(si.c2);
+            idx = prog::saverBase(idx);
             if (idx == 1) { gfx::text(g, ui::F_BIG, "21:45", cx, cy - g.fonts[ui::F_BIG].lineH / 2 + 6 * float(std::sin(t * 0.8)), ui::alpha(white, a), 1); break; }
             if (idx == 3) { auroraBands(g, in, c1, rgb(0x22d3ee), c2, t, a); break; }
             if (idx == 4) {  // sol e grade em movimento
@@ -4309,8 +4311,8 @@ struct ProgressUI {
             barSkinFill(g, idx, icx - 20, icy - 3, 26, 6, 3, unlocked ? t : 0, dim);
             circle(g, icx + 6, icy, 5, ui::alpha(rgb(0xffffff), dim));
         } else {
-            const prog::Fx fx = prog::effectInfo(idx).fx;
-            const Color c = ui::alpha(unlocked ? ui::A2 : ui::FAINT, a);
+            const auto& ei = prog::effectInfo(idx); const prog::Fx fx = ei.fx;
+            const Color c = ui::alpha(unlocked ? (ei.c1 ? rgb(ei.c2) : ui::A2) : ui::FAINT, a);
             circle(g, icx, icy, 18, ui::alpha(ui::BG, a));
             switch (fx) {
             case prog::FX_NONE: gfx::rect(g, icx - 10, icy - 1.5f, 20, 3, c, 1.5f); break;

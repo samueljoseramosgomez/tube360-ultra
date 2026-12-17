@@ -129,7 +129,7 @@ inline int xpAt(int level) { int l = std::clamp(level, 1, MAX_LEVEL) - 1; return
 inline int levelOf(int xp) { int l = 1; while (l < MAX_LEVEL && xp >= xpAt(l + 1)) ++l; return l; }
 
 struct RankInfo { int level; Name name; uint32_t c1, c2; };
-inline constexpr int RANK_COUNT = 9;
+inline constexpr int RANK_COUNT = 12;
 inline const RankInfo& rankInfo(int i) {
     static const RankInfo table[RANK_COUNT] = {
         {1,  {{"Rookie", "Novato", "Novato", "مبتدئ"}}, 0x9ca3af, 0xd4d4d8},
@@ -141,6 +141,10 @@ inline const RankInfo& rankInfo(int i) {
         {30, {{"Master", "Mestre", "Maestro", "أستاذ"}}, 0xb8860b, 0xffd700},
         {45, {{"Legend", "Lenda", "Leyenda", "أسطورة"}}, 0xdc2626, 0xff7a59},
         {60, {{"Ultra", "Ultra", "Ultra", "ألترا"}}, 0xff0f3c, 0xffd23f},
+        // 8.1.4: o caminho continua depois do Ultra
+        {75, {{"Mythic", "Mítico", "Mítico", "أسطوري خارق"}}, 0x0ea5e9, 0xa855f7},
+        {90, {{"Immortal", "Imortal", "Inmortal", "خالد"}}, 0xf59e0b, 0xfff7d6},
+        {99, {{"Supreme", "Supremo", "Supremo", "الأعلى"}}, 0xff0f3c, 0x22d3ee},
     };
     return table[std::clamp(i, 0, RANK_COUNT - 1)];
 }
@@ -152,7 +156,7 @@ inline int rankOf(int level) { int r = 0; while (r + 1 < RANK_COUNT && level >= 
 inline constexpr int LV_CHEST = -1, LV_PASS = -2;
 inline constexpr int ACCENT_RAINBOW = 17;  // muda de cor sem parar (main recalcula A1/A2 a cada quadro)
 struct AccentInfo { int level; Name name; uint32_t c1, c2; };
-inline constexpr int ACCENT_COUNT = 21;
+inline constexpr int ACCENT_COUNT = 31;
 inline const AccentInfo& accentInfo(int i) {
     static const AccentInfo table[ACCENT_COUNT] = {
         {1,  {{"Replay red", "Vermelho Replay", "Rojo Replay", "أحمر Replay"}}, 0xff0f3c, 0xff5a52},
@@ -176,11 +180,22 @@ inline const AccentInfo& accentInfo(int i) {
         {LV_CHEST, {{"Cherry", "Cereja", "Cereza", "كرز"}}, 0xbe123c, 0xfda4af},
         {LV_CHEST, {{"Emerald", "Esmeralda", "Esmeralda", "زمرد"}}, 0x047857, 0x34d399},
         {LV_CHEST, {{"Northern lights", "Aurora boreal", "Aurora boreal", "الشفق القطبي"}}, 0x0d9488, 0xa855f7},
+        // 8.1.4: níveis 52-97
+        {52, {{"Ruby", "Rubi", "Rubí", "ياقوتي"}}, 0x9f1239, 0xfb7185},
+        {57, {{"Coral", "Coral", "Coral", "مرجاني"}}, 0xf43f5e, 0xfdba74},
+        {63, {{"Sapphire", "Safira", "Zafiro", "زفيري"}}, 0x1e40af, 0x60a5fa},
+        {67, {{"Amber", "Âmbar", "Ámbar", "كهرماني"}}, 0xd97706, 0xfde68a},
+        {72, {{"Lavender", "Lavanda", "Lavanda", "خزامى"}}, 0x7c3aed, 0xddd6fe},
+        {77, {{"Jade", "Jade", "Jade", "يشم"}}, 0x047857, 0x6ee7b7},
+        {82, {{"Copper", "Cobre", "Cobre", "نحاسي"}}, 0x9a3412, 0xfb923c},
+        {87, {{"Obsidian", "Obsidiana", "Obsidiana", "سبج"}}, 0x3f3f46, 0xa78bfa},
+        {92, {{"Plasma", "Plasma", "Plasma", "بلازما"}}, 0xd946ef, 0x22d3ee},
+        {97, {{"Cosmic", "Cósmico", "Cósmico", "كوني"}}, 0x4338ca, 0xf0abfc},
     };
     return table[std::clamp(i, 0, ACCENT_COUNT - 1)];
 }
-struct EffectInfo { int level; Name name; Fx fx; };
-inline constexpr int EFFECT_COUNT = 15;
+struct EffectInfo { int level; Name name; Fx fx; uint32_t c1 = 0, c2 = 0; };  // c1 = 0: usa a cor do app
+inline constexpr int EFFECT_COUNT = 21;
 inline const EffectInfo& effectInfo(int i) {
     static const EffectInfo table[EFFECT_COUNT] = {
         {1,  {{"None", "Nenhum", "Ninguno", "بدون"}}, FX_NONE},
@@ -198,12 +213,19 @@ inline const EffectInfo& effectInfo(int i) {
         {32, {{"Pixels", "Pixels", "Píxeles", "بكسلات"}}, FX_PIXELS},
         {40, {{"Lightning", "Raios", "Rayos", "برق"}}, FX_LIGHTNING},
         {50, {{"Fireworks", "Fogos de artifício", "Fuegos artificiales", "ألعاب نارية"}}, FX_FIREWORKS},
+        // 8.1.4: os mesmos movimentos com cores próprias
+        {54, {{"Golden bubbles", "Bolhas douradas", "Burbujas doradas", "فقاعات ذهبية"}}, FX_BUBBLES, 0xf59e0b, 0xfde68a},
+        {62, {{"Sakura", "Sakura", "Sakura", "ساكورا"}}, FX_PETALS, 0xf9a8d4, 0xfce7f3},
+        {69, {{"Neon stars", "Estrelas neon", "Estrellas de neón", "نجوم نيون"}}, FX_STARS, 0x22d3ee, 0xf472b6},
+        {76, {{"Neon notes", "Notas neon", "Notas de neón", "نوتات نيون"}}, FX_NOTES, 0xff2d95, 0x22d3ee},
+        {84, {{"Golden confetti", "Confete dourado", "Confeti dorado", "قصاصات ذهبية"}}, FX_CONFETTI, 0xb8860b, 0xffd700},
+        {93, {{"Hearts of fire", "Corações de fogo", "Corazones de fuego", "قلوب نارية"}}, FX_HEARTS, 0xdc2626, 0xf97316},
     };
     return table[std::clamp(i, 0, EFFECT_COUNT - 1)];
 }
 // Moldura do emblema (perfil, cabeçalho e ranking). style: 0 liso, 1 chamas, 2 neon, 3 diamante, 4 coroa, 5 arco-íris.
 struct FrameInfo { int level; Name name; uint32_t c1, c2; int style; int season; };
-inline constexpr int FRAME_COUNT = 25, FRAME_MONTH0 = 12, FRAME_TREASURE = 24;
+inline constexpr int FRAME_COUNT = 31, FRAME_MONTH0 = 12, FRAME_TREASURE = 24;  // servidor: 0-31
 inline const FrameInfo& frameInfo(int i) {
     static const FrameInfo table[FRAME_COUNT] = {
         {1,  {{"Basic", "Básica", "Básico", "أساسي"}}, 0x52525b, 0x71717a, 0, 0},
@@ -232,12 +254,19 @@ inline const FrameInfo& frameInfo(int i) {
         {LV_PASS, {{"November ember", "Brasa de novembro", "Brasa de noviembre", "جمرة نوفمبر"}}, 0x9a3412, 0xfdba74, 1, 0},
         {LV_PASS, {{"December aurora", "Aurora de dezembro", "Aurora de diciembre", "شفق ديسمبر"}}, 0x0f766e, 0xa78bfa, 3, 0},
         {LV_CHEST, {{"Treasure", "Tesouro", "Tesoro", "كنز"}}, 0x047857, 0xfbbf24, 4, 0},
+        // 8.1.4: níveis 58-96
+        {58, {{"Ruby", "Rubi", "Rubí", "ياقوتي"}}, 0x9f1239, 0xfda4af, 3, 0},
+        {66, {{"Emerald", "Esmeralda", "Esmeralda", "زمردي"}}, 0x047857, 0x6ee7b7, 3, 0},
+        {74, {{"Sapphire", "Safira", "Zafiro", "زفيري"}}, 0x1e40af, 0x93c5fd, 3, 0},
+        {81, {{"Plasma", "Plasma", "Plasma", "بلازما"}}, 0xd946ef, 0x22d3ee, 2, 0},
+        {89, {{"Cosmic", "Cósmica", "Cósmico", "كوني"}}, 0x4338ca, 0xf0abfc, 5, 0},
+        {96, {{"Immortal", "Imortal", "Inmortal", "خالد"}}, 0xf59e0b, 0xfff7d6, 4, 0},
     };
     return table[std::clamp(i, 0, FRAME_COUNT - 1)];
 }
 // Título que aparece embaixo do nome no ranking e no perfil.
 struct TitleInfo { int level; Name name; uint32_t color; };
-inline constexpr int TITLE_COUNT = 14;
+inline constexpr int TITLE_COUNT = 26;  // servidor: 0-31
 inline const TitleInfo& titleInfo(int i) {
     static const TitleInfo table[TITLE_COUNT] = {
         {1,  {{"Rookie", "Novato", "Novato", "مبتدئ"}}, 0xa1a1aa},
@@ -254,12 +283,25 @@ inline const TitleInfo& titleInfo(int i) {
         {60, {{"Ultra", "Ultra", "Ultra", "ألترا"}}, 0xff5a52},
         {LV_CHEST, {{"Lucky", "Sortudo", "Afortunado", "محظوظ"}}, 0x4ade80},
         {LV_CHEST, {{"Treasure hunter", "Caçador de tesouros", "Cazatesoros", "صائد الكنوز"}}, 0xfbbf24},
+        // 8.1.4: níveis 51-98
+        {51, {{"Unstoppable", "Imparável", "Imparable", "لا يُوقف"}}, 0xf97316},
+        {53, {{"Veteran", "Veterano", "Veterano", "محارب قديم"}}, 0x94a3b8},
+        {56, {{"DJ", "DJ", "DJ", "دي جي"}}, 0xe879f9},
+        {59, {{"Karaoke king", "Rei do karaokê", "Rey del karaoke", "ملك الكاريوكي"}}, 0xff5aa0},
+        {61, {{"Tireless", "Incansável", "Incansable", "لا يتعب"}}, 0x4ade80},
+        {64, {{"Critic", "Crítico", "Crítico", "ناقد"}}, 0xfacc15},
+        {68, {{"Globetrotter", "Viajante", "Trotamundos", "رحالة"}}, 0x38bdf8},
+        {71, {{"Living legend", "Lenda viva", "Leyenda viva", "أسطورة حية"}}, 0xffd700},
+        {79, {{"Sage", "Sábio", "Sabio", "حكيم"}}, 0xa78bfa},
+        {86, {{"Master collector", "Colecionador total", "Coleccionista total", "جامع محترف"}}, 0x34d399},
+        {91, {{"Immortal", "Imortal", "Inmortal", "خالد"}}, 0xfde68a},
+        {98, {{"Myth", "Mito", "Mito", "أسطورة خالدة"}}, 0x22d3ee},
     };
     return table[std::clamp(i, 0, TITLE_COUNT - 1)];
 }
 // Barra do vídeo (preenchimento da linha do tempo nos estilos Clássico, Vidro e Mínimo).
 struct BarInfo { int level; Name name; uint32_t c1, c2, c3; };
-inline constexpr int BAR_COUNT = 8, BAR_RAINBOW = 2;
+inline constexpr int BAR_COUNT = 16, BAR_RAINBOW = 2;
 inline const BarInfo& barInfo(int i) {
     static const BarInfo table[BAR_COUNT] = {
         {1,  {{"Classic", "Clássica", "Clásica", "كلاسيكي"}}, 0xff0033, 0xff0033, 0xff0033},
@@ -270,12 +312,21 @@ inline const BarInfo& barInfo(int i) {
         {48, {{"Gold", "Ouro", "Oro", "ذهبي"}}, 0xb45309, 0xfbbf24, 0xfde68a},
         {LV_CHEST, {{"Neon", "Neon", "Neón", "نيون"}}, 0x22d3ee, 0xa855f7, 0xf472b6},
         {LV_CHEST, {{"Mint", "Menta", "Menta", "نعناع"}}, 0x059669, 0x34d399, 0xa7f3d0},
+        // 8.1.4: níveis 55-99
+        {55, {{"Aurora", "Aurora", "Aurora", "شفق"}}, 0x22c55e, 0x2dd4bf, 0xa855f7},
+        {60, {{"Golden rainbow", "Arco-íris dourado", "Arcoíris dorado", "قوس قزح ذهبي"}}, 0xf59e0b, 0xfde047, 0xf472b6},
+        {73, {{"Ice", "Gelo", "Hielo", "جليد"}}, 0x0284c7, 0x7dd3fc, 0xf0f9ff},
+        {78, {{"Lava", "Lava", "Lava", "حمم"}}, 0x7f1d1d, 0xdc2626, 0xf97316},
+        {83, {{"Pink neon", "Neon rosa", "Neón rosa", "نيون وردي"}}, 0xdb2777, 0xff5aa0, 0xfbcfe8},
+        {88, {{"Sunset", "Pôr do sol", "Atardecer", "غروب"}}, 0xf43f5e, 0xf97316, 0xfbbf24},
+        {94, {{"Plasma", "Plasma", "Plasma", "بلازما"}}, 0x7c3aed, 0xd946ef, 0x22d3ee},
+        {99, {{"Ultra", "Ultra", "Ultra", "ألترا"}}, 0xff0f3c, 0xffd23f, 0x22d3ee},
     };
     return table[std::clamp(i, 0, BAR_COUNT - 1)];
 }
 // Salvapantallas (screensaver.hpp): o estilo do quadro que aparece depois de alguns minutos sem tocar no controle.
-struct SaverInfo { int level; Name name; uint32_t c1, c2; };
-inline constexpr int SAVER_COUNT = 8;
+struct SaverInfo { int level; Name name; uint32_t c1, c2; int base = -1, hue = 0; };  // base: estilo desenhado (-1 = o próprio)
+inline constexpr int SAVER_COUNT = 14, SAVER_STYLES = 8;
 inline const SaverInfo& saverInfo(int i) {
     static const SaverInfo table[SAVER_COUNT] = {
         {1,  {{"Ambient", "Ambiente", "Ambiente", "أجواء"}}, 0xff0f3c, 0xff5a52},
@@ -286,9 +337,17 @@ inline const SaverInfo& saverInfo(int i) {
         {30, {{"Galaxy", "Galáxia", "Galaxia", "مجرة"}}, 0x7c3aed, 0xf472b6},
         {40, {{"Fireworks", "Fogos de artifício", "Fuegos artificiales", "ألعاب نارية"}}, 0xf59e0b, 0xef4444},
         {60, {{"Ultra cosmos", "Cosmos Ultra", "Cosmos Ultra", "كون ألترا"}}, 0x7c3aed, 0xf472b6},
+        // 8.1.4: os mesmos quadros com outras cores
+        {65, {{"Red aurora", "Aurora vermelha", "Aurora roja", "شفق أحمر"}}, 0xef4444, 0xf472b6, 3, 200},
+        {70, {{"Ocean retro", "Retrô oceano", "Retro océano", "ريترو المحيط"}}, 0x14b8a6, 0x6366f1, 4, 200},
+        {80, {{"Blue galaxy", "Galáxia azul", "Galaxia azul", "مجرة زرقاء"}}, 0x2563eb, 0x67e8f9, 5, 310},
+        {85, {{"Emerald night", "Noite esmeralda", "Noche esmeralda", "ليلة زمردية"}}, 0x065f46, 0xa7f3d0, 2, 260},
+        {90, {{"Emerald fireworks", "Fogos esmeralda", "Fuegos esmeralda", "ألعاب نارية زمردية"}}, 0x10b981, 0x22d3ee, 6, 120},
+        {95, {{"Ruby cosmos", "Cosmos rubi", "Cosmos rubí", "كون ياقوتي"}}, 0xe11d48, 0xfb923c, 7, 80},
     };
     return table[std::clamp(i, 0, SAVER_COUNT - 1)];
 }
+inline int saverBase(int i) { const int b = saverInfo(i).base; return b < 0 ? std::clamp(i, 0, SAVER_STYLES - 1) : b; }
 enum Cat { CAT_ACCENT, CAT_EFFECT, CAT_FRAME, CAT_TITLE, CAT_BAR, CAT_SAVER, CAT_COUNT };
 inline int catCount(int c) { const int n[CAT_COUNT] = {ACCENT_COUNT, EFFECT_COUNT, FRAME_COUNT, TITLE_COUNT, BAR_COUNT, SAVER_COUNT}; return n[std::clamp(c, 0, CAT_COUNT - 1)]; }
 inline int itemLevel(int c, int i) {

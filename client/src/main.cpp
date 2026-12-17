@@ -4076,7 +4076,7 @@ int run(int argc, char** argv) {
   uint64_t saverIdleAt = 0, saverAt = 0; bool saverOn = false, saverSwallow = false; float saverFade = 0;
   static const char* saverForced = std::getenv("XT_SAVER");
   auto saverStyle = [&]() {
-    if (saverForced && *saverForced >= '0' && *saverForced <= '9') return std::clamp(std::atoi(saverForced), 0, saver::ST_COUNT - 1);
+    if (saverForced && *saverForced >= '0' && *saverForced <= '9') return std::clamp(std::atoi(saverForced), 0, prog::SAVER_COUNT - 1);
     return progress.looks || (progress.active && progress.unlocked(prog::CAT_SAVER, progress.saver)) ? progress.saver : 0;
   };
   auto saveSettings = [&]() {
@@ -8617,8 +8617,9 @@ int run(int argc, char** argv) {
       // Partículas da Home: a data comemorativa (se ligada) ou o efeito escolhido em Progreso → Objetos.
       const bool fest = progress.season && progress.seasonal;
       const auto& si = prog::seasonInfo(progress.season);
-      const prog::Fx fx = fest ? si.fx : prog::effectInfo(progress.effect).fx;
-      progui::particles(g, fx, fest ? rgb(si.c1) : ui::A1, fest ? rgb(si.c2) : ui::A2, t, 0.55f, ui::reduced() ? 10 : 22, ui::RAIL, 0, ui::W - ui::RAIL, ui::H);
+      const auto& ei = prog::effectInfo(progress.effect);
+      const prog::Fx fx = fest ? si.fx : ei.fx;
+      progui::particles(g, fx, fest ? rgb(si.c1) : ei.c1 ? rgb(ei.c1) : ui::A1, fest ? rgb(si.c2) : ei.c1 ? rgb(ei.c2) : ui::A2, t, 0.55f, ui::reduced() ? 10 : 22, ui::RAIL, 0, ui::W - ui::RAIL, ui::H);
     }
     if (screen == HOME) progressUI.draw(g, settings.lang, t);
     const bool profileFull = screen == HOME && progressUI.open && progressUI.profOpen;  // o perfil de um jogador ocupa a tela toda
