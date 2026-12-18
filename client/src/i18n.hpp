@@ -860,6 +860,12 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(RecapTopArtists, "Your top artists", "Seus artistas favoritos", "Tus artistas favoritos") \
   X(RecapTopSong, "Your song of the year", "Sua música do ano", "Tu canción del año") \
   X(ShortsLoading, "Loading more Shorts...", "Carregando mais Shorts...", "Cargando más Shorts...") \
+  X(SubsNewVideos, "new videos", "vídeos novos", "vídeos nuevos") \
+  X(SubsNewVideo, "new video", "vídeo novo", "vídeo nuevo") \
+  X(SubsNewFrom, "from %d channels you follow · since your last visit", "de %d canais que você segue · desde a sua última visita", "de %d canales que sigues · desde tu última visita") \
+  X(SubsNewFrom1, "from a channel you follow · since your last visit", "de um canal que você segue · desde a sua última visita", "de un canal que sigues · desde tu última visita") \
+  X(SubsWatchNow, "Watch now", "Ver agora", "Ver ahora") \
+  X(SubsSeeAll, "See all", "Ver todos", "Ver todos") \
   X(SpinTitle, "Daily spin", "Roleta do dia", "Ruleta del día") \
   X(SpinGo, "Spin", "Girar", "Girar") \
   X(SpinWon, "You won", "Você ganhou", "Ganaste") \

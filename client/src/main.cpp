@@ -3564,6 +3564,8 @@ struct SubsBadge {
   std::string file; std::vector<std::string> order; std::set<std::string> seen; bool loaded = false;
   std::vector<std::string> last; std::set<std::string> lastSet;  // vídeos da última consulta
   int count = 0; uint64_t stamp = 0, nextAt = 20000, serial = 0;
+  struct Fresh { std::string id, title, channel, avatar; int dur = 0; };
+  std::vector<Fresh> fresh;  // 8.1.6: os vídeos novos desde a última visita (aviso animado ao abrir o app)
   void load(const std::string& path) {
     file = path; loaded = true; order.clear(); seen.clear();
     if (FILE* f = std::fopen(file.c_str(), "rb")) {
@@ -3585,6 +3587,14 @@ struct SubsBadge {
     last = videos(p); lastSet = std::set<std::string>(last.begin(), last.end());
     if (seen.empty()) { add(last); count = 0; return; }  // primeira vez: o que já está lá não é novidade
     count = 0; for (auto& id : last) count += seen.count(id) ? 0 : 1;
+    std::map<std::string, std::string> faces;  // canal -> foto (a fileira de canais da página)
+    for (auto& it : p.items) if (it.type == "channel" && !it.image.empty()) { if (!it.id.empty()) faces[it.id] = it.image; if (!it.title.empty()) faces[it.title] = it.image; }
+    fresh.clear();
+    for (auto& it : p.items) if (it.type == "video" && !it.id.empty() && !seen.count(it.id) && fresh.size() < 24) {
+      Fresh f; f.id = it.id; f.title = it.title; f.channel = it.channel; f.dur = it.duration;
+      auto a = faces.find(it.channelId); if (a == faces.end()) a = faces.find(it.channel); if (a != faces.end()) f.avatar = a->second;
+      fresh.push_back(f);
+    }
   }
   void opened() { count = 0; add(last); }
   bool isNew(const std::string& id) const { return count > 0 && lastSet.count(id) && !seen.count(id); }  // "NUEVO" nas miniaturas   // abriu as inscrições: tudo o que viu deixa de ser novo
@@ -4012,8 +4022,24 @@ int run(int argc, char** argv) {
   std::vector<Video> relatedList, channelList; uint64_t channelStamp = 0; bool channelLoading = false; std::string channelFor;
   SubsBadge subsBadge;  // contador de vídeos novos das inscrições no menu lateral
   BadgePop subsPop, trophyPop;
+  // 8.1.6: aviso animado "N vídeos novos das suas inscrições", uma vez por sessão, na Home livre.
+  struct { bool open = false, closing = false, go = false, done = false; uint64_t at = 0, closeAt = 0; float fromX = 0, fromY = 0; } subsNote;
+  float subsRailX = 70, subsRailY = 300;
 #ifndef __XSDK__
   if (const char* e = std::getenv("XT_SUBS_COUNT")) { subsBadge.count = std::atoi(e); subsBadge.nextAt = ~0ull; }  // testes: contador fixo
+  if (std::getenv("XT_SUBS_NOTICE")) {  // testes: vídeos novos inventados com miniaturas do cache da Home
+    const char* chans[] = {"Canal Nova", "Mundo Pixel", "La Cocinita", "GolTotal", "Dato Rapido"}; int k = 0;
+    if (FILE* f = std::fopen((assets + "cache-home.txt").c_str(), "rb")) {
+      char line[2048]; std::fgets(line, sizeof line, f);
+      while (k < 7 && std::fgets(line, sizeof line, f)) {
+        std::vector<std::string> c; std::string cur; for (char* q = line; *q && *q != '\n'; ++q) { if (*q == '\t') { c.push_back(cur); cur.clear(); } else cur += *q; } c.push_back(cur);
+        if (c.size() < 7 || c[3] == "1") continue;
+        SubsBadge::Fresh fr; fr.id = c[0]; fr.dur = std::atoi(c[1].c_str()); fr.title = c[6]; fr.channel = chans[k * 3 % 7 % 5]; subsBadge.fresh.push_back(fr); ++k;
+      }
+      std::fclose(f);
+    }
+    subsBadge.count = (int)subsBadge.fresh.size(); subsBadge.nextAt = ~0ull;
+  }
 #endif
   // Shorts: fila do ↑ ↓ (os Shorts da lista de onde o Short foi aberto, depois os relacionados), foco 0 = vídeo, 1..4 = ações.
   std::vector<Video> shortsQueue; int shortsFocus = 0; uint64_t shortOpenedAt = 0;
@@ -5010,7 +5036,17 @@ int run(int argc, char** argv) {
       }
       if (thanksUI.pending && introMode != 1 && screen == HOME && !updateUI.open && !usbNotice.pending && !usbNotice.open) thanksUI.show();
       if (progressUI.welcomePending && homeFree && !recap.prompt && !recap.open && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open) progressUI.showWelcome();
-      if (homeFree && !saverOn && !recap.prompt && !recap.open && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && !cacheNotice.open && progressUI.chestDue()) progressUI.showChest();
+      if (homeFree && !saverOn && !subsNote.done && subsBadge.count > 0 && !subsBadge.fresh.empty() && now > 3000 && !recap.prompt && !recap.open && !usbNotice.pending && !usbNotice.open &&
+          !thanksUI.pending && !thanksUI.open && !cacheNotice.open && !progressUI.welcomePending && !progressUI.welcomeOpen && !progressUI.chestOpen && !progressUI.spinOpen && !progressUI.open) {
+        subsNote.open = true; subsNote.done = true; subsNote.closing = false; subsNote.go = false; subsNote.at = now;
+        uiSound.play(uisound::UPD_FOUND); LOG("inscricoes: aviso de %d videos novos", subsBadge.count);
+      }
+      if (subsNote.open && subsNote.closing && now >= subsNote.closeAt + 650) {
+        subsNote.open = false;
+        if (subsNote.go) { subsBadge.opened(); openNav("subscriptions"); }
+      }
+      if (subsNote.open && !subsNote.closing && now >= subsNote.at + 12000) { subsNote.closing = true; subsNote.closeAt = now; subsPop.at = now + 650; }
+      if (homeFree && !saverOn && !subsNote.open && !recap.prompt && !recap.open && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && !cacheNotice.open && progressUI.chestDue()) progressUI.showChest();
       if (homeFree && !usbNotice.pending && !usbNotice.open && !thanksUI.pending && !thanksUI.open && !progressUI.welcomePending && !progressUI.welcomeOpen && cacheNotice.due(now))
         cacheNotice.check(diskcache::thumbs.used() + diskcache::media.used(), thumbsCacheBytes + mediaCacheBytes);
       if (cacheNotice.clearRequested) {
@@ -5070,7 +5106,7 @@ int run(int argc, char** argv) {
         if (show && *show && now > 6000 && (!at || now - at > every)) { at = now; progressUI.demo(std::atoi(show)); while (*show && *show != ',') ++show; if (*show) ++show; } }
 #endif
       progressUI.noticeLift = screen == SETTINGS && display::layout(g.extent.width, g.extent.height, settings.textSize, gfx::outputAspect()).fontScale > 1.05f ? 80.f : 0.f;  // con texto grande la ayuda ocupa todo el ancho
-      progressUI.pump(screen != PLAYER && introMode != 1 && !usbNotice.open && !thanksUI.open && !progressUI.welcomeOpen && !progressUI.chestOpen && !progressUI.spinOpen, progressUI.chipVisible());
+      progressUI.pump(screen != PLAYER && introMode != 1 && !subsNote.open && !usbNotice.open && !thanksUI.open && !progressUI.welcomeOpen && !progressUI.chestOpen && !progressUI.spinOpen, progressUI.chipVisible());
       progressUI.sync();
       progress.tick(now);
     }
@@ -5797,6 +5833,12 @@ int run(int argc, char** argv) {
     } else if (recap.prompt) {
       if (in.hit(Input::A)) { recap.prompt = false; markRecapSeen(recapYear()); openRecap(now); uiSound.play(uisound::SELECT); }
       else if (in.hit(Input::B) || in.hit(Input::BACK)) { recap.prompt = false; markRecapSeen(recapYear()); uiSound.play(uisound::BACK); }
+      for (int b = 0; b < Input::N; ++b) in.fired[b] = false;
+    } else if (subsNote.open) {  // aviso das inscrições: A/Y abre, B depois; enquanto a bolinha voa, nada passa
+      if (!subsNote.closing) {
+        const bool go = in.hit(Input::A) || in.hit(Input::Y), later = in.hit(Input::B) || in.hit(Input::BACK);
+        if (go || later) { subsNote.closing = true; subsNote.go = go; subsNote.closeAt = now; subsPop.at = now + 650; uiSound.play(go ? uisound::SELECT : uisound::BACK); }
+      }
       for (int b = 0; b < Input::N; ++b) in.fired[b] = false;
     } else if (usbNotice.input(in)) {
     } else if (progressUI.welcomeInput(in)) {
@@ -8815,7 +8857,14 @@ int run(int argc, char** argv) {
           const float kick = f ? std::min(1.f, float(now - railSelAt) / 700.f) : 1.f;
           railIcon(g, settings.menuIcons, i, 56 + nudge, y, settings.menuIcons == 3 ? Color{1, 1, 1, 1} : ic, cut, railHot[i], kick, t);
         }
-        if (i == 2) countBadge(g, 70 + nudge, y - 13, subsBadge.count, cut, subsPop.scale(subsBadge.count, now));  // vídeos novos das inscrições
+        if (i == 2) {  // vídeos novos das inscrições: contador e, com novidades, uma onda que sai do ícone
+          subsRailX = 70 + nudge; subsRailY = y - 13;
+          if (subsBadge.count > 0 && !ui::reduced() && !subsNote.open) {
+            const float w = std::fmod(float(t), 1.8f) / 1.8f;
+            gfx::arc(g, 56 + nudge, y, 24 + 14 * w, 2.5f, 1, ui::alpha(ui::A1, .55f * (1 - w)), ui::alpha(ui::A2, .55f * (1 - w)));
+          }
+          countBadge(g, 70 + nudge, y - 13, subsBadge.count, cut, subsPop.scale(subsBadge.count, now));
+        }
         if (i == 6 && progress.active) { const int bc = progress.badgeCount() + (int)progressUI.fr.reqs.size(); countBadge(g, 72 + nudge, y - 15, bc, cut, trophyPop.scale(bc, now)); }  // baús e novidades
         if (i == 6 && !progress.active) {  // Progresso sem sessão: cadeado no troféu
           progui::circle(g, 68 + nudge, y + 12, 8, ui::mix(ui::SURFACE2, cut, 0.3f));
@@ -10166,6 +10215,145 @@ int run(int argc, char** argv) {
       progressUI.drawToast(g, settings.lang, t);
     }
     usbNotice.draw(g,settings.lang); cacheNotice.draw(g,settings.lang);
+    if (subsNote.open && !subsBadge.fresh.empty()) {  // 8.1.6: aviso animado dos vídeos novos das inscrições
+      const bool still = ui::fxOff(), calm = ui::reduced();
+      const float el = still ? 1e5f : float(now - subsNote.at), out = subsNote.closing ? std::min(1.f, float(now - subsNote.closeAt) / 350.f) : 0.f;
+      auto ease = [](float k) { k = std::clamp(k, 0.f, 1.f); return 1 - (1 - k) * (1 - k) * (1 - k); };
+      auto back = [](float k) { k = std::clamp(k, 0.f, 1.f) - 1; return 1 + k * k * (2.7f * k + 1.7f); };
+      const float kin = calm ? ease(el / 250) : back(el / 650), a = std::clamp(el / 250, 0.f, 1.f) * (1 - out);
+      const auto& fr = subsBadge.fresh; const int total = std::max(subsBadge.count, (int)fr.size());
+      std::vector<std::pair<std::string, int>> chans; std::vector<std::string> faces;
+      for (auto& f : fr) { bool hit = false; for (size_t c = 0; c < chans.size(); ++c) if (chans[c].first == f.channel) { ++chans[c].second; hit = true; } if (!hit && !f.channel.empty()) { chans.push_back({f.channel, 1}); faces.push_back(f.avatar); } }
+      gfx::rect(g, -400, -400, ui::W + 800, ui::H + 800, {0, 0, 0, .74f * a}, 0);
+      // Medidas a partir das fontes (texto grande e 4:3 cabem): cabeçalho, canais, miniaturas, botões.
+      int numFont = ui::F_H2; for (int f : {ui::F_BIG, ui::F_HERO}) if (g.fonts[f].lineH > g.fonts[numFont].lineH && g.fonts[f].lineH < 2.4f * g.fonts[ui::F_H2].lineH) numFont = f;
+      const float lhN = g.fonts[numFont].lineH, lhS = g.fonts[ui::F_SMALL].lineH, lhT = g.fonts[ui::F_TINY].lineH;
+      const float gd = ui::large ? std::max(36.f, g.fonts[ui::F_TINY].size + 10) : 24.f;  // diâmetro do botão (buttonGlyph)
+      const float headH = std::max(76.f, lhN + lhS - 2), chH = 72 + 10 + lhT, hintH = std::max(gd, lhS) + 8;
+      float fanS = 1; const float fixedH = 28 + headH + 22 + chH + 20 + 20 + hintH + 26;
+      if (fixedH + 176 > ui::H - 24) fanS = std::max(.62f, (ui::H - 24 - fixedH) / 176);
+      const float fanH = 176 * fanS;
+      const float P = std::min(820.f, ui::W - 90), L = (ui::W - P) / 2, PH = fixedH + fanH, T = (ui::H - PH) / 2 + (1 - kin) * 50 + out * 30;
+      const float yHead = T + 28, yCh = yHead + headH + 22, yFan = yCh + chH + 20, yHint = yFan + fanH + 20;
+      const float sc = calm ? 1 : .86f + .14f * kin;
+      const float cx0 = L + P / 2, cy0 = T + PH / 2, CW = P * sc, CH = PH * sc, CL = cx0 - CW / 2, CT = cy0 - CH / 2;
+      gfx::shadow(g, CL, CT + 16, CW, CH, 30, 50, .75f * a);
+      {  // borde con colores que giran
+        const Color cs[4] = {rgb(0x8b5cf6), rgb(0xff2f6d), rgb(0xffd23f), rgb(0x22d3ee)};
+        const int r0 = calm ? 0 : int(el / 500) % 4; const float f = calm ? 0 : std::fmod(el / 500, 1.f);
+        auto cc = [&](int i) { return ui::alpha(ui::mix(cs[(i + r0) % 4], cs[(i + r0 + 1) % 4], f), a); };
+        gfx::rectGrad(g, CL - 3, CT - 3, CW + 6, CH + 6, cc(0), cc(1), cc(2), cc(3), 31);
+      }
+      gfx::rectGrad(g, CL, CT, CW, CH, ui::alpha(rgb(0x3b1d72), a), ui::alpha(rgb(0x1c1530), a), ui::alpha(rgb(0x121117), a), ui::alpha(rgb(0x1a1424), a), 28);
+      if (!calm && el > 500 && el < 1900) {  // brillo que cruza la tarjeta
+        const float u = (el - 500) / 1400, bx = CL + 30 + (CW - 160) * u;
+        gfx::hgrad(g, bx, CT + 24, 50, CH - 48, Color{1, 1, 1, 0}, Color{1, 1, 1, .10f * a}, 10);
+        gfx::hgrad(g, bx + 50, CT + 24, 50, CH - 48, Color{1, 1, 1, .10f * a}, Color{1, 1, 1, 0}, 10);
+      }
+      // campana que suena
+      const float bx = L + 34, by = yHead, bs = 76, bcx = bx + bs / 2, bcy = by + bs / 2;
+      for (int w = 0; w < 2 && !calm; ++w) {
+        const float wk = std::fmod(std::max(0.f, el - 400 - w * 350) / 1400.f, 1.f);
+        if (el > 400 + w * 350 && el < 400 + w * 350 + 1400 * 3) gfx::arc(g, bcx, bcy, bs / 2 + 4 + 26 * wk, 2.5f, 1, ui::alpha(rgb(0xff8a3d), .8f * (1 - wk) * a), ui::alpha(rgb(0xff2f6d), .8f * (1 - wk) * a));
+      }
+      if (!calm) gfx::rect(g, bx - 6, by + 4, bs + 12, bs + 12, ui::alpha(rgb(0xff2f6d), .25f * a), 26, 16);
+      gfx::rectGrad(g, bx, by, bs, bs, ui::alpha(rgb(0xff2f6d), a), ui::alpha(rgb(0xff6a3d), a), ui::alpha(rgb(0xff8a3d), a), ui::alpha(rgb(0xff3d5a), a), 22);
+      {
+        const float rk = calm ? 1 : std::clamp((el - 350) / 1100.f, 0.f, 1.f), rk2 = calm ? 1 : std::clamp((el - 1450) / 1100.f, 0.f, 1.f);
+        const float ang = calm ? 0 : .42f * std::sin(rk * 25.f) * (1 - rk) + .3f * std::sin(rk2 * 25.f) * (1 - rk2) * (rk2 > 0 && rk2 < 1);
+        const float s = 24, px = bcx, py = bcy - s * 1.0f, ca = std::cos(ang), sa = std::sin(ang);
+        auto P2 = [&](float x, float y) { const float dx = x * s, dy = y * s + s * 1.0f; return std::pair<float, float>{px + dx * ca - dy * sa, py + dx * sa + dy * ca}; };
+        const float prof[][2] = {{.13f, -.92f}, {.42f, -.74f}, {.58f, -.38f}, {.6f, .18f}, {.7f, .42f}, {.86f, .58f}, {.86f, .66f}};
+        std::vector<std::pair<float, float>> pts; for (auto& q : prof) pts.push_back(P2(q[0], q[1]));
+        for (int i = 6; i >= 0; --i) pts.push_back(P2(-prof[i][0], prof[i][1]));
+        const auto c = P2(0, 0); const Color wh = ui::alpha(rgb(0xffffff), a);
+        for (size_t i = 0; i + 1 < pts.size(); ++i) gfx::triangle(g, c.first, c.second, pts[i].first, pts[i].second, pts[i + 1].first, pts[i + 1].second, wh);
+        gfx::triangle(g, c.first, c.second, pts.back().first, pts.back().second, pts.front().first, pts.front().second, wh);
+        const auto top = P2(0, -1.02f), cl = P2(0, .84f);
+        progui::circle(g, top.first, top.second, s * .15f, wh); progui::circle(g, cl.first, cl.second, s * .18f, wh);
+      }
+      subsNote.fromX = bcx; subsNote.fromY = bcy;
+      // número que cuenta y textos
+      const int shown = calm ? total : std::min(total, int(std::max(0.f, el - 250) / 110) + 1);
+      const float pop = calm ? 1 : 1 + .35f * std::max(0.f, 1 - std::fmod(std::max(0.f, el - 250), 110.f) / 110.f) * (shown < total || el < 250 + 110.f * total);
+      const std::string nn = std::to_string(shown), title = tr(total == 1 ? K::SubsNewVideo : K::SubsNewVideos);
+      const float tx = bx + bs + 22, ty = by + std::max(0.f, (76 - lhN - lhS) / 2), nw = gfx::textWidth(g, numFont, nn);
+      (void)pop;
+      gfx::textGrad(g, numFont, nn, tx, ty, ui::alpha(rgb(0xffffff), a), ui::alpha(rgb(0xffd6e3), a));
+      gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, title, L + P - 34 - tx - nw - 14), tx + nw + 14, ty + lhN - g.fonts[ui::F_H2].lineH - lhN * .08f, ui::alpha(ui::TEXT, a));
+      char sub[160]; std::snprintf(sub, sizeof sub, tr(chans.size() == 1 ? K::SubsNewFrom1 : K::SubsNewFrom), (int)chans.size());
+      gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, sub, L + P - 34 - tx), tx, ty + lhN - 2, ui::alpha(ui::MUTED, a));
+      // canales que suben, con anillo de colores y cuántos vídeos
+      {
+        const float cw = 92, cy = yCh, ax = L + 34; const int nc = std::min<int>(std::min(6, int((P - 120) / cw)), (int)chans.size());
+        for (int c = 0; c < nc; ++c) {
+          const float k = calm ? 1 : back((el - 450 - c * 90) / 550), ca = std::clamp((el - 450 - c * 90) / 200, 0.f, 1.f) * a * (calm ? 1 : 1);
+          if (ca <= 0) continue;
+          const float ccx = ax + c * cw + 36, ccy = cy + 36 + (1 - k) * 22, R = 34 * (calm ? 1 : .6f + .4f * k);
+          const float hue = calm ? 0 : el / 400;
+          gfx::rectGrad(g, ccx - R, ccy - R, 2 * R, 2 * R, ui::alpha(ui::mix(rgb(0xff2f6d), rgb(0xffd23f), .5f + .5f * std::sin(hue)), ca), ui::alpha(rgb(0xffd23f), ca), ui::alpha(rgb(0x8b5cf6), ca), ui::alpha(rgb(0xff2f6d), ca), R);
+          progui::circle(g, ccx, ccy, R - 3, ui::alpha(rgb(0x1a1424), ca));
+          const uint32_t hs = uint32_t(std::hash<std::string>{}(chans[c].first));
+          if (!faces[c].empty()) Navigation::artwork(g, thumbs, thumbsWorker, faces[c], frame, ccx - R + 6, ccy - R + 6, 2 * R - 12, 2 * R - 12, true, true);
+          else {
+            const Color h1 = rgb(0x404040 + (hs & 0x7f7f7f)), h2 = rgb(0x202020 + ((hs >> 8) & 0x5f5f5f));
+            gfx::rectGrad(g, ccx - R + 6, ccy - R + 6, 2 * R - 12, 2 * R - 12, ui::alpha(h1, ca), ui::alpha(h2, ca), ui::alpha(h1, ca), ui::alpha(h2, ca), R - 6);
+            std::string ini = chans[c].first.substr(0, 1); gfx::text(g, ui::F_H2, ini, ccx, ccy - g.fonts[ui::F_H2].lineH / 2, ui::alpha(rgb(0xffffff), ca), 1);
+          }
+          const std::string cnt = std::to_string(chans[c].second); const float bw2 = std::max(24.f, gfx::textWidth(g, ui::F_TINY, cnt) + 12);
+          gfx::rect(g, ccx + R - bw2 + 6, ccy + R - 20, bw2, 24, ui::alpha(rgb(0xffffff), ca), 12);
+          gfx::text(g, ui::F_TINY, cnt, ccx + R - bw2 / 2 + 6, ccy + R - 20 + (24 - g.fonts[ui::F_TINY].lineH) / 2, ui::alpha(rgb(0x111111), ca), 1);
+          gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, chans[c].first, cw - 6), ccx, cy + 80, ui::alpha(ui::TEXT, ca), 1);  // 72 do anel + 8
+        }
+        if ((int)chans.size() > nc) { const std::string more = "+" + std::to_string(chans.size() - nc); gfx::text(g, ui::F_H2, more, ax + nc * cw + 20, cy + 22, ui::alpha(ui::MUTED, a)); }
+      }
+      // miniaturas en abanico (la del centro delante, con ▶ que late)
+      {
+        const int nf = std::min<int>(3, (int)fr.size()); const float fy = yFan, fcx = L + P / 2;
+        const float fk = calm ? 1 : back((el - 600) / 650), fa = std::clamp((el - 600) / 250, 0.f, 1.f) * a;
+        const int order[3] = {2, 1, 0};
+        for (int oi = 0; oi < 3; ++oi) {
+          const int i = order[oi]; if (i >= nf || fa <= 0) continue;
+          const float w = (i ? 232 : 280) * fanS, h = w * 9 / 16, off = (i == 0 ? 0 : i == 1 ? -1 : 1) * 196 * fanS * fk, dy = (i ? 18 : 0) * fanS * fk;
+          const float x = fcx - w / 2 + off, y = fy + dy + (1 - fk) * 30;
+          gfx::shadow(g, x, y + 10, w, h, 16, 26, .6f * fa);
+          Navigation::artwork(g, thumbs, thumbsWorker, fr[i].id, frame, x, y, w, h);
+          if (i) gfx::rect(g, x, y, w, h, Color{0, 0, 0, .28f * fa}, 12);
+          gfx::vgrad(g, x, y + h * .5f, w, h * .5f, Color{0, 0, 0, 0}, Color{0, 0, 0, .78f * fa}, 12);
+          const std::string nw2 = tr(K::ProgNew); const float lw = gfx::textWidth(g, ui::F_TINY, nw2) + 14, lh = g.fonts[ui::F_TINY].lineH + 4;
+          gfx::rect(g, x + 8, y + 8, lw, lh, ui::alpha(rgb(0xff2f6d), fa), 6);
+          gfx::text(g, ui::F_TINY, nw2, x + 8 + lw / 2, y + 10, ui::alpha(rgb(0xffffff), fa), 1);
+          if (fr[i].dur > 0) { const std::string d = fmtTime(fr[i].dur); const float dw = gfx::textWidth(g, ui::F_TINY, d) + 12; gfx::rect(g, x + w - dw - 8, y + 8, dw, lh, Color{0, 0, 0, .7f * fa}, 6); gfx::text(g, ui::F_TINY, d, x + w - dw / 2 - 8, y + 10, ui::alpha(rgb(0xffffff), fa), 1); }
+          gfx::text(g, ui::F_TINY, gfx::ellipsize(g, ui::F_TINY, fr[i].title, w - 20), x + 10, y + h - g.fonts[ui::F_TINY].lineH - 8, ui::alpha(rgb(0xffffff), fa));
+          if (i == 0) {
+            const float br = calm ? 0 : .5f + .5f * std::sin(el / 1000 * 3.9f), pr = 23 * (1 + .1f * br), pcx = x + w / 2, pcy = y + h * .42f;
+            if (!calm) progui::circle(g, pcx, pcy, pr + 10 * br, ui::alpha(rgb(0xffffff), .18f * fa));
+            progui::circle(g, pcx, pcy, pr, ui::alpha(rgb(0xffffff), .95f * fa));
+            gfx::triangle(g, pcx - 6, pcy - 9, pcx - 6, pcy + 9, pcx + 10, pcy, ui::alpha(rgb(0x111111), fa));
+          }
+        }
+      }
+      // botones y tiempo que queda
+      {
+        float hx = L + 36; const float hy = yHint + (hintH - gd) / 2;
+        auto hint = [&](const char* gl, Color gc, K k) { const float gw = buttonGlyph(g, hx, hy, gl, ui::alpha(gc, a)); gfx::text(g, ui::F_SMALL, tr(k), hx + gw + 10, hy + gd / 2 - lhS / 2, ui::alpha(ui::TEXT, a)); hx += gw + 10 + gfx::textWidth(g, ui::F_SMALL, tr(k)) + 30; };
+        hint("A", XA, K::SubsWatchNow); hint("Y", XY, K::SubsSeeAll); hint("B", XB, K::UpdateLater);
+        const float left = still ? 1 : std::clamp(1 - (el - 1000) / 11000.f, 0.f, 1.f);
+        gfx::hgrad(g, L + 28, T + PH - 10, (P - 56) * left, 4, ui::alpha(rgb(0x8b5cf6), a), ui::alpha(rgb(0xff2f6d), a), 2);
+      }
+      // confeti y estrellas desde la campana
+      if (!calm && el > 380 && el < 3400) {
+        progui::burst(g, progui::BU_CONFETTI, bcx, bcy, rgb(0xff2f6d), 77, el - 380, a);
+        progui::burst(g, progui::BU_STAR, bcx, bcy, rgb(0xffd23f), 78, el - 380, a);
+      }
+      // al cerrarse, una bolita vuela hasta el icono de Suscripciones
+      if (subsNote.closing) {
+        const float u = still ? 1 : std::clamp(float(now - subsNote.closeAt) / 650.f, 0.f, 1.f), e = u < .5f ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
+        const float x0 = subsNote.fromX, y0 = subsNote.fromY, x1 = subsRailX, y1 = subsRailY, mx = (x0 + x1) / 2, my = std::min(y0, y1) - 90;
+        const float qx = (1 - e) * (1 - e) * x0 + 2 * (1 - e) * e * mx + e * e * x1, qy = (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * my + e * e * y1, r = 14 - 5 * e;
+        if (u < 1) { if (!calm) progui::circle(g, qx, qy, r + 10, ui::alpha(rgb(0xff2f6d), .3f), 10); progui::circle(g, qx, qy, r, rgb(0xff4d5e)); }
+      }
+    }
     progressUI.drawShare(g, settings.lang, t);
     progressUI.drawWelcome(g, settings.lang, t);
     progressUI.drawGuestToast(g, settings.lang, t);

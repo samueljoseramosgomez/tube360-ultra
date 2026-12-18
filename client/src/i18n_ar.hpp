@@ -178,6 +178,12 @@ inline const char* arabic(Key key) {
     case Key::RecapFavDay: return "اليوم الذي تشاهد فيه أكثر";
     case Key::RecapStreak: return "أطول سلسلة";
     case Key::ShortsLoading: return "جارٍ تحميل المزيد من Shorts...";
+    case Key::SubsNewVideos: return "فيديوهات جديدة";
+    case Key::SubsNewVideo: return "فيديو جديد";
+    case Key::SubsNewFrom: return "من %d قنوات تتابعها · منذ زيارتك الأخيرة";
+    case Key::SubsNewFrom1: return "من قناة تتابعها · منذ زيارتك الأخيرة";
+    case Key::SubsWatchNow: return "شاهد الآن";
+    case Key::SubsSeeAll: return "عرض الكل";
     case Key::SpinTitle: return "عجلة اليوم";
     case Key::SpinGo: return "أدر";
     case Key::SpinWon: return "ربحت";
