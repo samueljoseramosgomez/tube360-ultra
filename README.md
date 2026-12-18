@@ -6,7 +6,7 @@
 
 > [!NOTE]
 > ## 🔄 Already have the app? Update from the console
-> **Settings → App updates** installs 8.1.5. Your account, settings and progress stay.
+> **Settings → App updates** installs 8.1.6. Your account, settings and progress stay.
 > New install: copy the `Replay360` folder from the **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** to `\Apps\` and open **`\Apps\Replay360\default.xex`**. That path will not change, so dashboard shortcuts can point to it; if your folder has another name you can rename it to `Replay360` with the app closed.
 >
 > 🇪🇸 **¿Ya tienes la app? Actualízala desde la consola:** *Configuración → Actualizaciones de la app*. Conservas tu cuenta, ajustes y progreso. Si es la primera vez, copia la carpeta `Replay360` del **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** en `\Apps\`.
@@ -90,7 +90,8 @@ YouTube account on the TV · Home, search, subscriptions and library · YouTube 
 
 | Version | |
 |---|---|
-| **8.1.5** 🆕 | 🎡 Daily spin, marathon combo, happy hour, streak rescue and endless Shorts. Installs from Settings → App updates |
+| **8.1.6** 🆕 | 🔔 Animated notice for new videos from your subscriptions. Installs from Settings → App updates |
+| **8.1.5** | 🎡 Daily spin, marathon combo, happy hour, streak rescue and endless Shorts. Installs from Settings → App updates |
 | **8.1.4** | 🎁 Path to level 99 with 48 new items and new ranks Mythic, Immortal and Supreme. Installs from Settings → App updates |
 | **8.1.3** | 🚀 Smoother 720p and 1080p, lighter comments and no notices while you watch. Installs from Settings → App updates |
 | **8.1.2** | ✨ Animated notifications, each with its own sound and controller vibration. 🔊 Crystal, Bubble or Arcade, adapted to stereo, 3D headphones and 5.1. Installs from Settings → App updates |

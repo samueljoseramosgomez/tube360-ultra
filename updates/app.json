@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 62105,
-  "version": "8.1.5",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.1.5/tube360.xex",
-  "size": 17035264,
-  "sha256": "2ae73d5b4b73e7e68b8aea3143059dcfdfa45c799b34ce37a8bdbcc5d9012d7f",
+  "build": 62106,
+  "version": "8.1.6",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v8.1.6/tube360.xex",
+  "size": 17059840,
+  "sha256": "0184bcffe9271a4ccb8a2072d08b4dbad4c89053b00df686b4a9fb6ff4370588",
   "notes": {
-    "en": "New: daily spin, marathon combo up to x2.0, happy hour with double EXP, streak rescue and endless Shorts.",
-    "pt": "Novo: roleta do dia, combo maratona até x2,0, hora feliz com EXP em dobro, resgate de racha e Shorts infinitos.",
-    "es": "Nuevo: ruleta del día, combo maratón hasta x2,0, hora feliz con EXP doble, rescate de racha y Shorts infinitos."
+    "en": "New: animated notice for new videos from your subscriptions.",
+    "pt": "Novo: aviso animado de vídeos novos das suas inscrições.",
+    "es": "Nuevo: aviso animado de vídeos nuevos de tus suscripciones."
   }
 }
