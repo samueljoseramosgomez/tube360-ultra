@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Replay 360 Ultra – YouTube app for Xbox 360 (homebrew, RGH/JTAG)</title>
-<meta name="description" content="Replay 360 Ultra is a free YouTube app for modded Xbox 360 consoles (RGH/JTAG): animated interface, YouTube Music, your phone as the keyboard, levels and achievements, 5.1 and 3D headphone sound, downloads and over-the-air updates. Community fork of Tube360.">
+<title>Replay 360 Ultra – Enhanced version of Tube360: YouTube for Xbox 360 (RGH/JTAG)</title>
+<meta name="description" content="Replay 360 Ultra is an unofficial, enhanced version of Tube360, the free YouTube app for modded Xbox 360 consoles (RGH/JTAG). It adds many more animations, a redesigned interface, lots of visual styles and far more customization: colors, focus rings, menu icons, player bars, profile frames, intros and screensavers.">
 <meta name="keywords" content="Tube360, Replay 360 Ultra, YouTube Xbox 360, YouTube app Xbox 360, Xbox 360 homebrew, RGH, JTAG, Aurora, XeXMenu, Xbox 360 YouTube 2026">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://samueljoseramosgomez.github.io/tube360-ultra/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Replay 360 Ultra – YouTube on Xbox 360">
-<meta property="og:description" content="Free YouTube app for modded Xbox 360: animated interface, music, phone remote, levels, 5.1 sound and updates from the console.">
+<meta property="og:description" content="Enhanced, unofficial version of Tube360 for modded Xbox 360 (RGH/JTAG): many more animations, a redesigned interface, lots of styles and deep customization. Free YouTube and music app.">
 <meta property="og:url" content="https://samueljoseramosgomez.github.io/tube360-ultra/">
 <meta property="og:image" content="https://samueljoseramosgomez.github.io/tube360-ultra/img/promo-poster.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -20,16 +20,18 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Replay 360 Ultra",
-  "alternateName": ["Tube360", "YouTube for Xbox 360"],
+  "alternateName": ["Tube360 Ultra", "Replay360 Ultra"],
   "applicationCategory": "MultimediaApplication",
   "operatingSystem": "Xbox 360 (RGH/JTAG)",
   "softwareVersion": "8.1.6",
   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
-  "description": "Free YouTube app for modded Xbox 360 consoles with an animated interface, YouTube Music, phone remote, levels, surround sound, downloads and over-the-air updates. Community fork of Tube360.",
+  "description": "Replay 360 Ultra is an unofficial, enhanced version of Tube360, the free YouTube app for modded Xbox 360 consoles (RGH/JTAG). It adds many more animations, a redesigned interface, lots of visual styles and far more customization: colors, focus rings, menu icons, player bars, profile frames, intros and screensavers.",
+  "isBasedOn": "https://github.com/revive360/tube360",
+  "featureList": ["Animated interface", "Redesigned Home, Music, player and Settings", "Many visual styles", "Colors, selectors, icons, frames and player bars to customize", "Music hub with karaoke", "Phone as remote and keyboard", "Levels, streaks and duels with friends", "Updates from the console"],
   "url": "https://samueljoseramosgomez.github.io/tube360-ultra/",
   "downloadUrl": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest",
   "image": "https://samueljoseramosgomez.github.io/tube360-ultra/img/promo-poster.jpg",
-  "license": "https://opensource.org/licenses/MIT"
+  "license": "https://github.com/samueljoseramosgomez/tube360-ultra/blob/main/LICENSE"
 }
 </script>
 <style>
@@ -301,7 +303,7 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
         <a class="btn main" href="https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest">⬇️ Download Replay360-Ultra-Ver-8.1.6.zip</a>
         <a class="btn alt" href="https://github.com/samueljoseramosgomez/tube360-ultra">⭐ Star on GitHub</a>
       </div>
-      <div class="ver">Version 8.1.6 · Free and open source (MIT) · For RGH/JTAG consoles · <a href="#es">Español</a></div>
+      <div class="ver">Version 8.1.6 · Free · For RGH/JTAG consoles · <a href="#es">Español</a></div>
       <div class="live">
         <a href="https://github.com/samueljoseramosgomez/tube360-ultra/stargazers">⭐ <b id="g-stars">–</b> stars</a>
         <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases" title="GitHub downloads of the zip and in-app updates">⬇️ <b id="g-dl">–</b> downloads &amp; updates</a>
@@ -309,7 +311,7 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
       </div>
       <div class="stats">
         <div class="stat"><b data-count="57">0</b><span>🚀 updates</span></div>
-        <div class="stat"><b data-count="63">0</b><span>🎨 items to unlock</span></div>
+        <div class="stat"><b data-count="139">0</b><span>🎨 items to unlock</span></div>
         <div class="stat"><b data-count="4">0</b><span>🌍 languages</span></div>
         <div class="stat"><b>0</b><span>💻 PCs needed</span></div>
       </div>
@@ -371,7 +373,8 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
     <div class="reveal">
       <span class="kicker">✨ Features</span>
       <h2>What Ultra adds<br><span class="red">on top of Tube360.</span></h2>
-      <p class="lead"><strong>Replay 360 Ultra</strong> is an unofficial version of <a href="https://github.com/revive360/tube360">Tube360</a>, Pedro Henrique Quadro's native YouTube client for the Xbox 360. It runs on modded consoles (RGH or JTAG) straight from Aurora, FSD or XeXMenu. Cards marked <span class="orig">Tube360</span> are features from the original app that Ultra restyles.</p>
+      <p class="lead"><strong>Replay 360 Ultra</strong> is an unofficial, enhanced version of <a href="https://github.com/revive360/tube360">Tube360</a>, Pedro Henrique Quadro's native YouTube client for the Xbox 360. It runs on modded consoles (RGH or JTAG) straight from Aurora, FSD or XeXMenu. Cards marked <span class="orig">Tube360</span> are features from the original app that Ultra restyles.</p>
+      <p class="lead"><strong>What does it improve over Tube360?</strong> Many more <b>animations</b> (menus, cards, notices, level-ups, startup intros), a <b>redesigned interface</b>, <b>many styles</b> (six player bars, seven ULTRA badges, four menu icon styles, eight screensavers) and <b>more customization</b>: colors, RGB or classic selector, profile frames, sounds, controller vibration, 30, 45 or 60 FPS and 139 items to unlock.</p>
     </div>
     <div class="filters reveal" role="tablist">
       <button class="on" data-f="all">🌈 All</button><button data-f="watch">🎬 Watch</button><button data-f="music">🎵 Music</button><button data-f="prog">🏆 Progress</button><button data-f="look">🎨 Look & sound</button>
@@ -380,7 +383,7 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
       <div class="card reveal" data-c="look"><div class="emo">🏠</div><div class="pic"><img src="img/fork/home.gif" alt="Animated Home screen" loading="lazy"></div><div class="body"><b>Animated interface</b><span>Sliding category chips, spring selectors, RGB or classic focus ring and seven ULTRA badge styles.</span></div></div>
       <div class="card reveal" data-c="music"><div class="emo">🎵</div><div class="pic"><img src="img/fork/musica-visualizador.png" alt="Music visualizer" loading="lazy"></div><div class="body"><b>Music hub</b><span>On top of Tube360's YouTube Music: a daily mix, a visualizer, karaoke lyrics, party mode and weekly challenges.</span></div></div>
       <div class="card reveal" data-c="watch"><div class="emo">📱</div><div class="pic"><img src="img/fork/telefono-conectado.png" alt="Phone connected banner" loading="lazy"></div><div class="body"><b>Phone search by QR</b><span>Tube360 already has a phone remote; Ultra adds a QR code, voice dictation and a Phone connected banner.</span></div></div>
-      <div class="card reveal" data-c="prog"><div class="emo">🏆</div><div class="pic"><img src="img/fork/progreso-cabecera.png" alt="Level, rank and XP in the header" loading="lazy"></div><div class="body"><b>Progress and ranking</b><span>Level and XP in the header with level-up animations, 63 items to unlock and a ranking with your account name.</span></div></div>
+      <div class="card reveal" data-c="prog"><div class="emo">🏆</div><div class="pic"><img src="img/fork/progreso-cabecera.png" alt="Level, rank and XP in the header" loading="lazy"></div><div class="body"><b>Progress and ranking</b><span>Level and XP in the header with level-up animations, 139 items to unlock and a ranking with your account name.</span></div></div>
       <div class="card reveal" data-c="prog"><div class="emo">🏅</div><div class="pic"><img src="img/fork/progreso-logros.png" alt="Achievements and weekly missions" loading="lazy"></div><div class="body"><b>Achievements and missions</b><span>Weekly missions, achievements with their own drawings, a daily chest and a monthly pass.</span></div></div>
       <div class="card reveal" data-c="watch"><div class="emo">💬</div><div class="pic"><img src="img/fork/comments.gif" alt="Animated comments panel" loading="lazy"></div><div class="body"><b>Comments <span class="orig">Tube360</span></b><span>Redesigned as an animated side panel with the video still visible, replies with A, Top/Newest with LB/RB.</span></div></div>
       <div class="card reveal" data-c="look"><div class="emo">🔊</div><div class="pic"><img src="img/fork/surround.png" alt="Surround sound settings" loading="lazy"></div><div class="body"><b>Surround upmix</b><span>YouTube audio is stereo: Ultra can upmix it to 5.1, or use 3D headphones (binaural) or wide stereo.</span></div></div>
@@ -451,7 +454,7 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
           <span class="flame">🔥</span> <b>14-day</b> streak<br>
           <span class="chest">🎁</span> Daily chest<br>
           🏅 Weekly missions<br>
-          🎨 <b>63</b> items to unlock
+          🎨 <b>139</b> items to unlock
         </div>
       </div>
     </div>
@@ -532,13 +535,23 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
     <div class="reveal">
       <span class="kicker">🇪🇸 Español</span>
       <h2>Replay 360 Ultra en español: <span class="red">YouTube para Xbox 360</span></h2>
-      <p class="lead"><strong>Replay 360 Ultra</strong> es una app de YouTube nativa y gratuita para Xbox 360 con RGH o JTAG. Se abre desde Aurora, FSD o XeXMenu: Inicio, búsqueda, videos hasta 720p, comentarios, descargas para ver sin conexión y actualizaciones desde la propia consola. <b>Está basada en <a href="https://github.com/revive360/tube360">Tube360</a> de Pedro Henrique Quadro (Revive360)</b>: lo principal de la app (reproducción, cuenta, YouTube Music, Shorts, Cast, control desde el móvil, SponsorBlock, comentarios, actualizaciones y soporte 4:3/SD) es trabajo suyo. Replay 360 Ultra es una versión comunitaria no oficial que añade lo de abajo.</p>
+      <p class="lead"><strong>Replay 360 Ultra</strong> es una versión mejorada y no oficial de Tube360: una app de YouTube gratuita para Xbox 360 con RGH o JTAG, con más animaciones, interfaz rediseñada, muchos estilos y mucha más personalización. Se abre desde Aurora, FSD o XeXMenu: Inicio, búsqueda, videos hasta 720p, comentarios, descargas para ver sin conexión y actualizaciones desde la propia consola. <b>Está basada en <a href="https://github.com/revive360/tube360">Tube360</a> de Pedro Henrique Quadro (Revive360)</b>: lo principal de la app (reproducción, cuenta, YouTube Music, Shorts, Cast, control desde el móvil, SponsorBlock, comentarios, actualizaciones y soporte 4:3/SD) es trabajo suyo. Replay 360 Ultra es una versión comunitaria no oficial que añade lo de abajo.</p>
     </div>
+    <h3 class="reveal">¿Qué es Replay 360 Ultra?</h3>
+    <p class="lead reveal"><strong>Replay 360 Ultra</strong> (antes Tube360 Ultra) es una versión mejorada y no oficial de Tube360, la app gratuita para ver YouTube en consolas Xbox 360 con RGH o JTAG. Tiene muchas más animaciones, una interfaz rediseñada, muchos estilos visuales y mucha más personalización. La creó samueljoseramosgomez a partir de <a href="https://github.com/revive360/tube360">Tube360</a>, de Pedro Henrique Quadro.</p>
+    <h3 class="reveal">¿Qué mejora frente a Tube360?</h3>
+    <ul class="reveal">
+      <li>✨ <b>Más animaciones:</b> menús, tarjetas, avisos, miniaturas, subidas de nivel e intros de inicio animadas.</li>
+      <li>🖥️ <b>Interfaz rediseñada:</b> Inicio, Música, comentarios, reproductor y Configuración con un aspecto nuevo.</li>
+      <li>🎨 <b>Muchos estilos:</b> seis barras del reproductor, siete sellos ULTRA, iconos del menú en cuatro estilos, ocho salvapantallas y Configuración en mosaico, categorías o pestañas.</li>
+      <li>🛠️ <b>Más personalización:</b> colores, selector RGB o clásico, marcos de perfil, efectos, sonidos, vibración del mando, 30, 45 o 60 FPS y 139 objetos para desbloquear en la Colección.</li>
+    </ul>
+    <h3 class="reveal">Todo lo que añade</h3>
     <ul class="reveal">
       <li>🏠 Interfaz animada con selector RGB y sello ULTRA.</li>
       <li>🎵 Música: mezcla del día, ánimo y géneros, karaoke, modo fiesta y retos semanales.</li>
       <li>📱 Tu celular como teclado: escanea el QR y escribe o dicta tus búsquedas.</li>
-      <li>🏆 Niveles, EXP, rachas, cofre diario y 63 objetos para desbloquear.</li>
+      <li>🏆 Niveles, EXP, rachas, cofre diario y 139 objetos para desbloquear.</li>
       <li>🔊 Sonido estéreo, estéreo amplio, auriculares 3D o 5.1.</li>
       <li>💬 Comentarios, ⏭️ A continuación y SponsorBlock.</li>
       <li>⚙️ Configuración agrupada en mosaico, categorías o pestañas.</li>
@@ -563,7 +576,7 @@ footer{color:var(--mu);font-size:14px;text-align:center;padding:50px 0 110px;bor
 
 <footer>
   <a href="https://github.com/samueljoseramosgomez/tube360-ultra/releases">All releases</a> ·
-  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/issues">Report a problem</a> · MIT License
+  <a href="https://github.com/samueljoseramosgomez/tube360-ultra/issues">Report a problem</a> · <a href="https://github.com/samueljoseramosgomez/tube360-ultra/blob/main/LICENSE">License</a>
   <div class="based">Based on <a href="https://github.com/revive360/tube360">Tube360</a> by Pedro Henrique Quadro (Revive360) · <a href="https://tube360.hypermind.space">tube360.hypermind.space</a></div>
 </footer>
 

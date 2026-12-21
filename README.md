@@ -2,7 +2,9 @@
 
 <p align="center"><i>Formerly “Tube360 Ultra”. Renamed so it is not confused with the original app.</i></p>
 
-<h3 align="center">An unofficial, community-made version of <a href="https://github.com/revive360/tube360">Tube360</a> with an animated interface, a music hub, levels and more.</h3>
+<h3 align="center">An enhanced, unofficial version of <a href="https://github.com/revive360/tube360">Tube360</a> for Xbox 360: many more animations, a redesigned interface, lots of styles and far more customization.</h3>
+
+<p align="center">🇪🇸 <b>Versión mejorada y no oficial de Tube360:</b> más animaciones, interfaz rediseñada, muchos estilos y mucha más personalización.</p>
 
 > [!NOTE]
 > ## 🔄 Already have the app? Update from the console
@@ -41,10 +43,11 @@
 
 | | |
 |---|---|
+| 🎨 **Styles and customization** | Six player bar styles, seven ULTRA badges, four menu icon styles, eight screensavers, RGB or classic selector, colors, profile frames, sounds and controller vibration. |
 | 🏠 **An interface that feels alive** | Sliding chips, an RGB ring that follows you, spring animations, animated menu icons and 7 ULTRA badge styles. Smooth at 30, 45 or 60 FPS. |
 | 🎵 **A music hub** | On top of Tube360's YouTube Music: a new mix every day, moods & genres as colorful tiles, karaoke with synced lyrics, a visualizer, party mode and weekly challenges with trophies. |
 | 📱 **Phone search by QR** | Tube360 already has a phone remote; Ultra adds a QR code, voice dictation and a green **Phone connected** banner. |
-| 🏆 **Level up while you watch** | XP, 9 ranks, daily streaks, a daily chest, weekly leagues, 45 achievements and 63 colors, effects and frames to unlock. |
+| 🏆 **Level up while you watch** | XP, 9 ranks, daily streaks, a daily chest, weekly leagues, 58 achievements and 139 colors, effects and frames to unlock. |
 | 🔊 **Surround upmix** | YouTube audio is stereo; Ultra can upmix it to 5.1 (voices to the center, bass to the subwoofer), or use 3D headphones or wide stereo. |
 | ⬇️ **Downloads and mini player** | Save videos to watch offline, and keep a video in a small window (R3) while you browse. |
 | ⚙️ **Animated settings and player bars** | Settings in tiles, categories or tabs with live previews, six player bar styles and an animated update menu. |
@@ -132,10 +135,13 @@ Every version is in the [CHANGELOG](CHANGELOG.md).
 
 > **Basado en [Tube360](https://github.com/revive360/tube360) de Pedro Henrique Quadro (Revive360).** Lo principal de la app (reproducción, cuenta, YouTube Music, Shorts, Cast, control desde el móvil, SponsorBlock, comentarios, actualizaciones desde la consola, soporte 4:3/SD e idiomas) es trabajo suyo. Replay 360 Ultra es una versión comunitaria, no oficial, que añade estas cosas:
 
+**¿Qué es?** Replay 360 Ultra (antes Tube360 Ultra) es una versión mejorada y no oficial de Tube360, la app gratuita para ver YouTube en consolas Xbox 360 con RGH o JTAG. Tiene muchas más animaciones, una interfaz rediseñada, muchos estilos visuales y mucha más personalización.
+
+- 🎨 **Muchos estilos y personalización**: barras del reproductor, iconos del menú, sellos ULTRA, salvapantallas, colores, marcos, sonidos y vibración
 - 🏠 **Interfaz animada** con anillo RGB, iconos animados y 30/45/60 FPS
 - 🎵 **Hub de música**: mezcla del día, ánimo y géneros, karaoke, visualizador, modo fiesta y retos semanales
 - 📱 **Búsqueda con QR**: escanea el QR y escribe o dicta en el celular
-- 🏆 **Sube de nivel viendo videos**: EXP, rachas, cofre diario, ligas, logros y 63 objetos
+- 🏆 **Sube de nivel viendo videos**: EXP, rachas, cofre diario, ligas, logros y 139 objetos
 - 🔊 **Upmix a 5.1** y sonido 3D para audífonos (YouTube envía estéreo)
 - ⬇️ Descargas, 📺 miniatura, ⚙️ configuración animada y estilos de barra
 
