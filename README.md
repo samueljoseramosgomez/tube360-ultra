@@ -491,7 +491,11 @@ Tube360 lives in the [Revive360](https://github.com/revive360) organization, a h
 
 ## Credits & license
 
-Tube360 is [MIT licensed](LICENSE). You can use, change and share it. Keep the copyright notice, which means giving credit. Third-party parts and their licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md). Thanks to **pl_mpeg**, **yt-dlp**, **YouTube.js**, **yt-cast-receiver**, **FFmpeg**, **PyChromecast**, and the **xsdk / vulkan4xenon / SDL-xenon** projects, which made modern homebrew on the 360 possible.
+**Replay 360 Ultra** (versions after 8.1.6): what this project adds is under the [PolyForm Strict License 1.0.0](LICENSE-POLYFORM-STRICT.md). You can read it and use it for free, but you can't redistribute it, modify it or build on it. You are welcome to share the official, unmodified packages with credit and a link here. Versions up to 8.1.6 stay MIT. Full terms in [LICENSE](LICENSE).
+
+🇪🇸 Lo que agrega **Replay 360 Ultra** (después de la 8.1.6) se puede leer y usar gratis, pero no copiar, modificar ni usar para crear otra app. Sí puedes compartir el paquete oficial sin cambios, con crédito y enlace.
+
+**The parts from Tube360**, by Pedro Henrique Quadro, stay under the MIT License. Third-party parts and their licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md). Thanks to **pl_mpeg**, **yt-dlp**, **YouTube.js**, **yt-cast-receiver**, **FFmpeg**, **PyChromecast**, and the **xsdk / vulkan4xenon / SDL-xenon** projects, which made modern homebrew on the 360 possible.
 
 Built by [@PedroHenrique0713](https://github.com/PedroHenrique0713).
 
@@ -508,4 +512,4 @@ Built by [@PedroHenrique0713](https://github.com/PedroHenrique0713).
 
 </details>
 
-<p align="center">Replay 360 Ultra is based on <a href="https://github.com/revive360/tube360">Tube360</a> by Pedro Henrique Quadro (Revive360), MIT license.</p>
+<p align="center">Replay 360 Ultra is based on <a href="https://github.com/revive360/tube360">Tube360</a> by Pedro Henrique Quadro (Revive360), used under its MIT license.</p>

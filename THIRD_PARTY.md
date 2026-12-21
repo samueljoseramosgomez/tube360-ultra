@@ -1,6 +1,6 @@
 # Third-party software
 
-Tube360 is MIT licensed (see `LICENSE`). It ships or depends on:
+Replay 360 Ultra additions are under PolyForm Strict 1.0.0; the parts from Tube360 are MIT (see `LICENSE`). The app ships or depends on:
 
 | Component | Where | License |
 |---|---|---|

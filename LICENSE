@@ -1,3 +1,54 @@
+Replay 360 Ultra license
+
+Replay 360 Ultra is built on Tube360 by Pedro Henrique Quadro. Two sets of
+terms apply, depending on who wrote each part.
+
+1. What was added in Replay 360 Ultra: all rights not granted here are reserved
+
+   Copyright (c) 2026 samueljoseramosgomez
+
+   From the first version published after 8.1.6, the code, interface designs,
+   animations and artwork created for Replay 360 Ultra are licensed under the
+   PolyForm Strict License 1.0.0 (see LICENSE-POLYFORM-STRICT.md). You may read
+   them and use them for noncommercial purposes. You may not redistribute them,
+   change them or make new works based on them.
+
+   Required Notice: Copyright (c) 2026 samueljoseramosgomez
+   (https://github.com/samueljoseramosgomez/tube360-ultra)
+
+2. What comes from Tube360: MIT
+
+   Copyright (c) 2026 Pedro Henrique Quadro
+
+   The parts taken from Tube360 (v0.4.1 or earlier) keep the MIT License
+   reproduced at the end of this file. Section 1 does not restrict them.
+
+3. Versions already published
+
+   Replay 360 Ultra 8.1.6 and earlier were published under the MIT License.
+   Copies of those versions keep that permission.
+
+4. Sharing the app
+
+   You may share the official release packages, complete and unmodified, free of
+   charge, crediting Replay 360 Ultra and linking to
+   https://github.com/samueljoseramosgomez/tube360-ultra/releases
+
+5. Name and logo
+
+   Modified versions and copies may not present themselves as "Replay 360 Ultra"
+   or use its logo. "Tube360" and its logo belong to their owner.
+
+6. Third-party components
+
+   Third-party parts keep their own licenses (see THIRD_PARTY.md). Nothing in
+   this file limits the rights the LGPL gives you over FFmpeg and FriBidi: you
+   may modify those libraries, relink the app with them for your own use, and
+   reverse engineer it to debug those modifications.
+
+----------------------------------------------------------------------------
+Tube360 parts, and Replay 360 Ultra 8.1.6 and earlier:
+
 MIT License
 
 Copyright (c) 2026 Pedro Henrique Quadro

@@ -106,7 +106,7 @@ def main():
     for name in ("nest", "settings"):
         filename = f"{name}.example.txt"
         files[filename] = read_file(ROOT / "deploy/xbox" / filename)
-    for name in ("LICENSE", "THIRD_PARTY.md", "docs/PRIVACY.md"):
+    for name in ("LICENSE", "LICENSE-POLYFORM-STRICT.md", "THIRD_PARTY.md", "docs/PRIVACY.md"):
         files[name] = read_file(ROOT / name)
     notices = {
         "Monocypher-LICENSE.txt": "client/third_party/monocypher/LICENCE.md",
