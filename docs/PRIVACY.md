@@ -19,6 +19,7 @@ with YouTube/Google as needed to use YouTube, never with the Replay 360 Ultra se
 These are not run by Replay 360 Ultra. Like any website, they see your IP address.
 
 - **GitHub:** update check and download.
+- **YT Music** (YouTube/Google), since 9.0: title and artist of the songs on your drives, when their info is searched.
 - **SponsorBlock** (`sponsor.ajay.app`): the first characters of a hash of the video ID, not the full ID.
 - **Return YouTube Dislike** (`returnyoutubedislikeapi.com`): the video ID.
 - **LRCLIB** (`lrclib.net`): title, artist and length of the song, to find its lyrics.
@@ -152,7 +153,8 @@ Archive** (`archive.org`) e **Wikidata**, desde a 9.0, com título, artista, ál
 e código do disco das músicas dos seus discos, para completar álbum, ano e capa. A busca
 automática é desligada em **Configurações → YT Music**; a **busca profunda** só roda quando
 você a inicia. O app também envia seu nome, versão e página do projeto, como esses serviços
-pedem. O que for encontrado fica no console e seus arquivos não mudam.
+pedem. O **YT Music** (YouTube/Google) também recebe título e artista nessa busca, desde a 9.0.
+O que for encontrado fica no console e seus arquivos não mudam.
 
 **Progresso e ranking:** quando o Progresso está ativo, o console envia o **nome
 exibido** (o nome da sua conta do YouTube ou o que você escolheu), que é
@@ -209,7 +211,8 @@ Archive** (`archive.org`) y **Wikidata**, desde la 9.0, con título, artista, á
 duración y código del disco de las canciones de tus discos, para completar álbum, año y
 carátula. La búsqueda automática se apaga en **Configuración → YT Music**; la **búsqueda
 profunda** solo funciona cuando tú la empiezas. La app también envía su nombre, versión y
-página del proyecto, como piden esos servicios. Lo encontrado se queda en la consola y tus
+página del proyecto, como piden esos servicios. **YT Music** (YouTube/Google) también recibe título y artista en esa
+búsqueda, desde la 9.0. Lo encontrado se queda en la consola y tus
 archivos no cambian.
 
 **Progreso y ranking:** con el Progreso activo, la consola envía tu **nombre
