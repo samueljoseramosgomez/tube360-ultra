@@ -1,9 +1,9 @@
 # Privacy / Privacidade / Privacidad
 
-Replay 360 Ultra (formerly Tube360 Ultra) talks to two kinds of servers:
+Replay 360 Ultra (formerly Tube360 Ultra) talks mainly to two kinds of servers:
 **YouTube/Google**, to sign in and play videos, and the **Replay 360 Ultra server**
 (`https://tube360-rank.tube360ultra.workers.dev`, a Cloudflare Worker run by the
-Replay 360 Ultra maintainer). Nothing is ever sent to the original Tube360 project.
+Replay 360 Ultra maintainer). A few public services are listed below. Nothing is ever sent to the original Tube360 project.
 This page lists everything the Replay 360 Ultra server receives.
 
 ## English
@@ -13,6 +13,20 @@ This page lists everything the Replay 360 Ultra server receives.
 Your YouTube sign-in tokens, cookies, watch history, searches, library, downloads,
 Cast/Nest devices and Wi-Fi details stay on the console. They are only exchanged
 with YouTube/Google as needed to use YouTube, never with the Replay 360 Ultra server.
+
+### Other services the app contacts
+
+These are not run by Replay 360 Ultra. Like any website, they see your IP address.
+
+- **GitHub:** update check and download.
+- **SponsorBlock** (`sponsor.ajay.app`): the first characters of a hash of the video ID, not the full ID.
+- **Return YouTube Dislike** (`returnyoutubedislikeapi.com`): the video ID.
+- **LRCLIB** (`lrclib.net`): title, artist and length of the song, to find its lyrics.
+- **MusicBrainz**, **Cover Art Archive** and **Wikidata** (`musicbrainz.org`, `coverartarchive.org`, served by
+  `archive.org`, and `wikidata.org`), since 9.0: title, artist, album, length and album code of the songs on your
+  drives, to complete album, year and cover. Turn the automatic search off in **Settings → YT Music**; the
+  **deep info search** only runs when you start it. The app also sends its name, version and project page, as these
+  services ask. What is found stays on the console, and your song files are never changed.
 
 ### Progress, ranking and profile
 
@@ -129,6 +143,17 @@ for any website. Only the Replay 360 Ultra maintainer has access to the database
 **Nunca sai do console:** tokens e cookies do YouTube, histórico, buscas,
 biblioteca, downloads, Cast/Nest e Wi-Fi.
 
+**Outros serviços a que o app se conecta** (não são do Replay 360 Ultra e, como
+qualquer site, veem seu IP): **GitHub**, para verificar e baixar atualizações;
+**SponsorBlock**, com os primeiros caracteres de uma impressão digital do ID do
+vídeo, não o ID completo; **Return YouTube Dislike**, com o ID do vídeo; **LRCLIB**,
+com título, artista e duração da música, para a letra; **MusicBrainz**, **Cover Art
+Archive** (`archive.org`) e **Wikidata**, desde a 9.0, com título, artista, álbum, duração
+e código do disco das músicas dos seus discos, para completar álbum, ano e capa. A busca
+automática é desligada em **Configurações → YT Music**; a **busca profunda** só roda quando
+você a inicia. O app também envia seu nome, versão e página do projeto, como esses serviços
+pedem. O que for encontrado fica no console e seus arquivos não mudam.
+
 **Progresso e ranking:** quando o Progresso está ativo, o console envia o **nome
 exibido** (o nome da sua conta do YouTube ou o que você escolheu), que é
 **público** nos tops e no seu perfil; um ID de jogador aleatório e uma chave
@@ -174,6 +199,18 @@ num issue.
 
 **Nunca sale de la consola:** tokens y cookies de YouTube, historial, búsquedas,
 biblioteca, descargas, Cast/Nest y Wi-Fi.
+
+**Otros servicios a los que se conecta la app** (no son de Replay 360 Ultra y, como
+cualquier página, ven tu IP): **GitHub**, para buscar y descargar actualizaciones;
+**SponsorBlock**, con los primeros caracteres de una huella del ID del video, no el ID
+completo; **Return YouTube Dislike**, con el ID del video; **LRCLIB**, con título,
+artista y duración de la canción, para la letra; **MusicBrainz**, **Cover Art
+Archive** (`archive.org`) y **Wikidata**, desde la 9.0, con título, artista, álbum,
+duración y código del disco de las canciones de tus discos, para completar álbum, año y
+carátula. La búsqueda automática se apaga en **Configuración → YT Music**; la **búsqueda
+profunda** solo funciona cuando tú la empiezas. La app también envía su nombre, versión y
+página del proyecto, como piden esos servicios. Lo encontrado se queda en la consola y tus
+archivos no cambian.
 
 **Progreso y ranking:** con el Progreso activo, la consola envía tu **nombre
 visible** (el de tu cuenta de YouTube o el que elegiste), que es **público** en los

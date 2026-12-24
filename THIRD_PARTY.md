@@ -46,6 +46,19 @@ Tube360 is a noncommercial project. This data license applies separately from th
 The unmodified recorded API response in `bench/sponsorblock/fixtures/public-prefix.json` is covered by the
 same license. See `bench/sponsorblock/README.md` for its origin and collection date.
 
+## Song information, covers and lyrics
+
+The app asks these public services when it needs them; no copy of their data ships with it.
+
+| Service | Used for | Terms |
+|---|---|---|
+| [MusicBrainz](https://musicbrainz.org/doc/About/Data_License) | title, artist, album, year (from 9.0) | core data CC0; supplementary data CC BY-NC-SA 3.0 |
+| [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) | album year (from 9.0) | CC0 |
+| [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive) | covers (from 9.0) | each image belongs to its rights holder |
+| [LRCLIB](https://lrclib.net) | lyrics | lyrics belong to their rights holders |
+
+Covers and lyrics are shown for the person's own use and stay on their console. This project claims no rights over them.
+
 ## Xbox release and relinking
 
 The Xbox title includes libavformat, libavcodec, libswresample and libavutil from FFmpeg 7.1.5 under the LGPL
