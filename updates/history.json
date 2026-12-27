@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 62223,
+   "version": "9.0.0",
+   "notes": {
+    "en": "Music outside the app: it keeps playing on the dashboard and inside your games (LB + RB + Start). My player for the music on your hard drive or USB, synced lyrics, account picker, animated characters, and a faster app.",
+    "pt": "Música fora do app: continua tocando no painel e dentro dos jogos (LB + RB + Start). Meu reprodutor para a música do HD ou USB, letras sincronizadas, seletor de contas, personagens animados e um app mais rápido.",
+    "es": "Música fuera de la app: sigue sonando en el panel y dentro de los juegos (LB + RB + Start). Mi reproductor para la música de tu disco o USB, letras sincronizadas, selector de cuentas, personajes animados y una app más rápida."
+   }
+  },
+  {
    "build": 62106,
    "version": "8.1.6",
    "notes": {
@@ -531,51 +540,6 @@
     "en": "If Tube360 runs from a USB drive, an animated notice asks you to copy it to the hard drive. When the cache is almost full, a notice offers to clear it.",
     "pt": "Se o Tube360 rodar de um pendrive, um aviso animado pede para copiá-lo para o disco rígido. Quando o cache está quase cheio, um aviso oferece esvaziá-lo.",
     "es": "Si Tube360 se abre desde un USB, un aviso animado te pide copiarlo al disco duro. Cuando la caché está casi llena, un aviso te ofrece vaciarla."
-   }
-  },
-  {
-   "build": 50508,
-   "version": "4.5.8",
-   "notes": {
-    "en": "Sign in with a QR code for google.com/device. The update menu shows Verify and Save step by step and ends with Close Tube360: open it again to install. On Xbox the frame rate offers 30, 45 and 60 fps.",
-    "pt": "Entre com um QR para google.com/device. O menu de atualização mostra Verificar e Guardar passo a passo e termina com Fechar o Tube360: abra de novo para instalar. No Xbox os quadros por segundo oferecem 30, 45 e 60.",
-    "es": "Inicia sesión con un QR a google.com/device. El menú de actualización muestra Verificar y Guardar paso a paso y termina con Cerrar Tube360: vuelve a abrirlo para instalar. En la Xbox los fotogramas por segundo ofrecen 30, 45 y 60."
-   }
-  },
-  {
-   "build": 50507,
-   "version": "4.5.7",
-   "notes": {
-    "en": "Fixed the \"Thanks for updating\" window: on the console it now always shows the title, version, notes and buttons, and it fits any resolution and text size.",
-    "pt": "Corrigida a janela \"Obrigado por atualizar\": no console agora sempre mostra o título, a versão, as novidades e os botões, e se ajusta a qualquer resolução e tamanho de texto.",
-    "es": "Arreglada la ventana «¡Gracias por actualizar!»: en la consola ahora siempre muestra el título, la versión, las novedades y los botones, y se adapta a cualquier resolución y tamaño de texto."
-   }
-  },
-  {
-   "build": 50506,
-   "version": "4.5.6",
-   "notes": {
-    "en": "New YouTube Music: Home, Explore, Library and Search tabs; new Now playing screen with queue, lyrics, related, repeat, shuffle and autoplay; vertical Shorts player; player shelf; Live chip on Home; channel sort and verified badge.",
-    "pt": "Novo YouTube Music: abas Início, Explorar, Biblioteca e Buscar; nova tela Tocando agora com fila, letra, relacionadas, repetir, aleatório e reprodução automática; player vertical de Shorts; prateleira no player; chip Ao vivo no Início; ordem e selo de verificado nos canais.",
-    "es": "Nuevo YouTube Music: pestañas Inicio, Explorar, Biblioteca y Buscar; nueva pantalla Reproduciendo ahora con cola, letra, relacionadas, repetir, aleatorio y reproducción automática; reproductor vertical de Shorts; estante en el reproductor; chip En directo en Inicio; orden e insignia de verificado en canales."
-   }
-  },
-  {
-   "build": 50505,
-   "version": "4.5.5",
-   "notes": {
-    "en": "Members-only videos play; phone remote with pause and volume; video volume; three text sizes; channel, views and date on cards; history by day and Your videos; exit confirmation.",
-    "pt": "Vídeos de membros tocam; controle no celular com pausa e volume; volume do vídeo; três tamanhos de texto; canal, visualizações e data nos cards; histórico por dia e Seus vídeos; confirmação ao sair.",
-    "es": "Los vídeos para miembros se reproducen; mando en el móvil con pausa y volumen; volumen del vídeo; tres tamaños de texto; canal, vistas y fecha en las tarjetas; historial por día y Tus vídeos; confirmación al salir."
-   }
-  },
-  {
-   "build": 50504,
-   "version": "4.5.4",
-   "notes": {
-    "en": "Stability fixes: no more crashes on SD TVs, widescreen SD, 5:4 and VGA monitors, or with some video sizes; music queue keeps going; channel tabs load again.",
-    "pt": "Correções de estabilidade: sem travamentos em TVs SD, SD widescreen, monitores 5:4 e VGA ou com alguns tamanhos de vídeo; a fila de música continua; as abas de canal voltam a carregar.",
-    "es": "Arreglos de estabilidad: sin cierres en TV SD, SD panorámica, monitores 5:4 y VGA ni con algunos tamaños de vídeo; la cola de música sigue; las pestañas de canal vuelven a cargar."
    }
   }
  ]
