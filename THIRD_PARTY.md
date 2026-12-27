@@ -78,6 +78,10 @@ executable `client/build-x360/tube360`, and rerun `tools/build-xbox.sh`. CMake r
 with the same title ID. The release also includes the unlinked application objects for relinking without
 recompiling the application. [FFmpeg licensing](https://ffmpeg.org/legal.html) · [LGPL 2.1, section 6](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html)
 
+`fondo360.xex` (music outside the app, `client/fondo`) is our own code and is linked with a second, audio-only build of the
+same FFmpeg release: `tools/build-ffmpeg-fondo.sh`. That script removes the transform tables above 8192 points from
+`libavutil/tx_template.c`. The same LGPL terms and relink materials apply to it.
+
 The object kit places `main.cpp.obj`, `shaders_bundle.c.obj`, `ffmpeg-libc.c.obj` and `player-fault.c.obj` in `objects/`,
 the matching `xsdk.ld`, `libxsdk.a`, `libSDL3.a` and `libvulkan4xenon.a` in `support/`, along with the matching libtube360-yt, libtube360-cast, curl, mbedtls, mbedx509, mbedcrypto, everest and p256m static archives, and the four FFmpeg
 archives in `ffmpeg-lib/`. Include the support libraries' licenses. Place `tools/ffmpeg-x360/relink.sh` at the

@@ -70,10 +70,14 @@ ln -sfnT "$src" src
     --enable-static --disable-shared --disable-gpl --disable-version3 --disable-nonfree \
     --disable-network --disable-programs --disable-doc --disable-debug --disable-avdevice \
     --disable-avfilter --disable-swscale --disable-postproc --enable-pthreads \
-    --enable-decoder=h264,aac,opus --enable-parser=h264,aac,opus \
-    --enable-demuxer=mov,mpegts,hls,matroska --enable-protocol=file "${flags[@]}"
+    --enable-decoder=h264,aac,opus,mp3float,flac,vorbis,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8 \
+    --enable-parser=h264,aac,opus,mpegaudio,flac,vorbis \
+    --enable-demuxer=mov,mpegts,hls,matroska,mp3,flac,ogg,wav,aac --enable-protocol=file "${flags[@]}"
 # Configure pode aceitar a opção mas retirar dependências ao detectar o alvo.
-for feature in HAVE_PTHREADS CONFIG_H264_DECODER CONFIG_AAC_DECODER CONFIG_OPUS_DECODER CONFIG_MOV_DEMUXER CONFIG_MPEGTS_DEMUXER; do
+# MP3, FLAC, OGG Vorbis e WAV (8.1.7): Mi música toca os arquivos do disco e das USB.
+for feature in HAVE_PTHREADS CONFIG_H264_DECODER CONFIG_AAC_DECODER CONFIG_OPUS_DECODER CONFIG_MOV_DEMUXER CONFIG_MPEGTS_DEMUXER \
+               CONFIG_MP3FLOAT_DECODER CONFIG_FLAC_DECODER CONFIG_VORBIS_DECODER CONFIG_PCM_S16LE_DECODER \
+               CONFIG_MP3_DEMUXER CONFIG_FLAC_DEMUXER CONFIG_OGG_DEMUXER CONFIG_WAV_DEMUXER; do
     grep -qx "#define $feature 1" config.h config_components.h
 done
 make "${make_args[@]}" -j"${JOBS:-3}" install

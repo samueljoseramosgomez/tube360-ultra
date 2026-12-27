@@ -134,6 +134,32 @@ If the network is down, the sanitized report waits in `error-report.json` beside
 the app and is retried on the next launch. Reports are sent by `default.xex`, so
 they need the launcher from the 7.1.7 zip or later.
 
+**Since 9.0**, if **Music outside the app** cannot start, the app itself sends a
+short report with the same switch, address, limits and retention: version, console
+model, screen mode, the error code, how much memory was free, whether the app runs
+from the hard drive or USB, and which plugins from a short fixed list were loaded.
+If you opened the steps window, it also carries what that window checked: system and
+DashLaunch version, where `launch.ini` is and the plugin names in it.
+No songs, folders or account. If there is no internet it waits in
+`fondo-informe.txt` and is deleted if you turn reports off.
+
+### Test versions only
+
+Versions named `-prueba` (test zips, never the published ones) also send technical
+data about once a minute to a **separate** server,
+`https://replay360-pruebas.tube360ultra.workers.dev/v1/data`: how long videos take to
+open, freezes, playback and music errors, quality, frame rate, CPU, GPU and memory
+use, the current screen and player panel, how long comments take to load and how many
+there are, which kind of task keeps each processor thread busy, the time of each step
+when a video opens, network speed, response times and errors by type of request (never
+the address), what happened just before a stutter, a few settings (such as language and whether an account is signed in) and
+the controller buttons pressed (not while typing or signing in), with the same random
+installation ID and cleaning as error reports. Never your account, searches or
+titles. The server does not store your IP address and deletes the data after 30 days.
+A notice appears each time a test version opens; turn it off in **Settings → Account
+and app → Send test data**. It starts off if reports were already off. Published
+versions do not contain this code.
+
 ### Hosting
 
 The server runs on Cloudflare, which handles the network connection like it does
@@ -197,6 +223,13 @@ ajustes técnicos. No máximo 5 por dia, apagados após
 **90 dias**, só o mantenedor lê. O console mostra um código `T360-…` para colar
 num issue.
 
+**Desde a 9.0**, se a **Música fora do app** não conseguir iniciar, o próprio app envia
+um relatório curto, com a mesma opção, endereço, limites e prazo: versão, modelo do
+console, modo de tela, código do erro, memória livre, se o app abriu do HD ou do USB e
+quais plugins de uma lista curta e fixa estavam carregados. Se você abriu a janela dos
+passos, leva também o que ela verificou: versão do sistema e do DashLaunch, onde está o
+`launch.ini` e os nomes dos plugins nele. Sem músicas, pastas nem conta.
+
 ## Español
 
 **Nunca sale de la consola:** tokens y cookies de YouTube, historial, búsquedas,
@@ -257,3 +290,11 @@ enciendes, añade hasta ~900 líneas del registro, memoria, botones pulsados (me
 búsqueda y al iniciar sesión) y ajustes técnicos. Como máximo 5 al día, se borran a los **90 días** y solo los lee el
 responsable de Replay 360 Ultra. La consola muestra un código `T360-…` para
 pegarlo en un issue.
+
+**Desde la 9.0**, si la **Música fuera de la app** no puede activarse, la propia app
+envía un informe corto, con la misma opción, dirección, límites y plazo: versión, modelo
+de consola, modo de pantalla, código del error, memoria libre, si la app se abrió desde
+el disco duro o USB y qué plugins de una lista corta y fija estaban cargados. Si abriste
+la ventana de los pasos, lleva también lo que revisó: versión del sistema y de
+DashLaunch, dónde está `launch.ini` y los nombres de sus plugins. Sin canciones,
+carpetas ni cuenta.

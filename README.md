@@ -8,7 +8,7 @@
 
 > [!NOTE]
 > ## 🔄 Already have the app? Update from the console
-> **Settings → App updates** installs 8.1.6. Your account, settings and progress stay.
+> **Settings → App updates** installs 9.0.0. Your account, settings and progress stay.
 > New install: copy the `Replay360` folder from the **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** to `\Apps\` and open **`\Apps\Replay360\default.xex`**. That path will not change, so dashboard shortcuts can point to it; if your folder has another name you can rename it to `Replay360` with the app closed.
 >
 > 🇪🇸 **¿Ya tienes la app? Actualízala desde la consola:** *Configuración → Actualizaciones de la app*. Conservas tu cuenta, ajustes y progreso. Si es la primera vez, copia la carpeta `Replay360` del **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** en `\Apps\`.
@@ -93,7 +93,8 @@ YouTube account on the TV · Home, search, subscriptions and library · YouTube 
 
 | Version | |
 |---|---|
-| **8.1.6** 🆕 | 🔔 Animated notice for new videos from your subscriptions. Installs from Settings → App updates |
+| **9.0.0** 🆕 | 🎵 **Music outside the app:** it keeps playing on the dashboard and inside your games (LB + RB + Start). 💿 **My player** for music on your hard drive or USB. 👤 Account picker and animated characters. ⚡ Opens and seeks faster. Installs from Settings → App updates |
+| **8.1.6** | 🔔 Animated notice for new videos from your subscriptions. Installs from Settings → App updates |
 | **8.1.5** | 🎡 Daily spin, marathon combo, happy hour, streak rescue and endless Shorts. Installs from Settings → App updates |
 | **8.1.4** | 🎁 Path to level 99 with 48 new items and new ranks Mythic, Immortal and Supreme. Installs from Settings → App updates |
 | **8.1.3** | 🚀 Smoother 720p and 1080p, lighter comments and no notices while you watch. Installs from Settings → App updates |
@@ -497,9 +498,9 @@ Tube360 lives in the [Revive360](https://github.com/revive360) organization, a h
 
 ## Credits & license
 
-**Replay 360 Ultra** (versions after 8.1.6): what this project adds is under the [PolyForm Strict License 1.0.0](LICENSE-POLYFORM-STRICT.md). You can read it and use it for free, but you can't redistribute it, modify it or build on it. You are welcome to share the official, unmodified packages with credit and a link here. Versions up to 8.1.6 stay MIT. Full terms in [LICENSE](LICENSE).
+**Replay 360 Ultra** (versions after 8.1.6): what this project adds is under the [PolyForm Strict License 1.0.0](LICENSE-POLYFORM-STRICT.md). You can use it for free, but you can't redistribute it, modify it or build on it. Since 9.0 the source code of what this project adds is not published; the code in this repository is from 8.1.6. The LGPL parts (FFmpeg, FriBidi) come with their source and relink files in every release. You are welcome to share the official, unmodified packages with credit and a link here. Versions up to 8.1.6 stay MIT. Full terms in [LICENSE](LICENSE).
 
-🇪🇸 Lo que agrega **Replay 360 Ultra** (después de la 8.1.6) se puede leer y usar gratis, pero no copiar, modificar ni usar para crear otra app. Sí puedes compartir el paquete oficial sin cambios, con crédito y enlace.
+🇪🇸 Lo que agrega **Replay 360 Ultra** (después de la 8.1.6) se puede usar gratis, pero no copiar, modificar ni usar para crear otra app. Sí puedes compartir el paquete oficial sin cambios, con crédito y enlace. Desde la 9.0 el código de lo que agrega este proyecto es privado; el de este repositorio es el de la 8.1.6.
 
 **The parts from Tube360**, by Pedro Henrique Quadro, stay under the MIT License. Third-party parts and their licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md). Thanks to **pl_mpeg**, **yt-dlp**, **YouTube.js**, **yt-cast-receiver**, **FFmpeg**, **PyChromecast**, and the **xsdk / vulkan4xenon / SDL-xenon** projects, which made modern homebrew on the 360 possible.
 
