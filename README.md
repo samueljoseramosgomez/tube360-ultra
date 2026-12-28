@@ -8,7 +8,7 @@
 
 > [!NOTE]
 > ## 🔄 Already have the app? Update from the console
-> **Settings → App updates** installs 9.0.0. Your account, settings and progress stay.
+> **Settings → App updates** installs 9.0.1. Your account, settings and progress stay.
 > New install: copy the `Replay360` folder from the **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** to `\Apps\` and open **`\Apps\Replay360\default.xex`**. That path will not change, so dashboard shortcuts can point to it; if your folder has another name you can rename it to `Replay360` with the app closed.
 >
 > 🇪🇸 **¿Ya tienes la app? Actualízala desde la consola:** *Configuración → Actualizaciones de la app*. Conservas tu cuenta, ajustes y progreso. Si es la primera vez, copia la carpeta `Replay360` del **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** en `\Apps\`.
@@ -93,7 +93,8 @@ YouTube account on the TV · Home, search, subscriptions and library · YouTube 
 
 | Version | |
 |---|---|
-| **9.0.0** 🆕 | 🎵 **Music outside the app:** it keeps playing on the dashboard and inside your games (LB + RB + Start). 💿 **My player** for music on your hard drive or USB. 👤 Account picker and animated characters. ⚡ Opens and seeks faster. Installs from Settings → App updates |
+| **9.0.1** 🆕 | 🎧 Songs you downloaded in the app can now be sent in a playlist to your friends. Installs from Settings → App updates |
+| **9.0.0** | 🎵 **Music outside the app:** it keeps playing on the dashboard and inside your games (LB + RB + Start). 💿 **My player** for music on your hard drive or USB. 👤 Account picker and animated characters. ⚡ Opens and seeks faster. Installs from Settings → App updates |
 | **8.1.6** | 🔔 Animated notice for new videos from your subscriptions. Installs from Settings → App updates |
 | **8.1.5** | 🎡 Daily spin, marathon combo, happy hour, streak rescue and endless Shorts. Installs from Settings → App updates |
 | **8.1.4** | 🎁 Path to level 99 with 48 new items and new ranks Mythic, Immortal and Supreme. Installs from Settings → App updates |
