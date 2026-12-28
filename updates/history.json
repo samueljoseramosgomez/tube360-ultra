@@ -3,6 +3,15 @@
  "kind": "tube360-history",
  "entries": [
   {
+   "build": 62238,
+   "version": "9.0.1",
+   "notes": {
+    "en": "Songs you downloaded in the app can now be sent in a playlist to your friends.",
+    "pt": "As músicas baixadas no app agora podem ser enviadas em uma playlist para seus amigos.",
+    "es": "Las canciones que descargaste en la app ya se pueden enviar en una playlist a tus amigos."
+   }
+  },
+  {
    "build": 62223,
    "version": "9.0.0",
    "notes": {
@@ -531,15 +540,6 @@
     "en": "New Progress screen: earn XP, keep a daily streak, climb ranks, unlock colors and effects, and compete in weekly and global rankings. Seasonal themes and a welcome guide.",
     "pt": "Nova tela de Progresso: ganhe XP, mantenha a sequência diária, suba de patente, desbloqueie cores e efeitos e dispute rankings semanal e global. Temas sazonais e um guia de boas-vindas.",
     "es": "Nueva pantalla de Progreso: gana EXP, mantén tu racha diaria, sube de rango, desbloquea colores y efectos y compite en rankings semanal y global. Temas de temporada y una guía de bienvenida."
-   }
-  },
-  {
-   "build": 50509,
-   "version": "4.5.9",
-   "notes": {
-    "en": "If Tube360 runs from a USB drive, an animated notice asks you to copy it to the hard drive. When the cache is almost full, a notice offers to clear it.",
-    "pt": "Se o Tube360 rodar de um pendrive, um aviso animado pede para copiá-lo para o disco rígido. Quando o cache está quase cheio, um aviso oferece esvaziá-lo.",
-    "es": "Si Tube360 se abre desde un USB, un aviso animado te pide copiarlo al disco duro. Cuando la caché está casi llena, un aviso te ofrece vaciarla."
    }
   }
  ]

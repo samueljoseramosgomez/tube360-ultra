@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 62223,
-  "version": "9.0.0",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v9.0.0/tube360.xex",
-  "size": 19918848,
-  "sha256": "fb52e45441ee7018b921c881353409d227622599b16a6128a8d3106789acf772",
+  "build": 62238,
+  "version": "9.0.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v9.0.1/tube360.xex",
+  "size": 19922944,
+  "sha256": "75e55baa1d6bdf5afa5a15a86528fb6ea379af7381dd84c03d9683a80832cbe4",
   "notes": {
-    "en": "Music outside the app: it keeps playing on the dashboard and inside your games (LB + RB + Start). My player for the music on your hard drive or USB, synced lyrics, account picker, animated characters, and a faster app.",
-    "pt": "Música fora do app: continua tocando no painel e dentro dos jogos (LB + RB + Start). Meu reprodutor para a música do HD ou USB, letras sincronizadas, seletor de contas, personagens animados e um app mais rápido.",
-    "es": "Música fuera de la app: sigue sonando en el panel y dentro de los juegos (LB + RB + Start). Mi reproductor para la música de tu disco o USB, letras sincronizadas, selector de cuentas, personajes animados y una app más rápida."
+    "en": "Songs you downloaded in the app can now be sent in a playlist to your friends.",
+    "pt": "As músicas baixadas no app agora podem ser enviadas em uma playlist para seus amigos.",
+    "es": "Las canciones que descargaste en la app ya se pueden enviar en una playlist a tus amigos."
   }
 }
