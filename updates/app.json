@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 62238,
-  "version": "9.0.1",
-  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v9.0.1/tube360.xex",
-  "size": 19922944,
-  "sha256": "75e55baa1d6bdf5afa5a15a86528fb6ea379af7381dd84c03d9683a80832cbe4",
+  "build": 62242,
+  "version": "9.5.1",
+  "url": "https://github.com/samueljoseramosgomez/tube360-ultra/releases/download/v9.5.1/tube360.xex",
+  "size": 20418560,
+  "sha256": "61aa8883e98b8b34df29ca3a4476531b74b0635029faed613e33b704b3fefac7",
   "notes": {
-    "en": "Songs you downloaded in the app can now be sent in a playlist to your friends.",
-    "pt": "As músicas baixadas no app agora podem ser enviadas em uma playlist para seus amigos.",
-    "es": "Las canciones que descargaste en la app ya se pueden enviar en una playlist a tus amigos."
+    "en": "Your phone does more: send songs to the Xbox over Wi-Fi, bring a Spotify or Apple Music playlist by pasting its link, touch pad and party mode. Equalizer with 11 modes for music and videos. Shared playlists for up to 5 friends. Volume bar inside videos and fewer stutters when the connection fails for a moment.",
+    "pt": "Seu celular faz mais: envie músicas para o Xbox pelo Wi-Fi, traga uma playlist do Spotify ou Apple Music colando o link, painel de toque e modo festa. Equalizador com 11 modos para música e vídeos. Playlists compartilhadas para até 5 amigos. Barra de volume dentro do vídeo e menos travadas quando a conexão falha por um momento.",
+    "es": "Tu celular hace más: envía canciones a la Xbox por Wi-Fi, trae una playlist de Spotify o Apple Music pegando el enlace, panel táctil y modo fiesta. Ecualizador de 11 modos para música y videos. Playlists compartidas entre 5 amigos. Barra de volumen dentro del video y menos tirones cuando la conexión falla un momento."
   }
 }
