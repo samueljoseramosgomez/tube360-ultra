@@ -23,6 +23,8 @@ These are not run by Replay 360 Ultra. Like any website, they see your IP addres
 - **SponsorBlock** (`sponsor.ajay.app`): the first characters of a hash of the video ID, not the full ID.
 - **Return YouTube Dislike** (`returnyoutubedislikeapi.com`): the video ID.
 - **LRCLIB** (`lrclib.net`): title, artist and length of the song, to find its lyrics.
+- **Spotify** (`open.spotify.com`) and **Apple Music** (`music.apple.com`), since 9.5.1, only when you bring a playlist: the link you
+  paste, to read the name and songs on its public page. No account, no audio. YT Music then gets the title and artist of each song.
 - **MusicBrainz**, **Cover Art Archive** and **Wikidata** (`musicbrainz.org`, `coverartarchive.org`, served by
   `archive.org`, and `wikidata.org`), since 9.0: title, artist, album, length and album code of the songs on your
   drives, to complete album, year and cover. Turn the automatic search off in **Settings → YT Music**; the
@@ -66,8 +68,15 @@ ranking name.
   Your total number of duels won is kept.
 - **Recommended videos:** only when you press Recommend in the player and pick a
   friend, the server receives that video's ID and title and who it is for. Only
-  that friend sees it. Deleted after **14 days**. This is the only case in which
-  the server learns about a video.
+  that friend sees it. Deleted after **14 days**. Apart from this and the
+  playlists below, the server never learns about a video.
+- **Playlists you send (9.0):** only when you send one to a friend, the server
+  receives its name, the ID, title, artist and length of each song, and who it is
+  for. Deleted after **14 days**.
+- **Shared playlists (9.5.1):** only when you create or join one, the server stores
+  its name, the same song details, who added each song and who is in it (you and
+  up to 4 friends). Everyone in the list sees that. It stays until the owner
+  deletes the list. Your own music files are never uploaded.
 - **Reactions:** who reacted to whom and with which icon. Deleted after **14 days**.
 - **Weekly XP:** your friends' app receives your XP of the week, to tell them when
   one passes the other.
@@ -174,7 +183,10 @@ biblioteca, downloads, Cast/Nest e Wi-Fi.
 qualquer site, veem seu IP): **GitHub**, para verificar e baixar atualizações;
 **SponsorBlock**, com os primeiros caracteres de uma impressão digital do ID do
 vídeo, não o ID completo; **Return YouTube Dislike**, com o ID do vídeo; **LRCLIB**,
-com título, artista e duração da música, para a letra; **MusicBrainz**, **Cover Art
+com título, artista e duração da música, para a letra; **Spotify** e **Apple Music**,
+desde a 9.5.1 e só quando você traz uma playlist, com o link que você cola, para ler o nome e as
+músicas da página pública dela, sem conta e sem áudio (depois, **YT Music** recebe título e
+artista de cada música); **MusicBrainz**, **Cover Art
 Archive** (`archive.org`) e **Wikidata**, desde a 9.0, com título, artista, álbum, duração
 e código do disco das músicas dos seus discos, para completar álbum, ano e capa. A busca
 automática é desligada em **Configurações → YT Music**; a **busca profunda** só roda quando
@@ -199,8 +211,14 @@ moldura, título, EXP da semana e há quantos dias o outro não entra.
 
 **Recomendações e reações (8.0.0):** só quando você aperta Recomendar no player e
 escolhe um amigo, o servidor recebe o ID e o título daquele vídeo e para quem é.
-Só esse amigo vê. É o único caso em que o servidor fica sabendo de um vídeo. As
-reações guardam quem reagiu, a quem e com qual ícone. Tudo é apagado após **14 dias**.
+Só esse amigo vê. Fora isto e das playlists abaixo, o servidor nunca fica sabendo de um
+vídeo. As reações guardam quem reagiu, a quem e com qual ícone. Tudo é apagado após **14 dias**.
+
+**Playlists (9.0 e 9.5.1):** só quando você envia uma a um amigo, o servidor recebe o
+nome, o ID, título, artista e duração de cada música e para quem é; apagada após
+**14 dias**. Nas playlists compartilhadas, guarda também quem adicionou cada música e quem
+participa (você e até 4 amigos); todos eles veem isso e fica até o dono apagar a
+lista. Seus próprios arquivos de música nunca são enviados.
 
 **Contagem anônima de uso (8.0.0):** com **Configurações → Relatórios e contagem
 de uso** ligado, uma vez por abertura o app envia um número aleatório da
@@ -239,7 +257,10 @@ biblioteca, descargas, Cast/Nest y Wi-Fi.
 cualquier página, ven tu IP): **GitHub**, para buscar y descargar actualizaciones;
 **SponsorBlock**, con los primeros caracteres de una huella del ID del video, no el ID
 completo; **Return YouTube Dislike**, con el ID del video; **LRCLIB**, con título,
-artista y duración de la canción, para la letra; **MusicBrainz**, **Cover Art
+artista y duración de la canción, para la letra; **Spotify** y **Apple Music**, desde la
+9.5.1 y solo cuando traes una lista, con el enlace que pegas, para leer el nombre y las
+canciones de su página pública, sin cuenta y sin audio (después, **YT Music** recibe el
+título y el artista de cada canción); **MusicBrainz**, **Cover Art
 Archive** (`archive.org`) y **Wikidata**, desde la 9.0, con título, artista, álbum,
 duración y código del disco de las canciones de tus discos, para completar álbum, año y
 carátula. La búsqueda automática se apaga en **Configuración → YT Music**; la **búsqueda
@@ -265,9 +286,15 @@ entrar.
 
 **Recomendaciones y reacciones (8.0.0):** solo cuando pulsas Recomendar en el
 reproductor y eliges un amigo, el servidor recibe el ID y el título de ese vídeo y
-para quién es. Solo ese amigo lo ve. Es el único caso en que el servidor sabe de un
-vídeo. Las reacciones guardan quién reaccionó, a quién y con qué icono. Todo se
-borra a los **14 días**.
+para quién es. Solo ese amigo lo ve. Aparte de esto y de las playlists de abajo, el
+servidor nunca sabe de un vídeo. Las reacciones guardan quién reaccionó, a quién y con
+qué icono. Todo se borra a los **14 días**.
+
+**Playlists (9.0 y 9.5.1):** solo cuando le envías una a un amigo, el servidor recibe su
+nombre, el ID, título, artista y duración de cada canción y para quién es; se borra a los
+**14 días**. En las playlists compartidas guarda también quién agregó cada canción y quién
+participa (tú y hasta 4 amigos); todos ellos lo ven y queda hasta que el dueño elimine la
+lista. Tus propios archivos de música nunca se suben.
 
 **Conteo anónimo de uso (8.0.0):** con **Configuración → Informes y conteo de uso**
 activado, una vez por arranque la app envía un número aleatorio de la instalación

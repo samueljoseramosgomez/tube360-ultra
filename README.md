@@ -8,7 +8,7 @@
 
 > [!NOTE]
 > ## 🔄 Already have the app? Update from the console
-> **Settings → App updates** installs 9.0.1. Your account, settings and progress stay.
+> **Settings → App updates** installs 9.5.1. Your account, settings and progress stay.
 > New install: copy the `Replay360` folder from the **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** to `\Apps\` and open **`\Apps\Replay360\default.xex`**. That path will not change, so dashboard shortcuts can point to it; if your folder has another name you can rename it to `Replay360` with the app closed.
 >
 > 🇪🇸 **¿Ya tienes la app? Actualízala desde la consola:** *Configuración → Actualizaciones de la app*. Conservas tu cuenta, ajustes y progreso. Si es la primera vez, copia la carpeta `Replay360` del **[zip](https://github.com/samueljoseramosgomez/tube360-ultra/releases/latest)** en `\Apps\`.
@@ -47,7 +47,7 @@
 | 🏠 **An interface that feels alive** | Sliding chips, an RGB ring that follows you, spring animations, animated menu icons and 7 ULTRA badge styles. Smooth at 30, 45 or 60 FPS. |
 | 🎵 **A music hub** | On top of Tube360's YouTube Music: a new mix every day, moods & genres as colorful tiles, karaoke with synced lyrics, a visualizer, party mode and weekly challenges with trophies. |
 | 📱 **Phone search by QR** | Tube360 already has a phone remote; Ultra adds a QR code, voice dictation and a green **Phone connected** banner. |
-| 🏆 **Level up while you watch** | XP, 9 ranks, daily streaks, a daily chest, weekly leagues, 58 achievements and 139 colors, effects and frames to unlock. |
+| 🏆 **Level up while you watch** | XP, 9 ranks, daily streaks, a daily chest, weekly leagues, 59 achievements and 139 colors, effects and frames to unlock. |
 | 🔊 **Surround upmix** | YouTube audio is stereo; Ultra can upmix it to 5.1 (voices to the center, bass to the subwoofer), or use 3D headphones or wide stereo. |
 | ⬇️ **Downloads and mini player** | Save videos to watch offline, and keep a video in a small window (R3) while you browse. |
 | ⚙️ **Animated settings and player bars** | Settings in tiles, categories or tabs with live previews, six player bar styles and an animated update menu. |
@@ -93,7 +93,8 @@ YouTube account on the TV · Home, search, subscriptions and library · YouTube 
 
 | Version | |
 |---|---|
-| **9.0.1** 🆕 | 🎧 Songs you downloaded in the app can now be sent in a playlist to your friends. Installs from Settings → App updates |
+| **9.5.1** 🆕 | 📱 **Your phone as a remote:** send songs over Wi-Fi, bring a Spotify or Apple Music playlist by pasting its link, touch pad, party mode with reactions. 🎚️ **Equalizer** with 11 modes for music and videos. 👥 **Shared playlists** for up to 5 people. 🔊 Volume bar inside videos and fewer stutters on a weak connection. Installs from Settings → App updates |
+| **9.0.1** | 🎧 Songs you downloaded in the app can now be sent in a playlist to your friends. Installs from Settings → App updates |
 | **9.0.0** | 🎵 **Music outside the app:** it keeps playing on the dashboard and inside your games (LB + RB + Start). 💿 **My player** for music on your hard drive or USB. 👤 Account picker and animated characters. ⚡ Opens and seeks faster. Installs from Settings → App updates |
 | **8.1.6** | 🔔 Animated notice for new videos from your subscriptions. Installs from Settings → App updates |
 | **8.1.5** | 🎡 Daily spin, marathon combo, happy hour, streak rescue and endless Shorts. Installs from Settings → App updates |

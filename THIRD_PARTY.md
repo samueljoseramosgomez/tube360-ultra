@@ -55,6 +55,7 @@ The app asks these public services when it needs them; no copy of their data shi
 | [MusicBrainz](https://musicbrainz.org/doc/About/Data_License) | title, artist, album, year (from 9.0) | core data CC0; supplementary data CC BY-NC-SA 3.0 |
 | [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) | album year (from 9.0) | CC0 |
 | [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive) | covers (from 9.0) | each image belongs to its rights holder |
+| Spotify, Apple Music | name and songs of a public playlist whose link the person pastes (from 9.5.1) | trademarks of their owners; no affiliation |
 | [LRCLIB](https://lrclib.net) | lyrics | lyrics belong to their rights holders |
 
 Covers and lyrics are shown for the person's own use and stay on their console. This project claims no rights over them.
